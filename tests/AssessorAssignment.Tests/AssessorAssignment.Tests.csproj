@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AssessorAssignment.Contracts\AssessorAssignment.Contracts.csproj" />
+    <ProjectReference Include="..\..\mocks\SimulationData\SimulationData.csproj" />
   </ItemGroup>
 
 </Project>

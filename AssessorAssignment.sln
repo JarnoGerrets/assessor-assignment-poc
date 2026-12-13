@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AssessorAssignment.Tests", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AssessorAssignment.Contracts", "src\AssessorAssignment.Contracts\AssessorAssignment.Contracts.csproj", "{F13AA1BA-6B93-421B-9007-320D458912E5}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimulationData", "mocks\SimulationData\SimulationData.csproj", "{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -131,6 +133,18 @@ Global
 		{F13AA1BA-6B93-421B-9007-320D458912E5}.Release|x64.Build.0 = Release|Any CPU
 		{F13AA1BA-6B93-421B-9007-320D458912E5}.Release|x86.ActiveCfg = Release|Any CPU
 		{F13AA1BA-6B93-421B-9007-320D458912E5}.Release|x86.Build.0 = Release|Any CPU
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}.Debug|x64.Build.0 = Debug|Any CPU
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}.Debug|x86.Build.0 = Debug|Any CPU
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}.Release|x64.ActiveCfg = Release|Any CPU
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}.Release|x64.Build.0 = Release|Any CPU
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}.Release|x86.ActiveCfg = Release|Any CPU
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -144,5 +158,6 @@ Global
 		{B6381F15-BECD-487C-92E1-A37A138CD4E1} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{2254922C-2911-4200-8E41-950E8D729786} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{F13AA1BA-6B93-421B-9007-320D458912E5} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F} = {538F2A43-6114-6D32-FD9B-C27BFA77DD39}
 	EndGlobalSection
 EndGlobal

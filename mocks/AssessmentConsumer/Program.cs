@@ -1,31 +1,55 @@
+﻿using Azure.Messaging.ServiceBus;
+using AssessmentConsumer.Models;
+using AssessmentConsumer.Services;
 
-using Azure.Messaging.ServiceBus;
+var builder = WebApplication.CreateBuilder(args);
 
 var connectionString =
-    Environment.GetEnvironmentVariable("SERVICE_BUS_CONNECTION_STRING")
-    ?? throw new InvalidOperationException("Connection string missing.");
+    Environment.GetEnvironmentVariable(
+        "SERVICE_BUS_CONNECTION_STRING")
+    ?? throw new InvalidOperationException(
+        "Service bus connection string missing.");
 
-await using var client = new ServiceBusClient(connectionString);
+builder.Services.AddSingleton(
+    _ => new ServiceBusClient(connectionString));
 
-await using var receiver = client.CreateReceiver(
-    "student-events",
-    "assignment-service");
+builder.Services.AddSingleton<ConsumerState>();
 
-Console.WriteLine("Listening for messages...");
+builder.Services.AddHostedService<AssignmentListener>();
 
-var message = await receiver.ReceiveMessageAsync(
-    TimeSpan.FromSeconds(30));
+var app = builder.Build();
 
-if (message is not null)
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+app.MapGet("/api/state", (ConsumerState state) =>
+    Results.Ok(state.GetSnapshot()));
+
+app.MapPost("/api/mode/{mode}", (
+    string mode,
+    ConsumerState state) =>
 {
-    Console.WriteLine("Message received!");
-    Console.WriteLine(message.Body.ToString());
+    if (!Enum.TryParse<ProcessingMode>(
+            mode, true, out var processingMode)
+        || !Enum.IsDefined(processingMode))
+    {
+        return Results.BadRequest(
+            "Invalid processing mode.");
+    }
 
-    await receiver.CompleteMessageAsync(message);
+    state.SetMode(processingMode);
 
-    Console.WriteLine("Message acknowledged.");
-}
-else
-{
-    Console.WriteLine("No message received.");
-}
+    return Results.Ok(new
+    {
+        Mode = processingMode.ToString()
+    });
+});
+
+app.MapGet("/api/health", () =>
+    Results.Ok(new
+    {
+        Status = "Running",
+        Application = "AssessmentConsumer"
+    }));
+
+app.Run();

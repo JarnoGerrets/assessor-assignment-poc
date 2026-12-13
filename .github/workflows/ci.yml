@@ -38,6 +38,7 @@ jobs:
       - name: Run tests
         run: dotnet test --configuration Release --no-build
 
+
   validate-infrastructure:
     name: Validate infrastructure
     runs-on: ubuntu-latest
@@ -47,9 +48,11 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Validate Docker Compose
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "CiValidationOnly123!"
         run: |
-          if [ -f infrastructure/docker-compose.yml ]; then
-            docker compose -f infrastructure/docker-compose.yml config --quiet
-          else
-            echo "Docker Compose configuration not yet available."
-          fi
+          docker compose \
+            -f infrastructure/docker-compose.yml \
+            config --quiet
+

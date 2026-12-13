@@ -1,0 +1,67 @@
+
+{
+  "UserConfig": {
+    "Namespaces": [
+      {
+        "Name": "sbemulatorns",
+        "Queues": [],
+        "Topics": [
+          {
+            "Name": "student-events",
+            "Properties": {
+              "DefaultMessageTimeToLive": "PT1H",
+              "RequiresDuplicateDetection": false
+            },
+            "Subscriptions": [
+              {
+                "Name": "assignment-service",
+                "Properties": {
+                  "MaxDeliveryCount": 5,
+                  "LockDuration": "PT1M",
+                  "RequiresSession": false
+                }
+              }
+            ]
+          },
+          {
+            "Name": "assessor-events",
+            "Properties": {
+              "DefaultMessageTimeToLive": "PT1H",
+              "RequiresDuplicateDetection": false
+            },
+            "Subscriptions": [
+              {
+                "Name": "assignment-service",
+                "Properties": {
+                  "MaxDeliveryCount": 5,
+                  "LockDuration": "PT1M",
+                  "RequiresSession": false
+                }
+              }
+            ]
+          },
+          {
+            "Name": "assignment-events",
+            "Properties": {
+              "DefaultMessageTimeToLive": "PT1H",
+              "RequiresDuplicateDetection": false
+            },
+            "Subscriptions": [
+              {
+                "Name": "assessment-consumer",
+                "Properties": {
+                  "MaxDeliveryCount": 5,
+                  "LockDuration": "PT1M",
+                  "RequiresSession": false
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "Logging": {
+      "Type": "Console"
+    }
+  }
+}

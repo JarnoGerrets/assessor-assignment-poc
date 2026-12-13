@@ -10,4 +10,8 @@
     <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AssessorAssignment.Contracts\AssessorAssignment.Contracts.csproj" />
+  </ItemGroup>
+
 </Project>

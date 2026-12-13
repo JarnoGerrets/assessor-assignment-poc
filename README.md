@@ -1,5 +1,3 @@
-
-@'
 # Assessor Assignment — Proof of Concept
 
 ## Overview

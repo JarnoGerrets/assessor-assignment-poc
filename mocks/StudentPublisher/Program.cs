@@ -1,33 +1,59 @@
-﻿
-using Azure.Messaging.ServiceBus;
-using System.Text.Json;
+﻿using Azure.Messaging.ServiceBus;
+using AssessorAssignment.Contracts.Common;
+using SimulationData;
 
 var connectionString =
-    Environment.GetEnvironmentVariable("SERVICE_BUS_CONNECTION_STRING")
-    ?? throw new InvalidOperationException("Connection string missing.");
+    Environment.GetEnvironmentVariable(
+        "SERVICE_BUS_CONNECTION_STRING")
+    ?? throw new InvalidOperationException(
+        "Service bus connection string missing.");
 
-await using var client = new ServiceBusClient(connectionString);
-await using var sender = client.CreateSender("student-events");
+await using var client =
+    new ServiceBusClient(connectionString);
 
-var studentEvent = new
+await using var sender =
+    client.CreateSender("student-events");
+
+Console.WriteLine("=== Student and Assessment Publisher ===");
+Console.WriteLine();
+
+var total = 0;
+
+total += await PublishAsync(DomainData.All);
+total += await PublishAsync(StudentData.All);
+total += await PublishAsync(AssessmentData.All);
+total += await PublishAsync(AssessmentSessionData.All);
+total += await PublishAsync(ParticipationData.All);
+
+Console.WriteLine();
+Console.WriteLine($"Successfully published {total} events.");
+
+async Task<int> PublishAsync<T>(IReadOnlyList<T> records)
 {
-    EventType = "StudentRegistered",
-    StudentId = "STU-001",
-    FirstName = "Test",
-    LastName = "Student",
-    AssessmentId = "ASSESSMENT-001",
-    Timestamp = DateTimeOffset.UtcNow
-};
+    foreach (var record in records)
+    {
+        var envelope = new EventEnvelope<T>(
+            Guid.NewGuid(),
+            typeof(T).Name,
+            1,
+            DateTimeOffset.UtcNow,
+            "StudentPublisher",
+            record
+        );
 
-var message = new ServiceBusMessage(
-    JsonSerializer.Serialize(studentEvent))
-{
-    MessageId = Guid.NewGuid().ToString(),
-    ContentType = "application/json",
-    Subject = "StudentRegistered"
-};
+        var message = new ServiceBusMessage(
+            EventJson.Serialize(envelope))
+        {
+            MessageId = envelope.EventId.ToString(),
+            Subject = envelope.EventType,
+            ContentType = "application/json"
+        };
 
-await sender.SendMessageAsync(message);
+        await sender.SendMessageAsync(message);
+    }
 
-Console.WriteLine("Message successfully published.");
-Console.WriteLine(message.Body.ToString());
+    Console.WriteLine(
+        $"[OK] {typeof(T).Name}: {records.Count} events");
+
+    return records.Count;
+}

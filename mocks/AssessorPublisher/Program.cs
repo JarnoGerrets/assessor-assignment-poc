@@ -1,1 +1,56 @@
-﻿Console.WriteLine("Hello, World!");
+﻿using Azure.Messaging.ServiceBus;
+using AssessorAssignment.Contracts.Common;
+using SimulationData;
+
+var connectionString =
+    Environment.GetEnvironmentVariable(
+        "SERVICE_BUS_CONNECTION_STRING")
+    ?? throw new InvalidOperationException(
+        "Service bus connection string missing.");
+
+await using var client =
+    new ServiceBusClient(connectionString);
+
+await using var sender =
+    client.CreateSender("assessor-events");
+
+Console.WriteLine("=== Assessor and Qualification Publisher ===");
+Console.WriteLine();
+
+var total = 0;
+
+total += await PublishAsync(AssessorData.All);
+total += await PublishAsync(QualificationData.All);
+
+Console.WriteLine();
+Console.WriteLine($"Successfully published {total} events.");
+
+async Task<int> PublishAsync<T>(IReadOnlyList<T> records)
+{
+    foreach (var record in records)
+    {
+        var envelope = new EventEnvelope<T>(
+            Guid.NewGuid(),
+            typeof(T).Name,
+            1,
+            DateTimeOffset.UtcNow,
+            "AssessorPublisher",
+            record
+        );
+
+        var message = new ServiceBusMessage(
+            EventJson.Serialize(envelope))
+        {
+            MessageId = envelope.EventId.ToString(),
+            Subject = envelope.EventType,
+            ContentType = "application/json"
+        };
+
+        await sender.SendMessageAsync(message);
+    }
+
+    Console.WriteLine(
+        $"[OK] {typeof(T).Name}: {records.Count} events");
+
+    return records.Count;
+}

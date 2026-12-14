@@ -1,4 +1,4 @@
-﻿using AssessorAssignment.Contracts.Enums;
+using AssessorAssignment.Contracts.Enums;
 using SimulationData;
 using Xunit;
 
@@ -21,15 +21,8 @@ public class DatasetIntegrityTests
     [Fact]
     public void Identifiers_AreDeterministic()
     {
-        Assert.Equal(
-            Identifiers.Create("student-001"),
-            Identifiers.Create("student-001")
-        );
-
-        Assert.NotEqual(
-            Identifiers.Create("student-001"),
-            Identifiers.Create("student-002")
-        );
+        Assert.Equal(Identifiers.Create("student-001"), Identifiers.Create("student-001"));
+        Assert.NotEqual(Identifiers.Create("student-001"), Identifiers.Create("student-002"));
     }
 
     [Fact]
@@ -41,156 +34,116 @@ public class DatasetIntegrityTests
         AssertUnique(AssessmentData.All.Select(x => x.AssessmentId));
         AssertUnique(AssessmentSessionData.All.Select(x => x.SessionId));
         AssertUnique(ParticipationData.All.Select(x => x.ParticipationId));
-        AssertUnique(QualificationData.All.Select(x => x.QualificationId));
     }
 
     [Fact]
-    public void Students_ReferenceExistingDomains()
-    {
-        var domains = DomainData.All
-            .Select(x => x.DomainId)
-            .ToHashSet();
-
-        Assert.All(StudentData.All,
-            student => Assert.Contains(student.DomainId, domains));
-    }
+    public void Qualifications_AreUniquePerAssessorAndAssessment() =>
+        Assert.Equal(QualificationData.All.Count, QualificationData.All.Select(x => (x.AssessorId, x.AssessmentId)).Distinct().Count());
 
     [Fact]
     public void Assessments_ReferenceExistingDomains()
     {
-        var domains = DomainData.All
-            .Select(x => x.DomainId)
-            .ToHashSet();
-
-        Assert.All(AssessmentData.All,
-            assessment => Assert.Contains(assessment.DomainId, domains));
+        var domains = DomainData.All.Select(x => x.DomainId).ToHashSet();
+        Assert.All(AssessmentData.All, x => Assert.Contains(x.DomainId, domains));
     }
 
     [Fact]
     public void Sessions_ReferenceExistingAssessments()
     {
-        var assessments = AssessmentData.All
-            .Select(x => x.AssessmentId)
-            .ToHashSet();
-
-        Assert.All(AssessmentSessionData.All,
-            session => Assert.Contains(session.AssessmentId, assessments));
+        var assessments = AssessmentData.All.Select(x => x.AssessmentId).ToHashSet();
+        Assert.All(AssessmentSessionData.All, x => Assert.Contains(x.AssessmentId, assessments));
     }
 
     [Fact]
     public void Participations_ReferenceExistingStudentsAndSessions()
     {
-        var students = StudentData.All
-            .Select(x => x.StudentId)
-            .ToHashSet();
-
-        var sessions = AssessmentSessionData.All
-            .Select(x => x.SessionId)
-            .ToHashSet();
-
-        Assert.All(ParticipationData.All, participation =>
+        var students = StudentData.All.Select(x => x.StudentId).ToHashSet();
+        var sessions = AssessmentSessionData.All.Select(x => x.SessionId).ToHashSet();
+        Assert.All(ParticipationData.All, x =>
         {
-            Assert.Contains(participation.StudentId, students);
-            Assert.Contains(participation.SessionId, sessions);
+            Assert.Contains(x.StudentId, students);
+            Assert.Contains(x.SessionId, sessions);
         });
     }
 
     [Fact]
-    public void Participations_ContainNoDuplicateEnrollments()
-    {
-        var uniqueEnrollments = ParticipationData.All
-            .Select(x => (x.StudentId, x.SessionId))
-            .Distinct()
-            .Count();
-
-        Assert.Equal(
-            ParticipationData.All.Count,
-            uniqueEnrollments
-        );
-    }
+    public void Participations_ContainNoDuplicateEnrollments() =>
+        Assert.Equal(ParticipationData.All.Count, ParticipationData.All.Select(x => (x.StudentId, x.SessionId)).Distinct().Count());
 
     [Fact]
     public void Qualifications_ReferenceExistingAssessorsAndAssessments()
     {
-        var assessors = AssessorData.All
-            .Select(x => x.AssessorId)
-            .ToHashSet();
-
-        var assessments = AssessmentData.All
-            .Select(x => x.AssessmentId)
-            .ToHashSet();
-
-        Assert.All(QualificationData.All, qualification =>
+        var assessors = AssessorData.All.Select(x => x.AssessorId).ToHashSet();
+        var assessments = AssessmentData.All.Select(x => x.AssessmentId).ToHashSet();
+        Assert.All(QualificationData.All, x =>
         {
-            Assert.Contains(qualification.AssessorId, assessors);
-            Assert.Contains(qualification.AssessmentId, assessments);
+            Assert.Contains(x.AssessorId, assessors);
+            Assert.Contains(x.AssessmentId, assessments);
         });
     }
 
     [Fact]
-    public void Students_ParticipateWithinTheirOwnDomain()
+    public void Dataset_ContainsCrossDomainParticipation()
     {
-        foreach (var participation in ParticipationData.All)
-        {
-            var student = StudentData.All.Single(
-                x => x.StudentId == participation.StudentId);
-
-            var session = AssessmentSessionData.All.Single(
-                x => x.SessionId == participation.SessionId);
-
-            var assessment = AssessmentData.All.Single(
-                x => x.AssessmentId == session.AssessmentId);
-
-            Assert.Equal(student.DomainId, assessment.DomainId);
-        }
+        var sessions = AssessmentSessionData.All.ToDictionary(x => x.SessionId);
+        var assessments = AssessmentData.All.ToDictionary(x => x.AssessmentId);
+        var enrolled = ParticipationData.All.Where(x => x.Status == EnrollmentStatus.Enrolled);
+        Assert.Contains(enrolled.GroupBy(x => x.StudentId), group =>
+            group.Select(x => assessments[sessions[x.SessionId].AssessmentId].DomainId).Distinct().Count() > 1);
     }
 
     [Fact]
     public void Dataset_ContainsWithdrawnAndEnrolledStudents()
     {
-        Assert.Equal(570, ParticipationData.All.Count(
-            x => x.Status == EnrollmentStatus.Enrolled));
-
-        Assert.Equal(30, ParticipationData.All.Count(
-            x => x.Status == EnrollmentStatus.Withdrawn));
+        Assert.Equal(570, ParticipationData.All.Count(x => x.Status == EnrollmentStatus.Enrolled));
+        Assert.Equal(30, ParticipationData.All.Count(x => x.Status == EnrollmentStatus.Withdrawn));
     }
 
     [Fact]
-    public void Dataset_ContainsRegularSessionsAndResits()
+    public void Dataset_ContainsMixedSessions()
     {
-        Assert.Equal(15, AssessmentSessionData.All.Count(
-            x => !x.IsResit));
+        var enrolled = ParticipationData.All.Where(x => x.Status == EnrollmentStatus.Enrolled);
+        Assert.Equal(45, enrolled.Count(x => x.IsResit));
+        Assert.Contains(enrolled.GroupBy(x => x.SessionId), group => group.Any(x => x.IsResit) && group.Any(x => !x.IsResit));
+    }
 
-        Assert.Equal(15, AssessmentSessionData.All.Count(
-            x => x.IsResit));
+    [Fact]
+    public void Resits_HaveAnEarlierEnrolledParticipationForSameAssessment()
+    {
+        var sessions = AssessmentSessionData.All.ToDictionary(x => x.SessionId);
+        foreach (var resit in ParticipationData.All.Where(x => x.IsResit))
+        {
+            var session = sessions[resit.SessionId];
+            var time = session.StartsAt ?? session.Deadline;
+            Assert.NotNull(time);
+            Assert.Contains(ParticipationData.All, x =>
+                x.StudentId == resit.StudentId && !x.IsResit && x.Status == EnrollmentStatus.Enrolled
+                && sessions[x.SessionId].AssessmentId == session.AssessmentId
+                && (sessions[x.SessionId].StartsAt ?? sessions[x.SessionId].Deadline) < time);
+        }
+    }
+
+    [Fact]
+    public void Dataset_ContainsCompletedAndScheduledSessions()
+    {
+        Assert.Single(AssessmentSessionData.All.Where(x => x.Status == AssessmentSessionStatus.Completed));
+        Assert.Contains(AssessmentSessionData.All, x => x.Status == AssessmentSessionStatus.Scheduled);
     }
 
     [Fact]
     public void Dataset_ContainsEligibleAndIneligibleAssessors()
     {
-        var referenceDate = new DateTimeOffset(
-            2026, 12, 13, 0, 0, 0, TimeSpan.Zero);
-
-        var eligible = QualificationData.All.Count(qualification =>
-        {
-            var assessor = AssessorData.All.Single(
-                x => x.AssessorId == qualification.AssessorId);
-
-            return assessor.IsCertified
-                && qualification.IsActive
-                && qualification.ValidFrom <= referenceDate
-                && (qualification.ValidUntil is null
-                    || qualification.ValidUntil > referenceDate);
-        });
-
+        var assessors = AssessorData.All.ToDictionary(x => x.AssessorId);
+        var eligible = QualificationData.All.Count(x => x.IsQualified && assessors[x.AssessorId].IsCertified);
         Assert.Equal(40, eligible);
         Assert.Equal(35, QualificationData.All.Count - eligible);
+        Assert.Contains(QualificationData.All, x => x.IsQualified && !assessors[x.AssessorId].IsCertified);
+        Assert.Contains(QualificationData.All, x => !x.IsQualified && assessors[x.AssessorId].IsCertified);
     }
 
     private static void AssertUnique(IEnumerable<Guid> identifiers)
     {
         var values = identifiers.ToArray();
-
         Assert.Equal(values.Length, values.Distinct().Count());
         Assert.DoesNotContain(Guid.Empty, values);
     }

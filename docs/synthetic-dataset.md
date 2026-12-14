@@ -1,14 +1,8 @@
-﻿# Synthetic Demonstration Dataset
+# Synthetic Demonstration Dataset
 
 ## Purpose
 
-The SimulationData project provides a consistent,
-deterministic dataset for simulated external applications.
-
-All data is synthetic and independent of any actual
-educational institution or production environment.
-
-## Dataset Overview
+SimulationData provides deterministic synthetic source data for mock applications and automated tests. The central application must receive source data through the service bus rather than reference this library.
 
 | Entity | Quantity |
 |---|---:|
@@ -19,55 +13,19 @@ educational institution or production environment.
 | Assessment sessions | 30 |
 | Assessment participations | 600 |
 | Assessor qualifications | 75 |
+| Total source events | 1,000 |
 
-## Demonstration Scenarios
+## Scenarios
 
-- Regular assessment sessions and resits.
-- Scheduled and submission-based assessments.
-- Enrolled and withdrawn students.
-- Assessment-specific assessor qualifications.
-- Expired and inactive qualifications.
-- Assessors without valid certification.
-- Multiple educational domains.
+- Scheduled and submission-based assessments, including one completed session.
+- Students participating across educational domains.
+- Regular attempts and resits within the same session (45 enrolled resit participations).
+- 570 enrolled and 30 withdrawn participations.
+- Qualified and unqualified assessor/assessment pairs, independently of certification.
+- 40 eligible and 35 ineligible assessor/assessment combinations under the simulated flags.
 
-## Deterministic Identifiers
+Identifiers are deterministic using SHA-256-based hashing. Qualification relationships use the assessor/assessment pair as their key. The fixture uses fixed dates and synthetic groupings for generation only; these are not student ownership rules or validated production volumes.
 
-Entity identifiers are generated deterministically using
-SHA-256-based hashing.
+The external source supplies certification and current qualification flags. Expiration dates are not simulated separately. Runtime source mutations, cancelled-session fixtures and simulated application users remain outstanding.
 
-This ensures consistent identifiers across application
-executions and simulated source systems.
-
-## Architectural Boundaries
-
-The SimulationData project is intended exclusively for
-mock applications and automated tests.
-
-The central application must not reference this project.
-External source data must be received through the
-service bus.
-
-## Automated Validation
-
-Thirteen automated dataset integrity tests verify:
-
-- Expected entity quantities.
-- Deterministic and unique identifiers.
-- Referential integrity.
-- Absence of duplicate enrolments.
-- Consistent domain relationships.
-- Representative qualification scenarios.
-
-## Limitations
-
-Dataset quantities and structures are synthetic design
-choices rather than validated production volumes.
-
-The dataset uses fixed assessment dates and qualification
-validity periods.
-
-Runtime source mutations, cancelled sessions and simulated
-application users will be introduced separately.
-
-These tests do not validate the business logic of the
-central assessor assignment application.
+Automated tests validate fixture quantities, identifiers, relationships, mixed sessions, cross-domain participation and qualification scenarios. They do not validate the central application's business logic.

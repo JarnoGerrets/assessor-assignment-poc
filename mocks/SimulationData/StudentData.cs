@@ -1,4 +1,4 @@
-﻿using AssessorAssignment.Contracts.Incoming;
+using AssessorAssignment.Contracts.Incoming;
 
 namespace SimulationData;
 
@@ -10,8 +10,7 @@ public static class StudentData
                 Identifiers.Create($"student-{i:D3}"),
                 $"STU-{i:D4}",
                 "Student",
-                $"{i:D3}",
-                DomainData.All[(i - 1) / 50].DomainId
+                $"{i:D3}"
             ))
             .ToArray();
 }

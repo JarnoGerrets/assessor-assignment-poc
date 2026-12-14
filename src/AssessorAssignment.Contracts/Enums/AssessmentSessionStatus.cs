@@ -1,7 +1,8 @@
-﻿namespace AssessorAssignment.Contracts.Enums;
+namespace AssessorAssignment.Contracts.Enums;
 
 public enum AssessmentSessionStatus
 {
     Scheduled,
-    Cancelled
+    Cancelled,
+    Completed
 }

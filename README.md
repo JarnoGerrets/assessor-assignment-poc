@@ -1,5 +1,33 @@
 # Assessor Assignment — Proof of Concept
 
+
+### Quick Start (Windows)
+
+Ensure Git, the stable .NET 10 SDK and Docker Desktop
+are installed. Start Docker Desktop before running setup.
+
+Clone the repository and execute:
+
+```powershell
+.\setup.ps1
+```
+
+The setup script automatically generates local development
+credentials, starts the messaging infrastructure, restores
+dependencies, builds the solution and runs automated tests.
+
+No Azure subscription or shared credentials are required.
+
+Existing local configuration is preserved on subsequent runs.
+
+Run the simulated publishers from the same PowerShell session:
+
+```powershell
+dotnet run --project mocks/StudentPublisher
+dotnet run --project mocks/AssessorPublisher
+```
+
+
 ## Overview
 
 This project explores how assessor assignments can be

@@ -1,4 +1,4 @@
-# Assessor Assignment â€” Proof of Concept
+# Assessor Assignment Proof of Concept
 
 
 

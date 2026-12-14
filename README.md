@@ -1,4 +1,4 @@
-# Assessor Assignment — Proof of Concept
+# Assessor Assignment â€” Proof of Concept
 
 
 
@@ -266,26 +266,26 @@ development, integration testing and demonstration.
 
 ```text
 assessor-assignment-poc/
-├── .github/
-│   └── workflows/
-├── docs/
-├── infrastructure/
-│   └── servicebus/
-├── mocks/
-│   ├── SimulationData/
-│   ├── StudentPublisher/
-│   ├── AssessorPublisher/
-│   └── AssessmentConsumer/
-├── src/
-│   ├── AssessorAssignment.Api/
-│   ├── AssessorAssignment.Contracts/
-│   ├── AssessorAssignment.Domain/
-│   └── AssessorAssignment.Infrastructure/
-├── tests/
-│   └── AssessorAssignment.Tests/
-├── AssessorAssignment.sln
-├── global.json
-└── README.md
+â”œâ”€â”€ .github/
+â”‚   â””â”€â”€ workflows/
+â”œâ”€â”€ docs/
+â”œâ”€â”€ infrastructure/
+â”‚   â””â”€â”€ servicebus/
+â”œâ”€â”€ mocks/
+â”‚   â”œâ”€â”€ SimulationData/
+â”‚   â”œâ”€â”€ StudentPublisher/
+â”‚   â”œâ”€â”€ AssessorPublisher/
+â”‚   â””â”€â”€ AssessmentConsumer/
+â”œâ”€â”€ src/
+â”‚   â”œâ”€â”€ AssessorAssignment.Api/
+â”‚   â”œâ”€â”€ AssessorAssignment.Contracts/
+â”‚   â”œâ”€â”€ AssessorAssignment.Domain/
+â”‚   â””â”€â”€ AssessorAssignment.Infrastructure/
+â”œâ”€â”€ tests/
+â”‚   â””â”€â”€ AssessorAssignment.Tests/
+â”œâ”€â”€ AssessorAssignment.sln
+â”œâ”€â”€ global.json
+â””â”€â”€ README.md
 ```
 
 ## Synthetic Dataset
@@ -304,9 +304,7 @@ dataset containing exclusively synthetic information.
 | Assessor qualifications | 75 |
 | Total source events | 1,000 |
 
-The dataset includes regular assessments, resits,
-withdrawn students, expired qualifications, inactive
-qualifications and uncertified assessors.
+The dataset includes mixed regular/resit sessions, cross-domain participation, a completed session, withdrawn students, unqualified assessors and uncertified assessors.
 
 ## Getting Started
 

@@ -1,4 +1,4 @@
-﻿using AssessorAssignment.Contracts.Enums;
+using AssessorAssignment.Contracts.Enums;
 
 namespace AssessorAssignment.Contracts.Incoming;
 
@@ -6,5 +6,6 @@ public sealed record ParticipationUpserted(
     Guid ParticipationId,
     Guid StudentId,
     Guid SessionId,
-    EnrollmentStatus Status
+    EnrollmentStatus Status,
+    bool IsResit
 );

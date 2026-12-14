@@ -1,4 +1,4 @@
-﻿using AssessorAssignment.Contracts.Enums;
+using AssessorAssignment.Contracts.Enums;
 using AssessorAssignment.Contracts.Incoming;
 
 namespace SimulationData;
@@ -13,33 +13,25 @@ public static class AssessmentSessionData
                     ? AssessmentType.Submission
                     : AssessmentType.Scheduled;
 
+                // Fixed demonstration dates, not a production calendar.
                 var date = new DateTimeOffset(
                     2026, 12, 14, 9, 0, 0, TimeSpan.Zero
-                ).AddDays(index);
+                ).AddDays(index == 0 ? -7 : index);
 
-                return Enumerable.Range(1, 2)
-                    .Select(attempt =>
-                    {
-                        var sessionDate = date.AddDays(
-                            (attempt - 1) * 28
-                        );
-
-                        return new AssessmentSessionUpserted(
-                            Identifiers.Create(
-                                $"session-{index + 1:D3}-{attempt}"
-                            ),
-                            assessment.AssessmentId,
-                            type,
-                            AssessmentSessionStatus.Scheduled,
-                            type == AssessmentType.Scheduled
-                                ? sessionDate
-                                : null,
-                            type == AssessmentType.Submission
-                                ? sessionDate
-                                : null,
-                            attempt == 2
-                        );
-                    });
+                return Enumerable.Range(1, 2).Select(occurrence =>
+                {
+                    var sessionDate = date.AddDays((occurrence - 1) * 28);
+                    return new AssessmentSessionUpserted(
+                        Identifiers.Create($"session-{index + 1:D3}-{occurrence}"),
+                        assessment.AssessmentId,
+                        type,
+                        index == 0 && occurrence == 1
+                            ? AssessmentSessionStatus.Completed
+                            : AssessmentSessionStatus.Scheduled,
+                        type == AssessmentType.Scheduled ? sessionDate : null,
+                        type == AssessmentType.Submission ? sessionDate : null
+                    );
+                });
             })
             .ToArray();
 }

@@ -1,4 +1,4 @@
-﻿using AssessorAssignment.Contracts.Enums;
+using AssessorAssignment.Contracts.Enums;
 
 namespace AssessorAssignment.Contracts.Incoming;
 
@@ -8,6 +8,5 @@ public sealed record AssessmentSessionUpserted(
     AssessmentType Type,
     AssessmentSessionStatus Status,
     DateTimeOffset? StartsAt,
-    DateTimeOffset? Deadline,
-    bool IsResit
+    DateTimeOffset? Deadline
 );

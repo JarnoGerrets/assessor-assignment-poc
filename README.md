@@ -1,32 +1,179 @@
 # Assessor Assignment — Proof of Concept
 
 
-### Quick Start (Windows)
 
-Ensure Git, the stable .NET 10 SDK and Docker Desktop
-are installed. Start Docker Desktop before running setup.
+## Getting Started
 
-Clone the repository and execute:
+This guide describes how to configure the local development
+environment on a Windows machine from scratch.
+
+### 1. Prerequisites
+
+The following software must be installed:
+
+| Software | Required version |
+|---|---|
+| Windows | Supported Windows 10 or Windows 11 |
+| PowerShell | 5.1 or later |
+| Git | Latest stable |
+| .NET SDK | 10.0 LTS (stable) |
+| WSL | WSL 2 |
+| Docker Desktop | Latest stable |
+| Docker Compose | Included with Docker Desktop |
+
+No Azure subscription, separate SQL Server installation,
+or shared development credentials are required.
+
+### 2. Install Required Software
+
+Skip any software that is already installed.
+
+#### Git
+
+```powershell
+winget install --id Git.Git --exact
+```
+
+#### .NET 10 SDK
+
+```powershell
+winget install --id Microsoft.DotNet.SDK.10 --exact
+```
+
+#### Windows Subsystem for Linux (WSL)
+
+Open PowerShell as Administrator:
+
+```powershell
+wsl --install --no-distribution
+```
+
+Restart Windows if requested.
+
+After restarting, update WSL:
+
+```powershell
+wsl --update
+```
+
+#### Docker Desktop
+
+```powershell
+winget install --id Docker.DockerDesktop --exact
+```
+
+After installation:
+
+- Launch Docker Desktop.
+- Accept the applicable licence terms.
+- Ensure the WSL 2 backend is enabled.
+- Ensure Docker is using Linux containers.
+
+Docker Desktop must be running before executing the
+automated development setup.
+
+### 3. Verify Prerequisites
+
+Open a new PowerShell window:
+
+```powershell
+git --version
+dotnet --list-sdks
+wsl --version
+docker --version
+docker compose version
+docker run --rm hello-world
+```
+
+All commands should execute successfully.
+
+If a newly installed command is not recognised, close
+and reopen PowerShell.
+
+### 4. Clone the Repository
+
+Navigate to your preferred development directory:
+
+```powershell
+git clone https://github.com/JarnoGerrets/assessor-assignment-poc.git
+cd assessor-assignment-poc
+```
+
+### 5. Automated Development Setup
+
+Execute the setup script from the repository root:
 
 ```powershell
 .\setup.ps1
 ```
 
-The setup script automatically generates local development
-credentials, starts the messaging infrastructure, restores
-dependencies, builds the solution and runs automated tests.
+If PowerShell prevents script execution, run:
 
-No Azure subscription or shared credentials are required.
+```powershell
+Unblock-File .\setup.ps1
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+.\setup.ps1
+```
 
-Existing local configuration is preserved on subsequent runs.
+The automated setup performs the following operations:
 
-Run the simulated publishers from the same PowerShell session:
+- Validates the required development tools.
+- Generates local development credentials when required.
+- Creates the local environment configuration.
+- Preserves existing local credentials.
+- Starts the Docker infrastructure.
+- Verifies service bus readiness.
+- Configures the local emulator connection string.
+- Restores NuGet dependencies.
+- Builds the .NET solution.
+- Executes automated tests.
+
+The environment is ready when the script reports:
+
+```
+Development environment ready.
+```
+
+### 6. Publish Synthetic Source Data
+
+Execute the following commands from the same PowerShell
+session used to run the setup script:
 
 ```powershell
 dotnet run --project mocks/StudentPublisher
 dotnet run --project mocks/AssessorPublisher
 ```
 
+Expected publication results:
+
+| Publisher | Events |
+|---|---:|
+| StudentPublisher | 900 |
+| AssessorPublisher | 100 |
+| Total | 1,000 |
+
+### 7. Stop the Development Environment
+
+To stop the local infrastructure:
+
+```powershell
+docker compose -f infrastructure/docker-compose.yml stop
+```
+
+To start the environment again, execute the setup script.
+
+### 8. Troubleshooting and Documentation
+
+- [Service Bus Setup Guide](docs/service-bus-setup.md)
+- [Shared Message Contracts](docs/message-contracts.md)
+- [Synthetic Demonstration Dataset](docs/synthetic-dataset.md)
+
+Official installation documentation:
+
+- [Git](https://git-scm.com/downloads)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [WSL](https://learn.microsoft.com/windows/wsl/install)
+- [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/)
 
 ## Overview
 

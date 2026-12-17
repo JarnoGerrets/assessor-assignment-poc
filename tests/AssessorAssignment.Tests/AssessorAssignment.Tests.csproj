@@ -19,8 +19,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\mocks\AssessmentConsumer\AssessmentConsumer.csproj" />
+    <ProjectReference Include="..\..\src\AssessorAssignment.Api\AssessorAssignment.Api.csproj" />
     <ProjectReference Include="..\..\src\AssessorAssignment.Contracts\AssessorAssignment.Contracts.csproj" />
     <ProjectReference Include="..\..\mocks\SimulationData\SimulationData.csproj" />
+    <ProjectReference Include="..\..\src\AssessorAssignment.Domain\AssessorAssignment.Domain.csproj" />
+    <ProjectReference Include="..\..\src\AssessorAssignment.Infrastructure\AssessorAssignment.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

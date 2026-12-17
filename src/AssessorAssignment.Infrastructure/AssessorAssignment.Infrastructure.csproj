@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AssessorAssignment.Contracts\AssessorAssignment.Contracts.csproj" />
+    <ProjectReference Include="..\AssessorAssignment.Domain\AssessorAssignment.Domain.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

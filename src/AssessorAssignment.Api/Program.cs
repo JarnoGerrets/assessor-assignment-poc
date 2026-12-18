@@ -13,6 +13,8 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
+    await app.Services.InitializeDatabaseAsync();
+
     app.MapOpenApi();
 }
 

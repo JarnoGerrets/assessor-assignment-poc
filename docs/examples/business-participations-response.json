@@ -1,0 +1,56 @@
+{
+  "session": {
+    "sessionId": "abb3d895-0b1a-565c-a00d-64f45f5badb3",
+    "assessment": {
+      "assessmentId": "434c56f7-320f-5f1d-9933-cf501d076788",
+      "code": "HTTP-BUS",
+      "name": "Business Analysis"
+    },
+    "domain": {
+      "domainId": "e810907c-e47e-5f48-06cc-c4d7eb104cb7",
+      "name": "Business"
+    },
+    "type": "scheduled",
+    "status": "scheduled",
+    "startsAt": "2026-12-23T09:00:00Z",
+    "deadline": null,
+    "sourceInformation": "complete",
+    "enrolledParticipantCount": 1,
+    "validAssignmentCount": 0,
+    "missingAssignmentCount": 1,
+    "readiness": "notAssigned"
+  },
+  "items": [
+    {
+      "participationId": "50d18c2e-e08a-572b-9808-353f370129de",
+      "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+      "student": {
+        "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+        "studentNumber": "HTTP-001",
+        "displayName": "Ada Example"
+      },
+      "sessionId": "abb3d895-0b1a-565c-a00d-64f45f5badb3",
+      "enrollmentStatus": "enrolled",
+      "isResit": false,
+      "activeAssignment": null,
+      "revision": 0,
+      "assignmentValidity": "notAssigned",
+      "availableActions": [
+        "assign"
+      ],
+      "transfer": {
+        "participationId": "50d18c2e-e08a-572b-9808-353f370129de",
+        "revision": 0,
+        "eventId": null,
+        "status": "notApplicable",
+        "lastUpdatedAt": null,
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    }
+  ],
+  "totalCount": 1,
+  "asOf": "2026-12-18T09:00:00Z"
+}

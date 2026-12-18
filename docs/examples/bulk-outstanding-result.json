@@ -1,0 +1,62 @@
+{
+  "requestId": "c9923225-9e87-5637-8287-f656878c81a4",
+  "summary": {
+    "totalSubmitted": 2,
+    "processedCount": 2,
+    "unchangedCount": 0,
+    "skippedCount": 0,
+    "failedCount": 0
+  },
+  "results": [
+    {
+      "rowIndex": 0,
+      "participationId": "f4dcb870-241e-50e1-b0d8-ca4ab6a1cefb",
+      "student": {
+        "studentId": "d7108058-05a1-59c1-a5a2-809342099978",
+        "studentNumber": "HTTP-002",
+        "displayName": "Ben Example"
+      },
+      "status": "processed",
+      "errorCode": null,
+      "message": "Assignment registered.",
+      "assignmentId": "7ff6ab77-cc20-58fb-a6bc-417f4bb9e09f",
+      "currentRevision": 1,
+      "transfer": {
+        "participationId": "f4dcb870-241e-50e1-b0d8-ca4ab6a1cefb",
+        "revision": 1,
+        "eventId": "0f7c35dd-33ff-5032-a2dc-5f5f5803359d",
+        "status": "pendingPublication",
+        "lastUpdatedAt": "2026-12-18T10:05:00Z",
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    },
+    {
+      "rowIndex": 1,
+      "participationId": "25703b1c-9b83-5903-a412-27728fdd575e",
+      "student": {
+        "studentId": "63e5b542-fc12-5ea9-93e9-83f6508b1de8",
+        "studentNumber": "HTTP-003",
+        "displayName": "Cato Example"
+      },
+      "status": "processed",
+      "errorCode": null,
+      "message": "Assignment registered.",
+      "assignmentId": "b9509f6e-0f40-5960-aabd-9ba49f9ddd5c",
+      "currentRevision": 1,
+      "transfer": {
+        "participationId": "25703b1c-9b83-5903-a412-27728fdd575e",
+        "revision": 1,
+        "eventId": "02145ed2-a025-5e68-b35c-4a06aa75e5e1",
+        "status": "pendingPublication",
+        "lastUpdatedAt": "2026-12-18T10:05:00Z",
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    }
+  ]
+}

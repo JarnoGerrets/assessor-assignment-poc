@@ -1,0 +1,23 @@
+{
+  "requestId": "dfa8ff91-e649-5b4d-ab76-eb4a230ccd8b",
+  "summary": {
+    "totalSubmitted": 1,
+    "processedCount": 0,
+    "unchangedCount": 0,
+    "skippedCount": 0,
+    "failedCount": 1
+  },
+  "results": [
+    {
+      "rowIndex": 0,
+      "participationId": "50d18c2e-e08a-572b-9808-353f370129de",
+      "student": null,
+      "status": "failed",
+      "errorCode": "resourceNotFound",
+      "message": "Resource not found.",
+      "assignmentId": null,
+      "currentRevision": null,
+      "transfer": null
+    }
+  ]
+}

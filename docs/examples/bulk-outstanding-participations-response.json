@@ -1,0 +1,198 @@
+{
+  "session": {
+    "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+    "assessment": {
+      "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+      "code": "HTTP-SYS",
+      "name": "Systems Design"
+    },
+    "domain": {
+      "domainId": "448cea16-2697-7880-da31-9b05a4d8cd78",
+      "name": "Technology"
+    },
+    "type": "scheduled",
+    "status": "scheduled",
+    "startsAt": "2026-12-21T09:00:00Z",
+    "deadline": null,
+    "sourceInformation": "complete",
+    "enrolledParticipantCount": 3,
+    "validAssignmentCount": 3,
+    "missingAssignmentCount": 0,
+    "readiness": "fullyAssigned"
+  },
+  "items": [
+    {
+      "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+      "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+      "student": {
+        "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+        "studentNumber": "HTTP-001",
+        "displayName": "Ada Example"
+      },
+      "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+      "enrollmentStatus": "enrolled",
+      "isResit": false,
+      "activeAssignment": {
+        "assignmentId": "81d9d48f-879f-5109-9a61-f30c23c800a9",
+        "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+        "assessor": {
+          "assessorId": "254431f0-25be-5305-b928-f0f4027e4aca",
+          "employeeNumber": "HTTP-EMP-001",
+          "displayName": "Alex Example"
+        },
+        "startedAt": "2026-12-18T10:00:00Z",
+        "assignedBy": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "endedAt": null,
+        "endedBy": null,
+        "endReason": null
+      },
+      "revision": 1,
+      "assignmentValidity": "valid",
+      "availableActions": [
+        "replace",
+        "correct",
+        "terminate"
+      ],
+      "transfer": {
+        "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+        "revision": 1,
+        "eventId": "23a2497e-ae52-5005-8f39-4a6f2bf1f272",
+        "status": "pendingPublication",
+        "lastUpdatedAt": "2026-12-18T10:00:00Z",
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    },
+    {
+      "participationId": "f4dcb870-241e-50e1-b0d8-ca4ab6a1cefb",
+      "studentId": "d7108058-05a1-59c1-a5a2-809342099978",
+      "student": {
+        "studentId": "d7108058-05a1-59c1-a5a2-809342099978",
+        "studentNumber": "HTTP-002",
+        "displayName": "Ben Example"
+      },
+      "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+      "enrollmentStatus": "enrolled",
+      "isResit": false,
+      "activeAssignment": {
+        "assignmentId": "7ff6ab77-cc20-58fb-a6bc-417f4bb9e09f",
+        "participationId": "f4dcb870-241e-50e1-b0d8-ca4ab6a1cefb",
+        "assessor": {
+          "assessorId": "70db66d4-eb50-5e02-ba0a-b513f47f0d82",
+          "employeeNumber": "HTTP-EMP-002",
+          "displayName": "Blair Example"
+        },
+        "startedAt": "2026-12-18T10:05:00Z",
+        "assignedBy": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "endedAt": null,
+        "endedBy": null,
+        "endReason": null
+      },
+      "revision": 1,
+      "assignmentValidity": "valid",
+      "availableActions": [
+        "replace",
+        "correct",
+        "terminate"
+      ],
+      "transfer": {
+        "participationId": "f4dcb870-241e-50e1-b0d8-ca4ab6a1cefb",
+        "revision": 1,
+        "eventId": "0f7c35dd-33ff-5032-a2dc-5f5f5803359d",
+        "status": "pendingPublication",
+        "lastUpdatedAt": "2026-12-18T10:05:00Z",
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    },
+    {
+      "participationId": "25703b1c-9b83-5903-a412-27728fdd575e",
+      "studentId": "63e5b542-fc12-5ea9-93e9-83f6508b1de8",
+      "student": {
+        "studentId": "63e5b542-fc12-5ea9-93e9-83f6508b1de8",
+        "studentNumber": "HTTP-003",
+        "displayName": "Cato Example"
+      },
+      "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+      "enrollmentStatus": "enrolled",
+      "isResit": false,
+      "activeAssignment": {
+        "assignmentId": "b9509f6e-0f40-5960-aabd-9ba49f9ddd5c",
+        "participationId": "25703b1c-9b83-5903-a412-27728fdd575e",
+        "assessor": {
+          "assessorId": "c9c5e1f1-9666-5145-8c11-4138613d1bbe",
+          "employeeNumber": "HTTP-EMP-003",
+          "displayName": "Casey Example"
+        },
+        "startedAt": "2026-12-18T10:05:00Z",
+        "assignedBy": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "endedAt": null,
+        "endedBy": null,
+        "endReason": null
+      },
+      "revision": 1,
+      "assignmentValidity": "valid",
+      "availableActions": [
+        "replace",
+        "correct",
+        "terminate"
+      ],
+      "transfer": {
+        "participationId": "25703b1c-9b83-5903-a412-27728fdd575e",
+        "revision": 1,
+        "eventId": "02145ed2-a025-5e68-b35c-4a06aa75e5e1",
+        "status": "pendingPublication",
+        "lastUpdatedAt": "2026-12-18T10:05:00Z",
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    },
+    {
+      "participationId": "147c08d0-71cb-52b8-aed0-e5f7fb9bbf14",
+      "studentId": "9e89589f-ea62-57e2-bbe0-34dfee8310c1",
+      "student": {
+        "studentId": "9e89589f-ea62-57e2-bbe0-34dfee8310c1",
+        "studentNumber": "HTTP-004",
+        "displayName": "Dena Example"
+      },
+      "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+      "enrollmentStatus": "withdrawn",
+      "isResit": false,
+      "activeAssignment": null,
+      "revision": 0,
+      "assignmentValidity": "notAssigned",
+      "availableActions": [],
+      "transfer": {
+        "participationId": "147c08d0-71cb-52b8-aed0-e5f7fb9bbf14",
+        "revision": 0,
+        "eventId": null,
+        "status": "notApplicable",
+        "lastUpdatedAt": null,
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    }
+  ],
+  "totalCount": 4,
+  "asOf": "2026-12-18T10:05:00Z"
+}

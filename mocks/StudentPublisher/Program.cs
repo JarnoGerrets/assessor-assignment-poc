@@ -32,14 +32,7 @@ async Task<int> PublishAsync<T>(IReadOnlyList<T> records)
 {
     foreach (var record in records)
     {
-        var envelope = new EventEnvelope<T>(
-            Guid.NewGuid(),
-            typeof(T).Name,
-            1,
-            DateTimeOffset.UtcNow,
-            "StudentPublisher",
-            record
-        );
+        var envelope = StudentFixtureEvents.Create(record);
 
         var message = new ServiceBusMessage(
             EventJson.Serialize(envelope))

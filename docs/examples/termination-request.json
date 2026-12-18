@@ -1,0 +1,10 @@
+{
+  "items": [
+    {
+      "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+      "expectedActiveAssignmentId": "11a26f70-da1f-58f7-a0d1-fea8fa97804c",
+      "expectedRevision": 2,
+      "reason": "Assignment no longer required for this participation."
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "requestId": "dc1164e9-2da2-52b2-b2da-a91a1bdff526",
+  "summary": {
+    "totalSubmitted": 1,
+    "processedCount": 1,
+    "unchangedCount": 0,
+    "skippedCount": 0,
+    "failedCount": 0
+  },
+  "results": [
+    {
+      "rowIndex": 0,
+      "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+      "student": {
+        "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+        "studentNumber": "HTTP-001",
+        "displayName": "Ada Example"
+      },
+      "status": "processed",
+      "errorCode": null,
+      "message": "Assignment terminated without a successor.",
+      "assignmentId": null,
+      "currentRevision": 3,
+      "transfer": {
+        "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+        "revision": 3,
+        "eventId": "267c5990-fae3-5174-a9cf-dafb62904867",
+        "status": "pendingPublication",
+        "lastUpdatedAt": "2026-12-18T12:00:00Z",
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    }
+  ]
+}

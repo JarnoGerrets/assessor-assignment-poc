@@ -1,0 +1,39 @@
+{
+  "items": [
+    {
+      "assessorId": "254431f0-25be-5305-b928-f0f4027e4aca",
+      "employeeNumber": "HTTP-EMP-001",
+      "displayName": "Alex Example",
+      "isCertified": true,
+      "qualifiedAssessments": [
+        {
+          "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+          "code": "HTTP-SYS",
+          "name": "Systems Design"
+        },
+        {
+          "assessmentId": "c5bb4fab-1d7e-52f6-b9fb-00f033a86d46",
+          "code": "HTTP-PORT",
+          "name": "Portfolio"
+        }
+      ],
+      "activeAssignmentCount": 1
+    },
+    {
+      "assessorId": "70db66d4-eb50-5e02-ba0a-b513f47f0d82",
+      "employeeNumber": "HTTP-EMP-002",
+      "displayName": "Blair Example",
+      "isCertified": true,
+      "qualifiedAssessments": [
+        {
+          "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+          "code": "HTTP-SYS",
+          "name": "Systems Design"
+        }
+      ],
+      "activeAssignmentCount": 1
+    }
+  ],
+  "totalCount": 2,
+  "asOf": "2026-12-18T10:00:00Z"
+}

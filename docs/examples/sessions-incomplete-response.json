@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+      "assessment": {
+        "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+        "code": "HTTP-SYS",
+        "name": "Systems Design"
+      },
+      "domain": {
+        "domainId": "448cea16-2697-7880-da31-9b05a4d8cd78",
+        "name": "Technology"
+      },
+      "type": "scheduled",
+      "status": "scheduled",
+      "startsAt": "2026-12-21T09:00:00Z",
+      "deadline": null,
+      "sourceInformation": "incomplete",
+      "enrolledParticipantCount": null,
+      "validAssignmentCount": null,
+      "missingAssignmentCount": null,
+      "readiness": "unavailable"
+    }
+  ],
+  "totalCount": 1,
+  "asOf": "2026-12-18T09:00:00Z"
+}

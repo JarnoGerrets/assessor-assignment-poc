@@ -2,6 +2,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AssessorAssignment.Contracts\AssessorAssignment.Contracts.csproj" />
+    <ProjectReference Include="..\AssessorAssignment.Domain\AssessorAssignment.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Persistence\Migration\" />
   </ItemGroup>
 
   <PropertyGroup>

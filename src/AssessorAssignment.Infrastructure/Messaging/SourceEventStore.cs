@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AssessorAssignment.Infrastructure.Messaging;
 
-// Reusable transaction, inbox, ordering and pending recovery logic for #20.
-// Callers serialize processing (one Service Bus handler in this PoC).
+// Reusable transaction, inbox, ordering and pending recovery logic.
+// SourceEventProcessor serializes both listeners through their shared processing gate.
 public sealed class SourceEventStore(AssignmentDbContext db)
 {
     public async Task<string> ProcessAsync(IncomingSourceEvent incoming,

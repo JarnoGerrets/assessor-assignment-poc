@@ -1,5 +1,12 @@
 # Student source ingestion (issue #18)
 
+Issue #20 now shares the listener lifecycle, settlement and pending recovery with
+the assessor listener. Both topics use one ServiceBusClient and one process-wide
+writer/recovery gate. Recovery dispatches all seven event types, including assessor
+qualifications unlocked by student assessments. See [assessor-listener.md](assessor-listener.md)
+for the current coordination, registration and fixture conventions; the #18
+implementation and validation notes below describe its original baseline.
+
 `StudentListener` consumes `student-events` / `assignment-service`. The application
 does not reference SimulationData. `StudentProjection` validates and maps the five
 existing Upserted contracts into the existing AssignmentDbContext entities. Students

@@ -3,8 +3,9 @@ export function cancelled() {
 }
 
 /** One lifetime for page data, selections and requests; invalidated on every transition. */
-export function createContext(page = 'dashboard') {
+export function createContext(page = 'dashboard', sessionId = null) {
   let user = null;
+  let sessionFilters = { q: '', readiness: '' };
   let controller = new AbortController();
   let version = 0;
   let data = null;
@@ -26,9 +27,11 @@ export function createContext(page = 'dashboard') {
     get user() { return user; },
     get page() { return page; },
     get data() { return data; },
+    get sessionId() { return sessionId; },
+    get sessionFilters() { return sessionFilters; },
     selections,
-    switchUser(nextUser) { transition(nextUser, page); },
-    navigate(nextPage) { transition(user, nextPage); },
+    switchUser(nextUser) { sessionFilters = { q: '', readiness: '' }; sessionId = null; transition(nextUser, page); },
+    navigate(nextPage, nextSessionId = null) { sessionId = nextSessionId; transition(user, nextPage); },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

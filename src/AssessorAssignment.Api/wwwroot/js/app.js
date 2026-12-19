@@ -1,3 +1,4 @@
+import { loadMoments, sessionBoundary } from './moments.js';
 import { createContext } from './context.js';
 import { createClient, createExampleAdapter, createHttpAdapter } from './client.js';
 import { closeDialogs, emptyState, errorState, loadingState, pageHeading } from './components.js';
@@ -9,15 +10,21 @@ const pages = {
   beoordelaars: { title: 'Beoordelaars', path: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3z"/>' },
 };
 
-// No business reads or detailed screens in POC-03. Future loaders receive the
-// current scope and client, and return page content through the same lifecycle.
-async function shellPage() {
+async function shellPage(scope) {
+  if (scope.page === 'toetsmomenten') {
+    return scope.context.sessionId ? sessionBoundary(scope.context.sessionId) : loadMoments(scope);
+  }
   return emptyState('Pagina in voorbereiding', 'De navigatie en gebruikerscontext zijn beschikbaar. De inhoud van deze pagina volgt in een volgende ontwikkelstap.');
 }
 
 export function startApp({ adapter, loadPage = shellPage } = {}) {
-  const route = () => Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
-  const context = createContext(route());
+  const route = () => {
+    const [page, id] = location.hash.slice(1).split('/');
+    return { page: Object.hasOwn(pages, page) ? page : 'dashboard',
+      sessionId: page === 'toetsmomenten' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id || '') ? id : null };
+  };
+  const initial = route();
+  const context = createContext(initial.page, initial.sessionId);
   const mode = new URLSearchParams(location.search).get('adapter');
   const client = createClient({ context, adapter: adapter ?? (mode === 'examples' ? createExampleAdapter() : createHttpAdapter()) });
   const page = document.querySelector('#page');
@@ -92,6 +99,8 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       selector.replaceChildren(...users.map(user => new Option(`${user.displayName} · ${user.domain.name}`, user.userId)));
       selector.disabled = false;
       context.switchUser(users[0]);
+      const current = route();
+      if (current.sessionId) context.navigate(current.page, current.sessionId);
     } catch (error) {
       if (disposed || attempt !== discoveryVersion) return;
       // Navigation invalidates pending discovery too. Restart it for the new page.
@@ -104,11 +113,16 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
 
   function onUserChange() {
     const user = users.find(user => user.userId === selector.value);
-    if (user) context.switchUser(user);
+    if (user) {
+      // Remove the previous user's session boundary before activating the next context.
+      if (context.page === 'toetsmomenten') history.replaceState(null, '', '#toetsmomenten');
+      context.switchUser(user);
+    }
   }
 
   function onHashChange() {
-    context.navigate(route());
+    const next = route();
+    context.navigate(next.page, next.sessionId);
     main.focus({ preventScroll: true });
     window.scrollTo(0, 0);
     if (!context.user) discoverUsers();

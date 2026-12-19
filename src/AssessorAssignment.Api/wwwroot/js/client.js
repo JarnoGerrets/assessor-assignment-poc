@@ -30,9 +30,35 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
   // Extend this registry when a subsequent screen adds a supported example exchange.
   // No business snapshots are fabricated for domains absent from the validated examples.
   const routes = new Map([['GET /api/users', 'users-response.json']]);
+  const readExample = async (file, signal) => readResponse(await fetchImpl(`${examplesUrl}${file}`, {
+    signal, cache: 'no-store', headers: { Accept: 'application/json' },
+  }));
   return {
     mode: 'examples',
     async request(path, options) {
+      const url = new URL(path, 'http://examples.local');
+      if (options.method === 'GET' && url.pathname === '/api/sessions') {
+        const users = await readExample('users-response.json', options.signal);
+        const user = users.items.find(item => item.userId === options.headers.get('X-Demo-User-Id'));
+        if (!user) throw new ApiError(400, { code: 'invalidUserContext', message: 'Onbekende voorbeeldgebruiker.' });
+        const snapshot = await readExample('sessions-response.json', options.signal);
+        // Fixture scoping is only example simulation; HTTP scope remains the backend's responsibility.
+        if (!snapshot.items.some(item => item.domain.domainId === user.domain.domainId)) {
+          throw new ApiError(501, { code: 'exampleNotAvailable', message: 'Voor dit domein zijn geen gevalideerde sessievoorbeelden beschikbaar.' });
+        }
+        const enums = { readiness: ['fullyAssigned', 'partiallyAssigned', 'notAssigned', 'noParticipants', 'unavailable'],
+          type: ['scheduled', 'submission'], status: ['scheduled', 'cancelled', 'completed'] };
+        for (const [key, values] of Object.entries(enums)) {
+          if (url.searchParams.has(key) && !values.includes(url.searchParams.get(key))) {
+            throw new ApiError(400, { code: 'invalidRequest', message: 'Ongeldig sessiefilter.' });
+          }
+        }
+        const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+        const items = snapshot.items.filter(item => item.domain.domainId === user.domain.domainId &&
+          [item.assessment.code, item.assessment.name].some(value => value.toLowerCase().includes(q)) &&
+          Object.keys(enums).every(key => !url.searchParams.has(key) || item[key] === url.searchParams.get(key)));
+        return { ...snapshot, items, totalCount: items.length };
+      }
       const file = routes.get(`${options.method} ${path}`);
       if (!file) throw new ApiError(501, { code: 'exampleNotAvailable', message: 'Dit verzoek is nog niet beschikbaar in voorbeeldmodus.' });
       return readResponse(await fetchImpl(`${examplesUrl}${file}`, {
@@ -71,5 +97,12 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
       throw error;
     }
   }
-  return Object.freeze({ mode: adapter.mode, request, getUsers: () => request('/api/users') });
+  return Object.freeze({ mode: adapter.mode, request, getUsers: () => request('/api/users'),
+    getSessions({ q = '', readiness = '' } = {}, options) {
+      const query = new URLSearchParams();
+      if (q.trim()) query.set('q', q.trim());
+      if (readiness) query.set('readiness', readiness);
+      return request(`/api/sessions${query.size ? `?${query}` : ''}`, options);
+    },
+  });
 }

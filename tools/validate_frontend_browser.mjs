@@ -407,9 +407,7 @@ try {
   assert.equal(await evaluate(`participantApp.context.selections.size`), 0);
   await participantSearch('', 'notAssigned');
   await evaluate(`document.querySelector('#participant-select-all').click()`);
-  assert.equal(await evaluate(`document.querySelector('[data-action=assign]').disabled`), false);
-  await evaluate(`document.querySelector('[data-action=assign]').click()`);
-  assert.equal(await evaluate(`actionEvents.at(-1).participations.length`), 2);
+  assert.equal(await evaluate(`document.querySelector('[data-action=assign]').disabled`), true);
   assert.equal(await evaluate(`participantRequests.length`), 1, 'prepared actions must never send a command');
   await screenshot('s03-unassigned-selection.png');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });

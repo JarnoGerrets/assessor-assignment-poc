@@ -1,0 +1,24 @@
+# Isolated acceptance environment; uses the existing topic/subscription configuration.
+name: poc06-student-listener-test
+services:
+  servicebus:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    volumes:
+      - ./servicebus/Config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+    ports:
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:5301:5300"
+    environment:
+      SQL_SERVER: mssql
+      MSSQL_SA_PASSWORD: ${POC06_SQL_PASSWORD:?Set an isolated test password}
+      ACCEPT_EULA: "Y"
+      SQL_WAIT_INTERVAL: 30
+      EMULATOR_HTTP_PORT: 5300
+    depends_on:
+      - mssql
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${POC06_SQL_PASSWORD:?Set an isolated test password}
+      MSSQL_PID: Developer

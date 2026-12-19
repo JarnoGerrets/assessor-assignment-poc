@@ -280,6 +280,58 @@ namespace AssessorAssignment.Infrastructure.Persistence.Migrations
                     b.ToTable("Participations");
                 });
 
+            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.SourceEvent", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("OccurredAtTicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("EventId");
+
+                    b.HasIndex("Outcome", "EventType");
+
+                    b.ToTable("SourceEvents");
+                });
+
+            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.SourceEventPosition", b =>
+                {
+                    b.Property<string>("EventType")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("OccurredAtTicks")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("EventType", "EntityId");
+
+                    b.ToTable("SourceEventPositions");
+                });
+
             modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.Student", b =>
                 {
                     b.Property<Guid>("StudentId")

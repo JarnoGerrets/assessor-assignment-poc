@@ -362,8 +362,9 @@ dotnet run --project mocks/AssessorPublisher
 The publishers generate 900 student and assessment
 events and 100 assessor and qualification events.
 
-Central application message processing is not yet
-implemented.
+Student and assessor source ingestion are implemented. Initialise the SQLite database
+before starting the listeners; see [Student listener](docs/student-listener.md) and
+[Assessor listener and isolated validation](docs/assessor-listener.md).
 
 ## Messaging Infrastructure
 

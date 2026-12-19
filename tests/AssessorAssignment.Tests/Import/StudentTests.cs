@@ -20,12 +20,13 @@ namespace AssessorAssignment.Tests.Import;
 public sealed class StudentTests : IAsyncLifetime
 {
     private readonly TestDatabase database = new();
+    private readonly SourceEventProcessingGate gate = new();
     public async Task InitializeAsync()
     {
         await using var db = database.CreateContext();
         await db.Database.MigrateAsync();
     }
-    public Task DisposeAsync() { database.Dispose(); return Task.CompletedTask; }
+    public Task DisposeAsync() { database.Dispose(); gate.Dispose(); return Task.CompletedTask; }
 
     private async Task Deliver(string json, bool invalid = false)
     {
@@ -39,7 +40,7 @@ public sealed class StudentTests : IAsyncLifetime
         Assert.Equal(invalid, rejected);
     }
 
-    private static StudentMessageHandler Handler(AssignmentDbContext db) => new(new(db), new(db));
+    private StudentMessageHandler Handler(AssignmentDbContext db) => new(SourceMessageTestHelper.Processor(db, gate));
     private static string Fixture<T>(T data) => EventJson.Serialize(StudentFixtureEvents.Create(data));
     private static string Mutation<T>(T data, int days = 1) => EventJson.Serialize(new EventEnvelope<T>(
         Guid.NewGuid(), typeof(T).Name, 1, StudentFixtureEvents.OccurredAt.AddDays(days), "StudentPublisher", data));

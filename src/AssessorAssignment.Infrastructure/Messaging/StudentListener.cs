@@ -1,69 +1,8 @@
 using Azure.Messaging.ServiceBus;
-using AssessorAssignment.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace AssessorAssignment.Infrastructure.Messaging;
 
-public static class SourceProcessorOptions
-{
-    public static ServiceBusProcessorOptions Create() => new()
-    {
-        AutoCompleteMessages = false,
-        MaxConcurrentCalls = 1,
-        PrefetchCount = 0
-    };
-}
-
-public sealed class StudentListener(ServiceBusClient client, IServiceScopeFactory scopes,
-    ILogger<StudentListener> logger) : BackgroundService
-{
-    // StartAsync is deliberately gated: BackgroundService.ExecuteAsync runs asynchronously
-    // in .NET 10 and cannot by itself enforce a startup prerequisite.
-    public override async Task StartAsync(CancellationToken cancellationToken)
-    {
-        await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AssignmentDbContext>();
-        if (!await db.Database.CanConnectAsync(cancellationToken) ||
-            (await db.Database.GetPendingMigrationsAsync(cancellationToken)).Any())
-            throw new InvalidOperationException("Initialise the assignment database with all EF migrations before starting StudentListener. Coordinate database startup with Bas.");
-        await scope.ServiceProvider.GetRequiredService<StudentMessageHandler>().RecoverAsync(cancellationToken);
-        await base.StartAsync(cancellationToken);
-    }
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        await using var processor = client.CreateProcessor("student-events", "assignment-service", SourceProcessorOptions.Create());
-        processor.ProcessMessageAsync += async args =>
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            try
-            {
-                await scope.ServiceProvider.GetRequiredService<StudentMessageHandler>().HandleAsync(
-                    args.Message.Body.ToString(),
-                    ct => args.CompleteMessageAsync(args.Message, ct),
-                    (reason, ct) => args.DeadLetterMessageAsync(args.Message, "InvalidSourceEvent", reason, ct),
-                    args.CancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // Avoid logging exception messages that may contain SQL parameters or payloads.
-                logger.LogError("Student event processing failed: MessageId={MessageId}, Subject={Subject}, FailureType={FailureType}",
-                    args.Message.MessageId, args.Message.Subject, ex.GetType().Name);
-                throw; // SDK abandons/retries; never complete an uncommitted outcome.
-            }
-        };
-        processor.ProcessErrorAsync += args =>
-        {
-            logger.LogError("Student processor failure: Entity={Entity}, Operation={Operation}, FailureType={FailureType}",
-                args.EntityPath, args.ErrorSource, args.Exception.GetType().Name);
-            return Task.CompletedTask;
-        };
-        await processor.StartProcessingAsync(stoppingToken);
-        try { await Task.Delay(Timeout.Infinite, stoppingToken); }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-        finally { await processor.StopProcessingAsync(CancellationToken.None); }
-    }
-}
+public sealed class StudentListener(ServiceBusClient client, IServiceScopeFactory scopes, ILogger<StudentListener> logger)
+    : SourceListener<StudentMessageHandler>("student-events", client, scopes, logger);

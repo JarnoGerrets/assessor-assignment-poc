@@ -9,7 +9,7 @@ builder.Services.AddInfrastructure(connectionString);
 // Without a broker connection the API can still be used by EF tooling/offline checks.
 var serviceBusConnection = builder.Configuration["SERVICE_BUS_CONNECTION_STRING"];
 if (!string.IsNullOrWhiteSpace(serviceBusConnection))
-    builder.Services.AddStudentMessaging(serviceBusConnection);
+    builder.Services.AddStudentMessaging(serviceBusConnection).AddAssessorMessaging(serviceBusConnection);
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks();
 

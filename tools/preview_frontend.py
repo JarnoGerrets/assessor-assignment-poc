@@ -24,6 +24,20 @@ class PreviewHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_POST(self):
+        if not self.path.startswith('/api/') or not self.api_url:
+            self.send_body(503, 'application/json', b'{"message":"Geen API-verbinding."}')
+            return
+        headers = {key: self.headers[key] for key in ('Accept', 'Content-Type', 'X-Demo-User-Id', 'Idempotency-Key') if self.headers.get(key)}
+        request = Request(self.api_url + self.path, data=self.rfile.read(int(self.headers.get('Content-Length', 0))), headers=headers, method='POST')
+        try:
+            with urlopen(request, timeout=15) as response:
+                self.send_body(response.status, response.headers.get('Content-Type', 'application/json'), response.read())
+        except HTTPError as error:
+            self.send_body(error.code, error.headers.get('Content-Type', 'application/json'), error.read())
+        except (URLError, TimeoutError):
+            self.send_body(502, 'application/json', b'{"message":"API-uitkomst onbekend; ververs de actuele gegevens."}')
+
     def do_GET(self):
         path = unquote(urlsplit(self.path).path)
         if path.startswith("/api/"):

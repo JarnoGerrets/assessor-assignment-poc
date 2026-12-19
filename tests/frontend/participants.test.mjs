@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createClient, createExampleAdapter, createHttpAdapter, filterParticipations } from '../../src/AssessorAssignment.Api/wwwroot/js/client.js';
+import { createContext } from '../../src/AssessorAssignment.Api/wwwroot/js/context.js';
+import { actionAvailability, createParticipantSelection, loadParticipants } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
+const fixture = async name => JSON.parse(await readFile(new URL(`../../docs/examples/${name}.json`, import.meta.url)));
+const baseline = await fixture('participations-response');
+const assigned = (await fixture('assignment-preserved-details-response')).participation;
+const users = (await fixture('users-response')).items;
+const mixed = [assigned, ...baseline.items.slice(1)];
+
+test('participant search matches number/name/current assessor with AND filters and active-relation semantics', () => {
+  for (const q of [' http-001 ', 'ADA example', 'alex EXAMPLE']) assert.deepEqual(filterParticipations(mixed, { q }), [assigned]);
+  assert.equal(filterParticipations(mixed, { q: 'example', assignmentFilter: 'assigned', assessorId: assigned.activeAssignment.assessor.assessorId }).length, 1);
+  assert.equal(filterParticipations(mixed, { q: 'Ben', assignmentFilter: 'assigned' }).length, 0);
+  assert.equal(filterParticipations(mixed, { assignmentFilter: 'notAssigned' }).length, 2);
+  assert.equal(filterParticipations(mixed, { assignmentFilter: 'withdrawn' }).length, 1);
+  assert.equal(filterParticipations([{ ...assigned, assignmentValidity: 'invalid' }], { assignmentFilter: 'assigned' }).length, 1);
+  assert.equal(filterParticipations([{ ...assigned, enrollmentStatus: 'withdrawn' }], { assignmentFilter: 'assigned' }).length, 1);
+  assert.throws(() => filterParticipations(mixed, { assignmentFilter: 'invalid' }), error => error.status === 400);
+  assert.doesNotThrow(() => filterParticipations([{ ...baseline.items[0], student: null }], { q: 'abc' }));
+});
+
+test('selection uses ParticipationId, keeps hidden explicit selections and selects only visible enrolled rows', () => {
+  const resit = { ...baseline.items[0], participationId: 'separate-attempt', isResit: true };
+  const items = [...baseline.items, resit];
+  const selection = createParticipantSelection(items);
+  selection.toggle(baseline.items[0].participationId, true);
+  selection.toggle(resit.participationId, true);
+  assert.equal(selection.selected.size, 2);
+  assert.equal(selection.hidden([resit]), 1);
+  selection.visible([baseline.items[1], baseline.items[3]], true);
+  assert.equal(selection.selected.size, 3);
+  assert.ok(!selection.selected.has(baseline.items[2].participationId));
+  assert.ok(!selection.selected.has(baseline.items[3].participationId));
+  selection.visible([resit], false);
+  assert.equal(selection.selected.size, 2);
+  selection.toggle('unknown', true);
+  assert.equal(selection.selected.size, 2);
+  selection.clear(); assert.equal(selection.selected.size, 0);
+});
+
+test('action availability rejects empty, mixed, withdrawn and server-denied selections', () => {
+  for (const action of ['assign', 'replace', 'terminate', 'details']) assert.ok(actionAvailability([], action));
+  assert.equal(actionAvailability([baseline.items[0], baseline.items[1]], 'assign'), '');
+  for (const action of ['replace', 'terminate']) {
+    assert.equal(actionAvailability([assigned], action), '');
+    assert.ok(actionAvailability([assigned, baseline.items[1]], action));
+    assert.ok(actionAvailability([baseline.items[0]], action));
+    assert.ok(actionAvailability([{ ...assigned, availableActions: [] }], action));
+  }
+  assert.ok(actionAvailability([assigned, baseline.items[1]], 'assign'));
+  assert.ok(actionAvailability([baseline.items[3]], 'assign'));
+  assert.ok(actionAvailability([{ ...baseline.items[0], availableActions: [] }], 'assign'));
+  assert.equal(actionAvailability([{ ...assigned, assignmentValidity: 'invalid' }], 'terminate'), '');
+  assert.equal(actionAvailability([baseline.items[3]], 'details'), '');
+  assert.ok(actionAvailability([assigned, baseline.items[0]], 'details'));
+});
+
+test('canonical example reads use exact session and domain without synthesizing absent snapshots', async () => {
+  const context = createContext(); context.switchUser(users[0]);
+  const client = createClient({ context, adapter: createExampleAdapter({ fetchImpl: async path => Response.json(await fixture(path.split('/').at(-1).replace('.json', ''))) }) });
+  assert.deepEqual(await client.getParticipations(baseline.session.sessionId), baseline);
+  const resit = await fixture('resit-participations-response');
+  assert.deepEqual(await client.getParticipations(resit.session.sessionId), resit);
+  assert.equal((await client.getParticipations(baseline.session.sessionId, { assignmentFilter: 'withdrawn', q: 'dena' })).totalCount, 1);
+  context.switchUser(users[1]);
+  await assert.rejects(client.getParticipations(baseline.session.sessionId), error => error.status === 501);
+  await assert.rejects(client.getParticipations('adfe2d3d-7770-5d12-9753-4876ee962264'), error => error.status === 501);
+});
+
+test('HTTP participant request carries exact SessionId, encoded agreed filters and active user; failures have no fallback', async () => {
+  const context = createContext(); context.switchUser(users[0]);
+  const calls = [];
+  const client = createClient({ context, adapter: createHttpAdapter({ fetchImpl: async (path, options) => {
+    calls.push({ path, options }); return Response.json({ message: 'Niet toegankelijk' }, { status: 404 });
+  } }) });
+  await assert.rejects(client.getParticipations(baseline.session.sessionId, { q: ' A&B ', assignmentFilter: 'assigned', assessorId: 'actor' }), error => error.status === 404);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, `/api/sessions/${baseline.session.sessionId}/participations?q=A%26B&assignmentFilter=assigned&assessorId=actor`);
+  assert.equal(calls[0].options.headers.get('X-Demo-User-Id'), users[0].userId);
+});
+
+test('participant loader rejects late response after session or user transition and clears shared selection', async () => {
+  for (const transition of ['session', 'user']) {
+    const context = createContext(); context.switchUser(users[0]); context.navigate('toetsmomenten', baseline.session.sessionId);
+    let resolve;
+    const client = createClient({ context, adapter: { request: () => new Promise(done => { resolve = done; }) } });
+    const pending = loadParticipants({ client, context, signal: context.capture().signal });
+    context.selections.add(baseline.items[0].participationId);
+    if (transition === 'session') context.navigate('toetsmomenten', '40e7d2c5-df73-5082-8e9f-b37c012b1707');
+    else context.switchUser(users[1]);
+    assert.equal(context.selections.size, 0); assert.equal(context.data, null);
+    resolve(baseline);
+    await assert.rejects(pending, error => error.name === 'AbortError');
+  }
+});

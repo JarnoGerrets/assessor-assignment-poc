@@ -421,6 +421,7 @@ configuration.
 
 ## Technical Documentation
 
+- [Frontend foundation and isolated preview (POC-03)](docs/frontend.md)
 - [Service Bus Setup Guide](docs/service-bus-setup.md)
 - [Shared Message Contracts](docs/message-contracts.md)
 - [Synthetic Demonstration Dataset](docs/synthetic-dataset.md)

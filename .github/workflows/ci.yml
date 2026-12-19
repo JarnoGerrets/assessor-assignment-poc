@@ -38,6 +38,14 @@ jobs:
       - name: Run tests
         run: dotnet test --configuration Release --no-build
 
+      - name: Setup Node for dependency-free frontend tests
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Test frontend foundation
+        run: node --test tests/frontend/*.test.mjs
+
 
   validate-infrastructure:
     name: Validate infrastructure

@@ -1,0 +1,131 @@
+import { createContext } from './context.js';
+import { createClient, createExampleAdapter, createHttpAdapter } from './client.js';
+import { closeDialogs, emptyState, errorState, loadingState, pageHeading } from './components.js';
+
+const pages = {
+  dashboard: { title: 'Dashboard', path: '<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>' },
+  toetsmomenten: { title: 'Toetsmomenten', path: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>' },
+  toewijzingen: { title: 'Toewijzingen', path: '<circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v3"/>' },
+  beoordelaars: { title: 'Beoordelaars', path: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3z"/>' },
+};
+
+// No business reads or detailed screens in POC-03. Future loaders receive the
+// current scope and client, and return page content through the same lifecycle.
+async function shellPage() {
+  return emptyState('Pagina in voorbereiding', 'De navigatie en gebruikerscontext zijn beschikbaar. De inhoud van deze pagina volgt in een volgende ontwikkelstap.');
+}
+
+export function startApp({ adapter, loadPage = shellPage } = {}) {
+  const route = () => Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
+  const context = createContext(route());
+  const mode = new URLSearchParams(location.search).get('adapter');
+  const client = createClient({ context, adapter: adapter ?? (mode === 'examples' ? createExampleAdapter() : createHttpAdapter()) });
+  const page = document.querySelector('#page');
+  const main = document.querySelector('#main');
+  const selector = document.querySelector('#user');
+  const announce = document.querySelector('#announce');
+  const unsubscribe = context.subscribe(refresh);
+  let users = [];
+  let discoveryVersion = 0;
+  let disposed = false;
+
+  document.querySelector('#example-mode').hidden = client.mode !== 'examples';
+  for (const link of document.querySelectorAll('[data-page]')) {
+    // Only static icon paths from the supplied demo enter this markup.
+    link.querySelector('svg')?.remove();
+    link.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${pages[link.dataset.page].path}</svg>`);
+  }
+
+  function frame() {
+    const title = pages[context.page].title;
+    document.title = `${title} | Windesheim Beoordelaarstoewijzing`;
+    document.querySelector('#headtitle').textContent = title;
+    for (const link of document.querySelectorAll('[data-page]')) {
+      if (link.dataset.page === context.page) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    return pageHeading(title, context.user);
+  }
+
+  async function refresh() {
+    const renderScope = context.capture();
+    closeDialogs();
+    announce.textContent = '';
+    page.replaceChildren(...frame());
+    if (!context.user) return;
+    page.setAttribute('aria-busy', 'true');
+    page.append(loadingState());
+    try {
+      const content = await context.load(scope => loadPage({ ...scope, client, context }));
+      if (disposed) return;
+      renderScope.assertCurrent();
+      page.replaceChildren(...frame(), content);
+      page.setAttribute('aria-busy', 'false');
+      announce.textContent = `${pages[context.page].title} geladen voor ${context.user.displayName}, ${context.user.domain.name}.`;
+    } catch (error) {
+      if (disposed || renderScope.signal.aborted || error.name === 'AbortError') return;
+      page.replaceChildren(...frame(), errorState(error, refresh));
+      page.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  async function discoverUsers() {
+    const attempt = ++discoveryVersion;
+    page.replaceChildren(...frame(), loadingState('Gebruikers laden…'));
+    page.setAttribute('aria-busy', 'true');
+    selector.disabled = true;
+    selector.replaceChildren(new Option('Gebruikers laden…', ''));
+    try {
+      const response = await client.getUsers();
+      if (disposed || attempt !== discoveryVersion) return;
+      if (!Array.isArray(response.items) || response.totalCount !== response.items.length ||
+          response.items.some(user => !user.userId || !user.displayName || !user.domain?.name)) {
+        throw new Error('De gebruikerslijst heeft een ongeldig formaat.');
+      }
+      users = response.items;
+      page.setAttribute('aria-busy', 'false');
+      if (!users.length) {
+        selector.replaceChildren(new Option('Geen gebruikers beschikbaar', ''));
+        page.replaceChildren(...frame(), emptyState('Geen gebruikers beschikbaar', 'Er zijn geen fictieve gebruikers ontvangen.'));
+        return;
+      }
+      selector.replaceChildren(...users.map(user => new Option(`${user.displayName} · ${user.domain.name}`, user.userId)));
+      selector.disabled = false;
+      context.switchUser(users[0]);
+    } catch (error) {
+      if (disposed || attempt !== discoveryVersion) return;
+      // Navigation invalidates pending discovery too. Restart it for the new page.
+      if (error.name === 'AbortError') { discoverUsers(); return; }
+      selector.replaceChildren(new Option('Gebruikers niet beschikbaar', ''));
+      page.replaceChildren(...frame(), errorState(error, discoverUsers));
+      page.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  function onUserChange() {
+    const user = users.find(user => user.userId === selector.value);
+    if (user) context.switchUser(user);
+  }
+
+  function onHashChange() {
+    context.navigate(route());
+    main.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+    if (!context.user) discoverUsers();
+  }
+
+  selector.addEventListener('change', onUserChange);
+  window.addEventListener('hashchange', onHashChange);
+  discoverUsers();
+  return {
+    context, client,
+    dispose() {
+      disposed = true;
+      discoveryVersion++;
+      unsubscribe();
+      selector.removeEventListener('change', onUserChange);
+      window.removeEventListener('hashchange', onHashChange);
+      context.navigate(context.page); // Abort requests and release page data.
+    },
+  };
+}

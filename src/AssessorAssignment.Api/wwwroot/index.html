@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Windesheim | Beoordelaarstoewijzing</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module">
+    import { startApp } from './js/app.js';
+    startApp();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Naar inhoud</a>
+  <header>
+    <div class="brand"><img src="images/windesheim.png" alt="Windesheim"></div>
+    <div class="headtitle" id="headtitle">Dashboard</div>
+    <div class="user">
+      <label for="user">Gebruiker</label>
+      <select id="user" aria-describedby="identity-help" disabled>
+        <option>Gebruikers laden…</option>
+      </select>
+    </div>
+  </header>
+  <aside>
+    <nav id="nav" aria-label="Hoofdnavigatie">
+      <a href="#dashboard" data-page="dashboard" aria-current="page">Dashboard</a>
+      <a href="#toetsmomenten" data-page="toetsmomenten">Toetsmomenten</a>
+      <a href="#toewijzingen" data-page="toewijzingen">Toewijzingen</a>
+      <a href="#beoordelaars" data-page="beoordelaars">Beoordelaars</a>
+    </nav>
+    <img class="campus" src="images/campus.png" alt="">
+  </aside>
+  <main id="main" tabindex="-1">
+    <p id="example-mode" class="notice warning" hidden>Voorbeeldmodus — JSON-voorbeelden, geen verbinding met de API.</p>
+    <p id="identity-help" class="notice">De gebruikerskeuze simuleert identiteit voor deze PoC. De backend bepaalt welke gegevens bij de gebruiker horen.</p>
+    <section id="page" aria-labelledby="page-title" aria-busy="true">
+      <h1 id="page-title">Dashboard</h1>
+      <p role="status">Gebruikers laden…</p>
+    </section>
+    <noscript><p class="notice warning">Schakel JavaScript in om de navigatie en gebruikerskeuze te gebruiken.</p></noscript>
+  </main>
+  <div id="announce" role="status" class="sr" aria-live="polite"></div>
+</body>
+</html>

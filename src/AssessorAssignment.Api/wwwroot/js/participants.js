@@ -1,3 +1,4 @@
+import { openAssignment } from './assign.js';
 import { emptyState } from './components.js';
 import { filterParticipations } from './client.js';
 import { readinessLabels, sessionTime } from './moments.js';
@@ -43,6 +44,11 @@ export function actionAvailability(rows, action) {
 function prepareAction(container, feedback, session, rows, action, scope) {
   scope.assertCurrent();
   if (actionAvailability(rows, action)) return;
+  if (action === 'assign' && rows.length === 1) {
+    openAssignment({ client: scope.client, context: scope.context, session, participation: rows[0],
+      onResult: scope.onResult });
+    return;
+  }
   feedback.textContent = `${actionLabels[action]} is in voorbereiding. Er is niets gewijzigd.`;
   container.dispatchEvent(new CustomEvent('participant-action', { bubbles: true, detail: {
     action, sessionId: session.sessionId, participations: structuredClone(rows),
@@ -50,7 +56,15 @@ function prepareAction(container, feedback, session, rows, action, scope) {
 }
 
 export async function loadParticipants({ client, context, signal }) {
-  const scope = context.capture();
+  const scope = { ...context.capture(), client, context, onResult: async (result, message) => {
+    const fresh = await loadParticipants({ client, context, signal });
+    scope.assertCurrent();
+    const notice = node('p', message, 'panel'); notice.setAttribute('role', 'status');
+    fresh.prepend(notice);
+    container.replaceWith(fresh);
+    fresh.dispatchEvent(new CustomEvent('assignment-result', { bubbles: true, detail: result }));
+    fresh.tabIndex = -1; return fresh;
+  } };
   const sessionId = context.sessionId;
   const response = await client.getParticipations(sessionId, {}, { signal });
   scope.assertCurrent();
@@ -104,7 +118,7 @@ export async function loadParticipants({ client, context, signal }) {
     buttons.replaceChildren();
     for (const [action, label] of Object.entries(actionLabels)) {
       const wrapper = node('div'); const button = node('button', label, action === 'assign' ? 'primary' : ''); button.type = 'button'; button.dataset.action = action;
-      const reason = actionAvailability(selection.rows(), action); button.disabled = !!reason;
+      const reason = action === 'assign' && selection.rows().length > 1 ? 'Selecteer precies een deelnemer; bulktoewijzing volgt later.' : actionAvailability(selection.rows(), action); button.disabled = !!reason;
       const explanation = node('small', reason); explanation.id = `action-reason-${action}`;
       button.setAttribute('aria-describedby', explanation.id);
       button.onclick = () => prepareAction(container, feedback, session, selection.rows(), action, scope);

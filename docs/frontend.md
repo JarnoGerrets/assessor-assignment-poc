@@ -123,3 +123,32 @@ Retained browser captures: [overview](images/s03-overview.png), [hidden mixed se
 Backend dependencies: same-origin static hosting, user discovery, scoped session-list reads and `GET /api/sessions/{id}/participations` with the agreed snapshot, source/validity/action semantics and server-side domain enforcement. No backend endpoint, authorization, database or messaging change is included. Assignment/replacement/termination/history integrations remain #25/#30/#32; bulk distribution remains #34.
 
 Validation on 19 December 2026 for POC-11: 17/17 frontend tests, the complete browser checks, 62 JSON files/54 contract exchanges and 108/108 Release .NET tests passed (0 failed/skipped). Release build succeeded with the pre-existing xUnit2031 warning in `DatasetIntegrityTests.cs`. These results cover the frontend and agreed example contracts; live backend interoperability remains dependent on the read endpoints and hosting above.
+
+## S04 individual assignment (POC-13)
+
+S03 opens S04 for exactly one enrolled participant with the API-provided `assign` action and no active assignment. The modal follows the original Windesheim demo and Functional Design v1.3 S04: assessment/session context, student identity, qualified candidate selector and explicit confirmation. Bulk selection remains unavailable for assignment in this issue.
+
+`assign.js` owns the modal and result wording. Candidates come exclusively from `GET /api/participations/{id}/candidates`; the confirmation uses that snapshot's revision. `client.assign` sends the common `{ items: [{ participationId, assessorId, expectedRevision }] }` command with the active `X-Demo-User-Id` and a fresh UUID `Idempotency-Key`. No draft is saved. The backend must recheck authorization, enrollment, eligibility, active relationships and revision atomically.
+
+Confirmation locks all inputs and Escape until processing and authoritative refresh complete. Closing a modal or switching context does not imply backend rollback. Context changes close and remove the modal; late GET/POST responses cannot render in the next context. Cancel/Escape before submission restore the initiating button. After refresh, focus moves to the equivalent action when still enabled or the refreshed participant section. Failed refresh keeps confirmation locked and instructs the user to reload before retrying.
+
+The `assignment-result` bubbling event carries the unmodified CommandResult for future S08 integration (null when the command outcome is unknown). It is emitted after refreshing participants/session facts. Local result status and transfer status are worded separately. Server machine codes map to targeted messages, with the supplied human-readable reason retained. An HTTP/connection failure reports an uncertain outcome and refreshes authoritative state before another dialog can submit.
+
+Example mode supports the exact validated individual request, a subsequent documented stale-revision request, and the documented redacted request. Unsupported rows/candidates return an explicit error. Temporary state lives only inside the adapter: successful assignment reads the validated interrupted-bulk snapshot (only the identical individual A assignment has committed), including its session counts. Reload resets example state; source fixtures are untouched. Other example candidates are intentionally unsupported rather than fabricated. Revoked qualification and other failure paths are exercised through controlled HTTP adapters in browser tests. The preview now forwards POST bodies and both context/correlation headers when configured with `--api-url`.
+
+Validation commands:
+
+```powershell
+node --test tests/frontend/*.test.mjs
+python tools/preview_frontend.py --port 8766
+# In another terminal:
+$env:FRONTEND_URL = 'http://127.0.0.1:8766'
+node tools/validate_frontend_browser.mjs
+node tools/validate_assignment_browser.mjs
+```
+
+20 frontend tests pass. Both browser suites pass, covering modal opening/loading, eligible candidates, empty/error states, missing selection, command body/headers, success and transfer wording, stale revision, revoked qualification, duplicate clicks, cancel, keyboard/Escape/focus, user switches and late candidate/command responses, HTTP errors without fallback and connection uncertainty. Screenshots: [candidates](images/s04-candidates.png), [success and refreshed state](images/s04-success.png), [loading](images/s04-loading.png), [empty candidates](images/s04-empty.png), [retrieval failure](images/s04-error.png).
+
+Backend dependencies remain the documented candidate/assignment routes, authoritative participant/session reads, server validation and local persistence/transfer processing. This frontend does not implement these endpoints or messaging behavior.
+
+Release validation for POC-13: contract validation passed (62 JSON files, 54 exchanges and 4 typed contract tests); Release build succeeded; all 108 solution tests passed with no failures or skips. The existing xUnit2031 warning appeared during the initial contract-test build. These checks do not prove live backend mutation or messaging behavior.

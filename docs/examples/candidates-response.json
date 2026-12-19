@@ -1,0 +1,25 @@
+{
+  "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+  "purpose": "assign",
+  "currentRevision": 0,
+  "activeAssignmentId": null,
+  "items": [
+    {
+      "assessorId": "254431f0-25be-5305-b928-f0f4027e4aca",
+      "employeeNumber": "HTTP-EMP-001",
+      "displayName": "Alex Example"
+    },
+    {
+      "assessorId": "70db66d4-eb50-5e02-ba0a-b513f47f0d82",
+      "employeeNumber": "HTTP-EMP-002",
+      "displayName": "Blair Example"
+    },
+    {
+      "assessorId": "c9c5e1f1-9666-5145-8c11-4138613d1bbe",
+      "employeeNumber": "HTTP-EMP-003",
+      "displayName": "Casey Example"
+    }
+  ],
+  "totalCount": 3,
+  "unavailableReason": null
+}

@@ -1,0 +1,1165 @@
+{
+  "description": "Offline HTTP contract fixtures, not a live API capture or SimulationData dump. Each scenario starts from the named state; alternative branches are not cumulative.",
+  "exampleClock": "2026-12-18T09:00:00Z",
+  "sourceFacts": {
+    "domains": [
+      {
+        "domainId": "448cea16-2697-7880-da31-9b05a4d8cd78",
+        "name": "Technology"
+      },
+      {
+        "domainId": "e810907c-e47e-5f48-06cc-c4d7eb104cb7",
+        "name": "Business"
+      },
+      {
+        "domainId": "62727f59-3370-9470-1d30-04e35410b6eb",
+        "name": "Healthcare"
+      },
+      {
+        "domainId": "6cb467c7-4833-430a-9279-4634088e36ce",
+        "name": "Education"
+      },
+      {
+        "domainId": "67cdea15-3387-2182-e844-cf8f86b62a70",
+        "name": "Social Sciences"
+      }
+    ],
+    "assessments": [
+      {
+        "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+        "code": "HTTP-SYS",
+        "name": "Systems Design",
+        "domainId": "448cea16-2697-7880-da31-9b05a4d8cd78"
+      },
+      {
+        "assessmentId": "c5bb4fab-1d7e-52f6-b9fb-00f033a86d46",
+        "code": "HTTP-PORT",
+        "name": "Portfolio",
+        "domainId": "448cea16-2697-7880-da31-9b05a4d8cd78"
+      },
+      {
+        "assessmentId": "434c56f7-320f-5f1d-9933-cf501d076788",
+        "domainId": "e810907c-e47e-5f48-06cc-c4d7eb104cb7",
+        "code": "HTTP-BUS",
+        "name": "Business Analysis"
+      }
+    ],
+    "sessions": [
+      {
+        "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+        "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+        "type": "scheduled",
+        "status": "scheduled",
+        "startsAt": "2026-12-21T09:00:00Z",
+        "deadline": null
+      },
+      {
+        "sessionId": "adfe2d3d-7770-5d12-9753-4876ee962264",
+        "assessmentId": "c5bb4fab-1d7e-52f6-b9fb-00f033a86d46",
+        "type": "submission",
+        "status": "scheduled",
+        "startsAt": null,
+        "deadline": "2026-12-22T17:00:00Z"
+      },
+      {
+        "sessionId": "40e7d2c5-df73-5082-8e9f-b37c012b1707",
+        "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+        "type": "scheduled",
+        "status": "scheduled",
+        "startsAt": "2027-01-18T09:00:00Z",
+        "deadline": null
+      },
+      {
+        "sessionId": "abb3d895-0b1a-565c-a00d-64f45f5badb3",
+        "assessmentId": "434c56f7-320f-5f1d-9933-cf501d076788",
+        "type": "scheduled",
+        "status": "scheduled",
+        "startsAt": "2026-12-23T09:00:00Z",
+        "deadline": null
+      }
+    ],
+    "students": [
+      {
+        "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+        "studentNumber": "HTTP-001",
+        "firstName": "Ada",
+        "lastName": "Example"
+      },
+      {
+        "studentId": "d7108058-05a1-59c1-a5a2-809342099978",
+        "studentNumber": "HTTP-002",
+        "firstName": "Ben",
+        "lastName": "Example"
+      },
+      {
+        "studentId": "63e5b542-fc12-5ea9-93e9-83f6508b1de8",
+        "studentNumber": "HTTP-003",
+        "firstName": "Cato",
+        "lastName": "Example"
+      },
+      {
+        "studentId": "9e89589f-ea62-57e2-bbe0-34dfee8310c1",
+        "studentNumber": "HTTP-004",
+        "firstName": "Dena",
+        "lastName": "Example"
+      }
+    ],
+    "assessors": [
+      {
+        "assessorId": "254431f0-25be-5305-b928-f0f4027e4aca",
+        "employeeNumber": "HTTP-EMP-001",
+        "firstName": "Alex",
+        "lastName": "Example",
+        "isCertified": true
+      },
+      {
+        "assessorId": "70db66d4-eb50-5e02-ba0a-b513f47f0d82",
+        "employeeNumber": "HTTP-EMP-002",
+        "firstName": "Blair",
+        "lastName": "Example",
+        "isCertified": true
+      },
+      {
+        "assessorId": "c9c5e1f1-9666-5145-8c11-4138613d1bbe",
+        "employeeNumber": "HTTP-EMP-003",
+        "firstName": "Casey",
+        "lastName": "Example",
+        "isCertified": true
+      }
+    ],
+    "participations": [
+      {
+        "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+        "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+        "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+        "status": "enrolled",
+        "isResit": false
+      },
+      {
+        "participationId": "f4dcb870-241e-50e1-b0d8-ca4ab6a1cefb",
+        "studentId": "d7108058-05a1-59c1-a5a2-809342099978",
+        "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+        "status": "enrolled",
+        "isResit": false
+      },
+      {
+        "participationId": "25703b1c-9b83-5903-a412-27728fdd575e",
+        "studentId": "63e5b542-fc12-5ea9-93e9-83f6508b1de8",
+        "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+        "status": "enrolled",
+        "isResit": false
+      },
+      {
+        "participationId": "147c08d0-71cb-52b8-aed0-e5f7fb9bbf14",
+        "studentId": "9e89589f-ea62-57e2-bbe0-34dfee8310c1",
+        "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+        "status": "withdrawn",
+        "isResit": false
+      },
+      {
+        "participationId": "784b6012-e210-5e16-bbbc-1ab1429b6d4a",
+        "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+        "sessionId": "40e7d2c5-df73-5082-8e9f-b37c012b1707",
+        "status": "enrolled",
+        "isResit": true
+      },
+      {
+        "participationId": "50d18c2e-e08a-572b-9808-353f370129de",
+        "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+        "sessionId": "abb3d895-0b1a-565c-a00d-64f45f5badb3",
+        "status": "enrolled",
+        "isResit": false
+      }
+    ],
+    "qualifications": [
+      {
+        "assessorId": "254431f0-25be-5305-b928-f0f4027e4aca",
+        "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+        "isQualified": true
+      },
+      {
+        "assessorId": "70db66d4-eb50-5e02-ba0a-b513f47f0d82",
+        "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+        "isQualified": true
+      },
+      {
+        "assessorId": "c9c5e1f1-9666-5145-8c11-4138613d1bbe",
+        "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+        "isQualified": true
+      },
+      {
+        "assessorId": "254431f0-25be-5305-b928-f0f4027e4aca",
+        "assessmentId": "c5bb4fab-1d7e-52f6-b9fb-00f033a86d46",
+        "isQualified": true
+      },
+      {
+        "assessorId": "254431f0-25be-5305-b928-f0f4027e4aca",
+        "assessmentId": "434c56f7-320f-5f1d-9933-cf501d076788",
+        "isQualified": true
+      }
+    ]
+  },
+  "mutations": {
+    "bulk": {
+      "eventType": "AssessorQualificationUpserted",
+      "data": {
+        "assessorId": "c9c5e1f1-9666-5145-8c11-4138613d1bbe",
+        "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+        "isQualified": false
+      }
+    }
+  },
+  "scenarios": {
+    "baseline": "No assignments, all participations revision 0; three scoped sessions.",
+    "individual": "Reset baseline, create A at revision 1. Stale/no-op/duplicate examples make no further change. After restart the identical original request/key may conflict rather than replay the historical response.",
+    "bulk": "Separate baseline reset; revoke Casey qualification, commit A/B, fail C.",
+    "bulkRecovered": "From bulk: choose Blair for only failed C; C revision 1.",
+    "replaced": "From individual: end original A and create successor at revision 2.",
+    "corrected": "Alternative to replaced: correction instead of replacement, same example successor identity.",
+    "terminated": "From replaced: close successor at revision 3; resit remains untouched.",
+    "sourceIncomplete": "Baseline Technology sessions retained in the unfiltered list; main session source facts are incomplete, with null counts and unavailable readiness.",
+    "delivery": "Alternative pending/awaiting/confirmed/failed/unconfirmed observations of event A-1; no local changes.",
+    "retryPending": "From failed or unconfirmed: same A-1 event/revision requeued; no new assignment/audit.",
+    "replacementFailed": "From individual, revoke Casey qualification using mutations.bulk, then fail replacement. Alex stays valid and active; revision, creation audit and event remain unchanged.",
+    "interruptedBulk": "Independent baseline reset, without qualification revocation. Original bulk request commits A only, then execution stops and response is lost. After restart read current participations/history; explicitly confirm only still-unassigned B/C with their current revisions and a new key. No automatic batch resumption.",
+    "interruptedBulkRecovered": "From interruptedBulk: B/C commit once; A and its audit/revision/event stay unchanged.",
+    "feedbackSequence": "Sequential failure, explicit retry of the same event/revision, success, delayed distinct failure and duplicate envelopes. Confirmation stays terminal; replacement then advances revision and old feedback is ignored."
+  },
+  "exchanges": [
+    {
+      "name": "Five demo users",
+      "scenario": "baseline",
+      "method": "GET",
+      "route": "/api/users",
+      "headers": {},
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "users-response.json",
+      "responseType": "UsersResponse"
+    },
+    {
+      "name": "Baseline sessions",
+      "scenario": "baseline",
+      "method": "GET",
+      "route": "/api/sessions",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "sessions-response.json",
+      "responseType": "SessionsResponse"
+    },
+    {
+      "name": "Main participations",
+      "scenario": "baseline",
+      "method": "GET",
+      "route": "/api/sessions/8d727e93-6e53-5f3a-b3c8-d17fab40a6b6/participations",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "participations-response.json",
+      "responseType": "ParticipationsResponse"
+    },
+    {
+      "name": "Independent resit",
+      "scenario": "baseline",
+      "method": "GET",
+      "route": "/api/sessions/40e7d2c5-df73-5082-8e9f-b37c012b1707/participations",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "resit-participations-response.json",
+      "responseType": "ParticipationsResponse"
+    },
+    {
+      "name": "Create candidates",
+      "scenario": "baseline",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/candidates?purpose=assign",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "candidates-response.json",
+      "responseType": "CandidatesResponse"
+    },
+    {
+      "name": "Replacement candidates",
+      "scenario": "individual",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/candidates?purpose=replace",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "replacement-candidates-response.json",
+      "responseType": "CandidatesResponse"
+    },
+    {
+      "name": "Withdrawn candidate blocker",
+      "scenario": "baseline",
+      "method": "GET",
+      "route": "/api/participations/147c08d0-71cb-52b8-aed0-e5f7fb9bbf14/candidates",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "candidates-empty-response.json",
+      "responseType": "CandidatesResponse"
+    },
+    {
+      "name": "Individual create",
+      "scenario": "baseline -> individual",
+      "method": "POST",
+      "route": "/api/assignments",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "1d9e514a-2a06-55c3-a3c5-627c990178ed"
+      },
+      "requestFile": "assignment-request.json",
+      "requestType": "CreateAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "assignment-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Stale revision",
+      "scenario": "individual",
+      "method": "POST",
+      "route": "/api/assignments",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "d68557ee-09e4-51db-b49a-b0ced374bf41"
+      },
+      "requestFile": "assignment-stale-request.json",
+      "requestType": "CreateAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "assignment-stale-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Verified no-op",
+      "scenario": "individual",
+      "method": "POST",
+      "route": "/api/assignments",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "d4fe4673-40d7-5c11-9b1b-ea7667545889"
+      },
+      "requestFile": "assignment-unchanged-request.json",
+      "requestType": "CreateAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "assignment-unchanged-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Duplicate input",
+      "scenario": "individual",
+      "method": "POST",
+      "route": "/api/assignments",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "dc898ab6-cdbf-505c-af5d-500e238c13ec"
+      },
+      "requestFile": "duplicate-request.json",
+      "requestType": "CreateAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "duplicate-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Mixed bulk after qualification revocation",
+      "scenario": "baseline -> bulk",
+      "method": "POST",
+      "route": "/api/assignments",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "472af4f1-0c5d-5262-9cbc-bc0157fc412e"
+      },
+      "requestFile": "bulk-request.json",
+      "requestType": "CreateAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "bulk-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Recover failed row only",
+      "scenario": "bulk -> bulkRecovered",
+      "method": "POST",
+      "route": "/api/assignments",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "393138d6-58a8-5cc8-877e-d7b2d2ab8f3b"
+      },
+      "requestFile": "bulk-recovery-request.json",
+      "requestType": "CreateAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "bulk-recovery-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Post-bulk sessions",
+      "scenario": "bulk",
+      "method": "GET",
+      "route": "/api/sessions",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "sessions-after-bulk-response.json",
+      "responseType": "SessionsResponse"
+    },
+    {
+      "name": "Fully assigned main session",
+      "scenario": "bulkRecovered",
+      "method": "GET",
+      "route": "/api/sessions",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "sessions-fully-assigned-response.json",
+      "responseType": "SessionsResponse"
+    },
+    {
+      "name": "Incomplete source snapshot",
+      "scenario": "sourceIncomplete",
+      "method": "GET",
+      "route": "/api/sessions",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "sessions-incomplete-response.json",
+      "responseType": "SessionsResponse"
+    },
+    {
+      "name": "Replace atomically",
+      "scenario": "individual -> replaced",
+      "method": "POST",
+      "route": "/api/assignments/replace",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "42d792d8-c59c-5cf0-9dc7-ad664884a353"
+      },
+      "requestFile": "replacement-request.json",
+      "requestType": "ReplaceAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "replacement-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Correction alternative",
+      "scenario": "individual -> corrected (alternative to replaced)",
+      "method": "POST",
+      "route": "/api/assignments/replace",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "680839fd-ed6c-5ca6-8ef3-0b05fc6a1a9c"
+      },
+      "requestFile": "correction-request.json",
+      "requestType": "ReplaceAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "correction-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Terminate replacement",
+      "scenario": "replaced -> terminated",
+      "method": "POST",
+      "route": "/api/assignments/terminate",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "dc1164e9-2da2-52b2-b2da-a91a1bdff526"
+      },
+      "requestFile": "termination-request.json",
+      "requestType": "TerminateAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "termination-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Terminated participation details",
+      "scenario": "terminated",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "participation-details-response.json",
+      "responseType": "DetailsResponse"
+    },
+    {
+      "name": "Separate history and audit",
+      "scenario": "terminated",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/history",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "history-response.json",
+      "responseType": "HistoryResponse"
+    },
+    {
+      "name": "Empty history",
+      "scenario": "baseline (also unchanged by lifecycle)",
+      "method": "GET",
+      "route": "/api/participations/784b6012-e210-5e16-bbbc-1ab1429b6d4a/history",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "history-empty-response.json",
+      "responseType": "HistoryResponse"
+    },
+    {
+      "name": "Pending publication",
+      "scenario": "individual",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/transfer",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "transfer-pending-response.json",
+      "responseType": "Transfer"
+    },
+    {
+      "name": "Transfer awaiting",
+      "scenario": "individual -> delivery-awaiting (alternative observation)",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/transfer",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "transfer-awaiting-response.json",
+      "responseType": "Transfer"
+    },
+    {
+      "name": "Transfer confirmed",
+      "scenario": "individual -> delivery-confirmed (alternative observation)",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/transfer",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "transfer-confirmed-response.json",
+      "responseType": "Transfer"
+    },
+    {
+      "name": "Transfer failed",
+      "scenario": "individual -> delivery-failed (alternative observation)",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/transfer",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "transfer-failed-response.json",
+      "responseType": "Transfer"
+    },
+    {
+      "name": "Transfer unconfirmed",
+      "scenario": "individual -> delivery-unconfirmed (alternative observation)",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/transfer",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "transfer-unconfirmed-response.json",
+      "responseType": "Transfer"
+    },
+    {
+      "name": "Controlled retry",
+      "scenario": "delivery-failed OR delivery-unconfirmed -> retryPending",
+      "method": "POST",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/transfer/retry",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "c840a24b-4052-5bdb-be2c-f1672215d6bc"
+      },
+      "requestFile": "transfer-retry-request.json",
+      "requestType": "RetryTransferRequest",
+      "responseStatus": 200,
+      "responseFile": "transfer-retry-response.json",
+      "responseType": "Transfer"
+    },
+    {
+      "name": "Scoped assessors",
+      "scenario": "bulk",
+      "method": "GET",
+      "route": "/api/assessors",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "assessors-response.json",
+      "responseType": "AssessorsResponse"
+    },
+    {
+      "name": "Scoped dashboard",
+      "scenario": "bulk",
+      "method": "GET",
+      "route": "/api/dashboard",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "dashboard-response.json",
+      "responseType": "DashboardResponse"
+    },
+    {
+      "name": "Missing context",
+      "scenario": "any",
+      "method": "GET",
+      "route": "/api/sessions",
+      "headers": {},
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 400,
+      "responseFile": "missing-user-context-response.json",
+      "responseType": "ErrorResponse"
+    },
+    {
+      "name": "Unknown context",
+      "scenario": "any",
+      "method": "GET",
+      "route": "/api/sessions",
+      "headers": {
+        "X-Demo-User-Id": "712b6261-8918-5919-aacb-ff3906a65c8c"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 400,
+      "responseFile": "invalid-user-context-response.json",
+      "responseType": "ErrorResponse"
+    },
+    {
+      "name": "Unknown resource",
+      "scenario": "any",
+      "method": "GET",
+      "route": "/api/participations/721434db-09b8-5d9a-9c60-04d2ef44c1a3",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 404,
+      "responseFile": "resource-not-found-response.json",
+      "responseType": "ErrorResponse"
+    },
+    {
+      "name": "Redacted row failure",
+      "scenario": "any",
+      "method": "POST",
+      "route": "/api/assignments",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "33a54b57-51c4-550e-91fe-b5272d5a803a"
+      },
+      "requestFile": "redacted-request.json",
+      "requestType": "CreateAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "redacted-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Retry not allowed",
+      "scenario": "delivery-confirmed",
+      "method": "POST",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/transfer/retry",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "f3becd3b-6795-5e4f-b3cd-8f1933f34105"
+      },
+      "requestFile": "transfer-retry-not-allowed-request.json",
+      "requestType": "RetryTransferRequest",
+      "responseStatus": 409,
+      "responseFile": "transfer-retry-not-allowed-response.json",
+      "responseType": "ErrorResponse"
+    },
+    {
+      "name": "Business user reads existing participation",
+      "scenario": "baseline",
+      "method": "GET",
+      "route": "/api/sessions/abb3d895-0b1a-565c-a00d-64f45f5badb3/participations",
+      "headers": {
+        "X-Demo-User-Id": "4ebcf281-dd97-5d80-a700-921b346341bc"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "business-participations-response.json",
+      "responseType": "ParticipationsResponse"
+    },
+    {
+      "name": "Other-domain participation denied details",
+      "scenario": "baseline",
+      "method": "GET",
+      "route": "/api/participations/50d18c2e-e08a-572b-9808-353f370129de",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 404,
+      "responseFile": "resource-not-found-response.json",
+      "responseType": "ErrorResponse"
+    },
+    {
+      "name": "Other-domain participation denied/history",
+      "scenario": "baseline",
+      "method": "GET",
+      "route": "/api/participations/50d18c2e-e08a-572b-9808-353f370129de/history",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 404,
+      "responseFile": "resource-not-found-response.json",
+      "responseType": "ErrorResponse"
+    },
+    {
+      "name": "Other-domain participation denied/candidates",
+      "scenario": "baseline",
+      "method": "GET",
+      "route": "/api/participations/50d18c2e-e08a-572b-9808-353f370129de/candidates",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 404,
+      "responseFile": "resource-not-found-response.json",
+      "responseType": "ErrorResponse"
+    },
+    {
+      "name": "Other-domain participation denied/transfer",
+      "scenario": "baseline",
+      "method": "GET",
+      "route": "/api/participations/50d18c2e-e08a-572b-9808-353f370129de/transfer",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 404,
+      "responseFile": "resource-not-found-response.json",
+      "responseType": "ErrorResponse"
+    },
+    {
+      "name": "Other-domain command redacted",
+      "scenario": "baseline",
+      "method": "POST",
+      "route": "/api/assignments",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "dfa8ff91-e649-5b4d-ab76-eb4a230ccd8b"
+      },
+      "requestFile": "out-of-domain-request.json",
+      "requestType": "CreateAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "out-of-domain-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Other-domain recovery denied",
+      "scenario": "baseline",
+      "method": "POST",
+      "route": "/api/participations/50d18c2e-e08a-572b-9808-353f370129de/transfer/retry",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "84a90bfb-c57f-5799-8db6-99bd7c4f303a"
+      },
+      "requestFile": "transfer-retry-request.json",
+      "requestType": "RetryTransferRequest",
+      "responseStatus": 404,
+      "responseFile": "resource-not-found-response.json",
+      "responseType": "ErrorResponse"
+    },
+    {
+      "name": "Failed replacement preserves original",
+      "scenario": "individual + revocation -> replacementFailed",
+      "method": "POST",
+      "route": "/api/assignments/replace",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "0dfdde3c-eead-5feb-bc97-ea3184ca9cd1"
+      },
+      "requestFile": "replacement-failed-request.json",
+      "requestType": "ReplaceAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "replacement-failed-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Original remains active after failed replacement",
+      "scenario": "replacementFailed",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "assignment-preserved-details-response.json",
+      "responseType": "DetailsResponse"
+    },
+    {
+      "name": "Original remains active after failed replacement/history",
+      "scenario": "replacementFailed",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/history",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "assignment-preserved-history-response.json",
+      "responseType": "HistoryResponse"
+    },
+    {
+      "name": "Repeat processed command after restart",
+      "scenario": "individual after restart -> individual",
+      "method": "POST",
+      "route": "/api/assignments",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "1d9e514a-2a06-55c3-a3c5-627c990178ed"
+      },
+      "requestFile": "assignment-request.json",
+      "requestType": "CreateAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "assignment-repeat-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "One relationship and audit after repeated command",
+      "scenario": "individual after repeat",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/history",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "assignment-preserved-history-response.json",
+      "responseType": "HistoryResponse"
+    },
+    {
+      "name": "Refresh authoritative rows after interrupted bulk",
+      "scenario": "interruptedBulk",
+      "method": "GET",
+      "route": "/api/sessions/8d727e93-6e53-5f3a-b3c8-d17fab40a6b6/participations",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "bulk-interrupted-participations-response.json",
+      "responseType": "ParticipationsResponse"
+    },
+    {
+      "name": "Inspect committed row after interrupted bulk",
+      "scenario": "interruptedBulk",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/history",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "assignment-preserved-history-response.json",
+      "responseType": "HistoryResponse"
+    },
+    {
+      "name": "Confirm only outstanding rows after refresh",
+      "scenario": "interruptedBulk -> interruptedBulkRecovered",
+      "method": "POST",
+      "route": "/api/assignments",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "Idempotency-Key": "c9923225-9e87-5637-8287-f656878c81a4"
+      },
+      "requestFile": "bulk-outstanding-request.json",
+      "requestType": "CreateAssignmentsRequest",
+      "responseStatus": 200,
+      "responseFile": "bulk-outstanding-result.json",
+      "responseType": "CommandResult"
+    },
+    {
+      "name": "Current rows after outstanding-only recovery",
+      "scenario": "interruptedBulkRecovered",
+      "method": "GET",
+      "route": "/api/sessions/8d727e93-6e53-5f3a-b3c8-d17fab40a6b6/participations",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "bulk-outstanding-participations-response.json",
+      "responseType": "ParticipationsResponse"
+    },
+    {
+      "name": "Confirmed after retry success",
+      "scenario": "feedbackSequence after success",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/transfer",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "transfer-retry-confirmed-response.json",
+      "responseType": "Transfer"
+    },
+    {
+      "name": "Still confirmed after delayed failure",
+      "scenario": "feedbackSequence after delayed failure",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/transfer",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "transfer-retry-confirmed-response.json",
+      "responseType": "Transfer"
+    },
+    {
+      "name": "New revision unaffected by older feedback",
+      "scenario": "feedbackSequence after replacement and old feedback",
+      "method": "GET",
+      "route": "/api/participations/1a7c216b-8d28-5b34-9839-4e4760ab7e73/transfer",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "transfer-replaced-pending-response.json",
+      "responseType": "Transfer"
+    }
+  ],
+  "interruptedBulk": {
+    "originalRequestFile": "bulk-request.json",
+    "originalKey": "472af4f1-0c5d-5262-9cbc-bc0157fc412e",
+    "responseLost": true,
+    "committedRowIndexes": [
+      0
+    ],
+    "outstandingRowIndexes": [
+      1,
+      2
+    ],
+    "stateFile": "bulk-interrupted-participations-response.json",
+    "recoveryRequestFile": "bulk-outstanding-request.json",
+    "recoveryResultFile": "bulk-outstanding-result.json",
+    "finalStateFile": "bulk-outstanding-participations-response.json"
+  },
+  "feedbackSequence": [
+    {
+      "name": "Initial failure",
+      "receivedAt": "2026-12-18T10:00:03Z",
+      "feedback": {
+        "eventId": "25ae235e-0db4-5f7e-863d-caf15f3ccf1d",
+        "eventType": "AssignmentProcessingResult",
+        "schemaVersion": 1,
+        "occurredAt": "2026-12-18T10:00:03Z",
+        "source": "AssessmentConsumer",
+        "data": {
+          "originalEventId": "23a2497e-ae52-5005-8f39-4a6f2bf1f272",
+          "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+          "revision": 1,
+          "consumer": "AssessmentConsumer",
+          "status": "failed",
+          "processedAt": "2026-12-18T10:00:03Z",
+          "errorCode": "SIMULATED_FAILURE",
+          "errorMessage": "Simulated processing failure."
+        }
+      },
+      "expectedTransferFile": "transfer-failed-response.json",
+      "applied": true
+    },
+    {
+      "name": "Explicit technical retry",
+      "requestFile": "transfer-retry-request.json",
+      "expectedTransferFile": "transfer-retry-response.json"
+    },
+    {
+      "name": "Retry succeeds",
+      "receivedAt": "2026-12-18T10:02:04Z",
+      "feedback": {
+        "eventId": "0f6405b0-18f3-5551-96f5-7fac9d151c1c",
+        "eventType": "AssignmentProcessingResult",
+        "schemaVersion": 1,
+        "occurredAt": "2026-12-18T10:02:03Z",
+        "source": "AssessmentConsumer",
+        "data": {
+          "originalEventId": "23a2497e-ae52-5005-8f39-4a6f2bf1f272",
+          "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+          "revision": 1,
+          "consumer": "AssessmentConsumer",
+          "status": "succeeded",
+          "processedAt": "2026-12-18T10:02:03Z",
+          "errorCode": null,
+          "errorMessage": null
+        }
+      },
+      "expectedTransferFile": "transfer-retry-confirmed-response.json",
+      "applied": true
+    },
+    {
+      "name": "Delayed distinct failure cannot downgrade confirmation",
+      "receivedAt": "2026-12-18T10:02:05Z",
+      "feedback": {
+        "eventId": "cbcec21e-ab7e-5c55-b9c5-9986c10da1bb",
+        "eventType": "AssignmentProcessingResult",
+        "schemaVersion": 1,
+        "occurredAt": "2026-12-18T10:00:04Z",
+        "source": "AssessmentConsumer",
+        "data": {
+          "originalEventId": "23a2497e-ae52-5005-8f39-4a6f2bf1f272",
+          "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+          "revision": 1,
+          "consumer": "AssessmentConsumer",
+          "status": "failed",
+          "processedAt": "2026-12-18T10:00:04Z",
+          "errorCode": "SIMULATED_FAILURE",
+          "errorMessage": "Simulated processing failure."
+        }
+      },
+      "expectedTransferFile": "transfer-retry-confirmed-response.json",
+      "applied": false
+    },
+    {
+      "name": "Duplicate failure envelope ignored",
+      "receivedAt": "2026-12-18T10:02:06Z",
+      "feedback": {
+        "eventId": "25ae235e-0db4-5f7e-863d-caf15f3ccf1d",
+        "eventType": "AssignmentProcessingResult",
+        "schemaVersion": 1,
+        "occurredAt": "2026-12-18T10:00:03Z",
+        "source": "AssessmentConsumer",
+        "data": {
+          "originalEventId": "23a2497e-ae52-5005-8f39-4a6f2bf1f272",
+          "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+          "revision": 1,
+          "consumer": "AssessmentConsumer",
+          "status": "failed",
+          "processedAt": "2026-12-18T10:00:03Z",
+          "errorCode": "SIMULATED_FAILURE",
+          "errorMessage": "Simulated processing failure."
+        }
+      },
+      "expectedTransferFile": "transfer-retry-confirmed-response.json",
+      "applied": false
+    },
+    {
+      "name": "Duplicate success envelope ignored",
+      "receivedAt": "2026-12-18T10:02:07Z",
+      "feedback": {
+        "eventId": "0f6405b0-18f3-5551-96f5-7fac9d151c1c",
+        "eventType": "AssignmentProcessingResult",
+        "schemaVersion": 1,
+        "occurredAt": "2026-12-18T10:02:03Z",
+        "source": "AssessmentConsumer",
+        "data": {
+          "originalEventId": "23a2497e-ae52-5005-8f39-4a6f2bf1f272",
+          "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+          "revision": 1,
+          "consumer": "AssessmentConsumer",
+          "status": "succeeded",
+          "processedAt": "2026-12-18T10:02:03Z",
+          "errorCode": null,
+          "errorMessage": null
+        }
+      },
+      "expectedTransferFile": "transfer-retry-confirmed-response.json",
+      "applied": false
+    },
+    {
+      "name": "Local replacement advances revision",
+      "currentTransferFile": "transfer-replaced-pending-response.json",
+      "expectedTransferFile": "transfer-replaced-pending-response.json"
+    },
+    {
+      "name": "Older revision feedback cannot change current transfer",
+      "receivedAt": "2026-12-18T11:00:03Z",
+      "feedback": {
+        "eventId": "4d250b3e-d3c2-5ee9-9a2b-1a724c8e1062",
+        "eventType": "AssignmentProcessingResult",
+        "schemaVersion": 1,
+        "occurredAt": "2026-12-18T11:00:02Z",
+        "source": "AssessmentConsumer",
+        "data": {
+          "originalEventId": "23a2497e-ae52-5005-8f39-4a6f2bf1f272",
+          "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+          "revision": 1,
+          "consumer": "AssessmentConsumer",
+          "status": "succeeded",
+          "processedAt": "2026-12-18T11:00:02Z",
+          "errorCode": null,
+          "errorMessage": null
+        }
+      },
+      "expectedTransferFile": "transfer-replaced-pending-response.json",
+      "applied": false
+    }
+  ]
+}

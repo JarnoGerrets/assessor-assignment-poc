@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+      "replacementAssessorId": "c9c5e1f1-9666-5145-8c11-4138613d1bbe",
+      "expectedActiveAssignmentId": "81d9d48f-879f-5109-9a61-f30c23c800a9",
+      "expectedRevision": 1,
+      "kind": "replace",
+      "reason": "Assessor unavailable; transfer responsibility."
+    }
+  ]
+}

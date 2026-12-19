@@ -1,0 +1,45 @@
+{
+  "items": [
+    {
+      "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+      "displayName": "Demo Technology",
+      "domain": {
+        "domainId": "448cea16-2697-7880-da31-9b05a4d8cd78",
+        "name": "Technology"
+      }
+    },
+    {
+      "userId": "4ebcf281-dd97-5d80-a700-921b346341bc",
+      "displayName": "Demo Business",
+      "domain": {
+        "domainId": "e810907c-e47e-5f48-06cc-c4d7eb104cb7",
+        "name": "Business"
+      }
+    },
+    {
+      "userId": "7a12ac2c-7b55-51c2-befa-edbcde8744eb",
+      "displayName": "Demo Healthcare",
+      "domain": {
+        "domainId": "62727f59-3370-9470-1d30-04e35410b6eb",
+        "name": "Healthcare"
+      }
+    },
+    {
+      "userId": "dcf7ff00-f1ec-5797-af5a-36956562cf7d",
+      "displayName": "Demo Education",
+      "domain": {
+        "domainId": "6cb467c7-4833-430a-9279-4634088e36ce",
+        "name": "Education"
+      }
+    },
+    {
+      "userId": "46261f07-3869-5dc6-a84a-28308812dde9",
+      "displayName": "Demo Social Sciences",
+      "domain": {
+        "domainId": "67cdea15-3387-2182-e844-cf8f86b62a70",
+        "name": "Social Sciences"
+      }
+    }
+  ],
+  "totalCount": 5
+}

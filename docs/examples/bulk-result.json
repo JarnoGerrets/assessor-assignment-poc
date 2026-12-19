@@ -1,0 +1,87 @@
+{
+  "requestId": "472af4f1-0c5d-5262-9cbc-bc0157fc412e",
+  "summary": {
+    "totalSubmitted": 3,
+    "processedCount": 2,
+    "unchangedCount": 0,
+    "skippedCount": 0,
+    "failedCount": 1
+  },
+  "results": [
+    {
+      "rowIndex": 0,
+      "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+      "student": {
+        "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+        "studentNumber": "HTTP-001",
+        "displayName": "Ada Example"
+      },
+      "status": "processed",
+      "errorCode": null,
+      "message": "Assignment registered.",
+      "assignmentId": "81d9d48f-879f-5109-9a61-f30c23c800a9",
+      "currentRevision": 1,
+      "transfer": {
+        "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+        "revision": 1,
+        "eventId": "23a2497e-ae52-5005-8f39-4a6f2bf1f272",
+        "status": "pendingPublication",
+        "lastUpdatedAt": "2026-12-18T10:00:00Z",
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    },
+    {
+      "rowIndex": 1,
+      "participationId": "f4dcb870-241e-50e1-b0d8-ca4ab6a1cefb",
+      "student": {
+        "studentId": "d7108058-05a1-59c1-a5a2-809342099978",
+        "studentNumber": "HTTP-002",
+        "displayName": "Ben Example"
+      },
+      "status": "processed",
+      "errorCode": null,
+      "message": "Assignment registered.",
+      "assignmentId": "7ff6ab77-cc20-58fb-a6bc-417f4bb9e09f",
+      "currentRevision": 1,
+      "transfer": {
+        "participationId": "f4dcb870-241e-50e1-b0d8-ca4ab6a1cefb",
+        "revision": 1,
+        "eventId": "0f7c35dd-33ff-5032-a2dc-5f5f5803359d",
+        "status": "pendingPublication",
+        "lastUpdatedAt": "2026-12-18T10:00:00Z",
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    },
+    {
+      "rowIndex": 2,
+      "participationId": "25703b1c-9b83-5903-a412-27728fdd575e",
+      "student": {
+        "studentId": "63e5b542-fc12-5ea9-93e9-83f6508b1de8",
+        "studentNumber": "HTTP-003",
+        "displayName": "Cato Example"
+      },
+      "status": "failed",
+      "errorCode": "assessorNotQualified",
+      "message": "Casey Example is no longer qualified for HTTP-SYS; refresh candidates and confirm a different assessor.",
+      "assignmentId": null,
+      "currentRevision": 0,
+      "transfer": {
+        "participationId": "25703b1c-9b83-5903-a412-27728fdd575e",
+        "revision": 0,
+        "eventId": null,
+        "status": "notApplicable",
+        "lastUpdatedAt": null,
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    }
+  ]
+}

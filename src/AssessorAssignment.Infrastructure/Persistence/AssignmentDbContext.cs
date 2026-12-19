@@ -17,6 +17,8 @@ namespace AssessorAssignment.Infrastructure.Persistence
         public DbSet<AssignmentAuditLog> AssignmentAuditLogs => Set<AssignmentAuditLog>();
         public DbSet<AssignmentRevision> AssignmentRevisions => Set<AssignmentRevision>();
         public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+        public DbSet<SourceEvent> SourceEvents => Set<SourceEvent>();
+        public DbSet<SourceEventPosition> SourceEventPositions => Set<SourceEventPosition>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

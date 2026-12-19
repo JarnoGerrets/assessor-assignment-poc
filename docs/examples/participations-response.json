@@ -1,0 +1,141 @@
+{
+  "session": {
+    "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+    "assessment": {
+      "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+      "code": "HTTP-SYS",
+      "name": "Systems Design"
+    },
+    "domain": {
+      "domainId": "448cea16-2697-7880-da31-9b05a4d8cd78",
+      "name": "Technology"
+    },
+    "type": "scheduled",
+    "status": "scheduled",
+    "startsAt": "2026-12-21T09:00:00Z",
+    "deadline": null,
+    "sourceInformation": "complete",
+    "enrolledParticipantCount": 3,
+    "validAssignmentCount": 0,
+    "missingAssignmentCount": 3,
+    "readiness": "notAssigned"
+  },
+  "items": [
+    {
+      "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+      "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+      "student": {
+        "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+        "studentNumber": "HTTP-001",
+        "displayName": "Ada Example"
+      },
+      "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+      "enrollmentStatus": "enrolled",
+      "isResit": false,
+      "activeAssignment": null,
+      "revision": 0,
+      "assignmentValidity": "notAssigned",
+      "availableActions": [
+        "assign"
+      ],
+      "transfer": {
+        "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+        "revision": 0,
+        "eventId": null,
+        "status": "notApplicable",
+        "lastUpdatedAt": null,
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    },
+    {
+      "participationId": "f4dcb870-241e-50e1-b0d8-ca4ab6a1cefb",
+      "studentId": "d7108058-05a1-59c1-a5a2-809342099978",
+      "student": {
+        "studentId": "d7108058-05a1-59c1-a5a2-809342099978",
+        "studentNumber": "HTTP-002",
+        "displayName": "Ben Example"
+      },
+      "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+      "enrollmentStatus": "enrolled",
+      "isResit": false,
+      "activeAssignment": null,
+      "revision": 0,
+      "assignmentValidity": "notAssigned",
+      "availableActions": [
+        "assign"
+      ],
+      "transfer": {
+        "participationId": "f4dcb870-241e-50e1-b0d8-ca4ab6a1cefb",
+        "revision": 0,
+        "eventId": null,
+        "status": "notApplicable",
+        "lastUpdatedAt": null,
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    },
+    {
+      "participationId": "25703b1c-9b83-5903-a412-27728fdd575e",
+      "studentId": "63e5b542-fc12-5ea9-93e9-83f6508b1de8",
+      "student": {
+        "studentId": "63e5b542-fc12-5ea9-93e9-83f6508b1de8",
+        "studentNumber": "HTTP-003",
+        "displayName": "Cato Example"
+      },
+      "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+      "enrollmentStatus": "enrolled",
+      "isResit": false,
+      "activeAssignment": null,
+      "revision": 0,
+      "assignmentValidity": "notAssigned",
+      "availableActions": [
+        "assign"
+      ],
+      "transfer": {
+        "participationId": "25703b1c-9b83-5903-a412-27728fdd575e",
+        "revision": 0,
+        "eventId": null,
+        "status": "notApplicable",
+        "lastUpdatedAt": null,
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    },
+    {
+      "participationId": "147c08d0-71cb-52b8-aed0-e5f7fb9bbf14",
+      "studentId": "9e89589f-ea62-57e2-bbe0-34dfee8310c1",
+      "student": {
+        "studentId": "9e89589f-ea62-57e2-bbe0-34dfee8310c1",
+        "studentNumber": "HTTP-004",
+        "displayName": "Dena Example"
+      },
+      "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+      "enrollmentStatus": "withdrawn",
+      "isResit": false,
+      "activeAssignment": null,
+      "revision": 0,
+      "assignmentValidity": "notAssigned",
+      "availableActions": [],
+      "transfer": {
+        "participationId": "147c08d0-71cb-52b8-aed0-e5f7fb9bbf14",
+        "revision": 0,
+        "eventId": null,
+        "status": "notApplicable",
+        "lastUpdatedAt": null,
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    }
+  ],
+  "totalCount": 4,
+  "asOf": "2026-12-18T09:00:00Z"
+}

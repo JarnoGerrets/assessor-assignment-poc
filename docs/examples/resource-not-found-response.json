@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "resourceNotFound",
+    "message": "Resource not found.",
+    "traceId": "b2a31c47-6aec-51b5-8779-ead06560405f",
+    "details": []
+  }
+}

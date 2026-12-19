@@ -6,6 +6,10 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? throw new InvalidOperationException("Database connection string is missing.");
 
 builder.Services.AddInfrastructure(connectionString);
+// Without a broker connection the API can still be used by EF tooling/offline checks.
+var serviceBusConnection = builder.Configuration["SERVICE_BUS_CONNECTION_STRING"];
+if (!string.IsNullOrWhiteSpace(serviceBusConnection))
+    builder.Services.AddStudentMessaging(serviceBusConnection).AddAssessorMessaging(serviceBusConnection);
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks();
 

@@ -1,3 +1,4 @@
+using AssessorAssignment.Api.Endpoints;
 using AssessorAssignment.Infrastructure.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,5 +28,6 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.MapHealthChecks("/health");
+app.MapUserEndpoints();
 
 await app.RunAsync();

@@ -1,3 +1,16 @@
+export function filterParticipations(items, { q = '', assignmentFilter = '', assessorId = '' } = {}) {
+  if (assignmentFilter && !['assigned', 'notAssigned', 'withdrawn'].includes(assignmentFilter)) {
+    throw new ApiError(400, { code: 'invalidRequest', message: 'Ongeldig deelnemerfilter.' });
+  }
+  const search = q.trim().toLowerCase();
+  return items.filter(row => (!search || [row.student?.studentNumber, row.student?.displayName,
+    row.activeAssignment?.assessor?.displayName].some(value => value?.toLowerCase().includes(search))) &&
+    (!assessorId || row.activeAssignment?.assessor?.assessorId === assessorId) &&
+    (!assignmentFilter || (assignmentFilter === 'assigned' ? !!row.activeAssignment :
+      assignmentFilter === 'withdrawn' ? row.enrollmentStatus === 'withdrawn' :
+        row.enrollmentStatus === 'enrolled' && !row.activeAssignment)));
+}
+
 export class ApiError extends Error {
   constructor(status, problem) {
     super(problem?.message || problem?.title || `Verzoek mislukt (HTTP ${status}).`);
@@ -37,6 +50,20 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
     mode: 'examples',
     async request(path, options) {
       const url = new URL(path, 'http://examples.local');
+      const participationRoute = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/participations$/);
+      if (options.method === 'GET' && participationRoute) {
+        const users = await readExample('users-response.json', options.signal);
+        const user = users.items.find(item => item.userId === options.headers.get('X-Demo-User-Id'));
+        if (!user) throw new ApiError(400, { code: 'invalidUserContext', message: 'Onbekende voorbeeldgebruiker.' });
+        for (const file of ['participations-response.json', 'resit-participations-response.json', 'business-participations-response.json']) {
+          const snapshot = await readExample(file, options.signal);
+          if (snapshot.session.sessionId === participationRoute[1] && snapshot.session.domain.domainId === user.domain.domainId) {
+            const items = filterParticipations(snapshot.items, Object.fromEntries(url.searchParams));
+            return { ...snapshot, items, totalCount: items.length };
+          }
+        }
+        throw new ApiError(501, { code: 'exampleNotAvailable', message: 'Voor dit toetsmoment en deze gebruiker is geen gevalideerd deelnemersvoorbeeld beschikbaar.' });
+      }
       if (options.method === 'GET' && url.pathname === '/api/sessions') {
         const users = await readExample('users-response.json', options.signal);
         const user = users.items.find(item => item.userId === options.headers.get('X-Demo-User-Id'));
@@ -98,6 +125,14 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
     }
   }
   return Object.freeze({ mode: adapter.mode, request, getUsers: () => request('/api/users'),
+    getParticipations(sessionId, filters = {}, options) {
+      if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(sessionId)) throw new TypeError('Ongeldig toetsmoment.');
+      const query = new URLSearchParams();
+      for (const key of ['q', 'assignmentFilter', 'assessorId']) {
+        if (filters[key]?.trim()) query.set(key, filters[key].trim());
+      }
+      return request(`/api/sessions/${sessionId}/participations${query.size ? `?${query}` : ''}`, options);
+    },
     getSessions({ q = '', readiness = '' } = {}, options) {
       const query = new URLSearchParams();
       if (q.trim()) query.set('q', q.trim());

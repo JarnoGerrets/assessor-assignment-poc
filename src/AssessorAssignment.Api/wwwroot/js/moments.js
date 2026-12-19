@@ -131,13 +131,3 @@ export async function loadMoments({ client, context, signal }) {
   await update();
   return container;
 }
-
-// SessionId is the navigation contract for #23. No participant reads or UI yet.
-export function sessionBoundary(sessionId) {
-  const content = emptyState('Toetsmoment geopend', 'Het deelnemersoverzicht volgt in een volgende ontwikkelstap.');
-  content.dataset.sessionId = sessionId;
-  const back = node('a', 'Terug naar toetsmomenten', 'session-open'); back.href = '#toetsmomenten';
-  content.prepend(back);
-  content.append(node('p', `Moment ${sessionId}`, 'session-id'));
-  return content;
-}

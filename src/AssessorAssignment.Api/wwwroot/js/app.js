@@ -1,4 +1,5 @@
-import { loadMoments, sessionBoundary } from './moments.js';
+import { loadMoments } from './moments.js';
+import { loadParticipants } from './participants.js';
 import { createContext } from './context.js';
 import { createClient, createExampleAdapter, createHttpAdapter } from './client.js';
 import { closeDialogs, emptyState, errorState, loadingState, pageHeading } from './components.js';
@@ -12,7 +13,7 @@ const pages = {
 
 async function shellPage(scope) {
   if (scope.page === 'toetsmomenten') {
-    return scope.context.sessionId ? sessionBoundary(scope.context.sessionId) : loadMoments(scope);
+    return scope.context.sessionId ? loadParticipants(scope) : loadMoments(scope);
   }
   return emptyState('Pagina in voorbereiding', 'De navigatie en gebruikerscontext zijn beschikbaar. De inhoud van deze pagina volgt in een volgende ontwikkelstap.');
 }
@@ -44,11 +45,12 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
   }
 
   function frame() {
-    const title = pages[context.page].title;
+    const title = context.sessionId ? 'Toewijzingen' : pages[context.page].title;
     document.title = `${title} | Windesheim Beoordelaarstoewijzing`;
     document.querySelector('#headtitle').textContent = title;
     for (const link of document.querySelectorAll('[data-page]')) {
-      if (link.dataset.page === context.page) link.setAttribute('aria-current', 'page');
+      if (link.dataset.page === 'toewijzingen') link.href = context.sessionId ? `#toetsmomenten/${context.sessionId}` : '#toewijzingen';
+      if (link.dataset.page === (context.sessionId ? 'toewijzingen' : context.page)) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
     return pageHeading(title, context.user);
@@ -68,10 +70,15 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       renderScope.assertCurrent();
       page.replaceChildren(...frame(), content);
       page.setAttribute('aria-busy', 'false');
-      announce.textContent = `${pages[context.page].title} geladen voor ${context.user.displayName}, ${context.user.domain.name}.`;
+      announce.textContent = `${context.sessionId ? 'Toewijzingen' : pages[context.page].title} geladen voor ${context.user.displayName}, ${context.user.domain.name}.`;
     } catch (error) {
       if (disposed || renderScope.signal.aborted || error.name === 'AbortError') return;
       page.replaceChildren(...frame(), errorState(error, refresh));
+      if (context.sessionId) {
+        const back = document.createElement('a');
+        back.href = '#toetsmomenten'; back.textContent = 'Terug naar toetsmomenten';
+        back.className = 'session-open'; page.append(back);
+      }
       page.setAttribute('aria-busy', 'false');
     }
   }

@@ -1,3 +1,4 @@
+import { transferLabels } from './results.js';
 ﻿import { sessionTime } from './moments.js';
 
 export const failureLabels = Object.freeze({
@@ -14,9 +15,8 @@ export const failureLabels = Object.freeze({
 export function resultMessage(result) {
   const row = result.results?.[0];
   if (!row) throw new Error('Ongeldig verwerkingsantwoord.');
-  const transfers = { pendingPublication: 'Overdracht wacht op publicatie.', awaitingFeedback: 'Overdracht wacht op terugmelding.',
-    notApplicable: 'Geen overdracht van toepassing.', confirmed: 'Externe verwerking bevestigd.', failed: 'Externe verwerking mislukt.', unnotApplicable: 'Geen overdracht van toepassing.', confirmed: 'Externe verwerking nog niet bevestigd.' };
-  return `${row.status === 'processed' ? 'Toewijzing lokaal geregistreerd.' : row.status === 'unchanged' ? 'Toewijzing ongewijzigd.' : failureLabels[row.errorCode] || 'Toewijzing niet verwerkt.'} ${row.message || ''} ${row.transfer ? transfers[row.transfer.status] || 'Overdrachtstatus onbekend.' : ''}`.trim();
+  const transfers = transferLabels;
+  return `${row.status === 'processed' ? 'Toewijzing lokaal geregistreerd.' : row.status === 'unchanged' ? 'Toewijzing ongewijzigd.' : failureLabels[row.errorCode] || 'Toewijzing niet verwerkt.'} ${row.message || ''} ${row.transfer ? transfers[row.transfer.status]?.toLowerCase() || 'Overdrachtstatus onbekend.' : ''}`.trim();
 }
 
 /** Modal lifetime is subordinate to the captured user/session context. */
@@ -39,8 +39,11 @@ export function openAssignment({ client, context, session, participation, onResu
   const confirm = add('button', 'Bevestigen'); confirm.type = 'button'; confirm.className = 'primary'; confirm.disabled = true;
   let busy = false, closed = false, candidates;
   const close = () => { if (!closed) dialog.close(); };
+  const blockBusyEscape = event => { if (busy && event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); } };
+  document.addEventListener('keydown', blockBusyEscape, true);
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   dialog.addEventListener('close', () => {
+    document.removeEventListener('keydown', blockBusyEscape, true);
     closed = true; scope.signal.removeEventListener('abort', close); dialog.remove();
     if (!scope.signal.aborted && trigger?.isConnected) trigger.focus();
   }, { once: true });

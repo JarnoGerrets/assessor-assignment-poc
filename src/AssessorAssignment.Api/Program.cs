@@ -1,3 +1,4 @@
+using AssessorAssignment.Api.Endpoints;
 using AssessorAssignment.Infrastructure.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,11 +18,16 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
+    await app.Services.InitializeDatabaseAsync();
+
     app.MapOpenApi();
 }
 
 app.UseHttpsRedirection();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 app.MapHealthChecks("/health");
+app.MapUserEndpoints();
 
 await app.RunAsync();

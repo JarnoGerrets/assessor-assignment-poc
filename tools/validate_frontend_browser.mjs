@@ -61,14 +61,17 @@ try {
       if (await evaluate(expression)) return;
       await delay(50);
     }
-    throw new Error(`Timed out: ${expression}`);
+    await screenshot('failure.png');
+    throw new Error(`Timed out: ${expression}; ${await evaluate("document.querySelector('#page')?.textContent")}`);
   };
   const navigate = async path => {
     await cdp('Page.navigate', { url: `${origin}${path}` });
     await waitFor(`location.href === ${JSON.stringify(origin + path)} && document.readyState === 'complete'`);
   };
   const screenshot = async name => {
-    const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
+    const { cssContentSize } = await cdp('Page.getLayoutMetrics');
+    const { data } = await cdp('Page.captureScreenshot', { format: 'png',
+      ...(name.startsWith('s03-') ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: cssContentSize.width, height: cssContentSize.height, scale: 1 } } : {}) });
     await writeFile(join(output, name), Buffer.from(data, 'base64'));
   };
   const key = async (value, code, virtualKey) => {
@@ -113,6 +116,70 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   console.log('PASS: example mode, original images, four keyboard destinations, focus, five users, desktop widths');
 
+  await navigate('/?adapter=examples&s02#toetsmomenten');
+  await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
+  assert.equal(await evaluate(`document.querySelectorAll('.session-status.noParticipants').length`), 1);
+  assert.equal(await evaluate(`document.querySelectorAll('.session-status.fullyAssigned').length`), 0);
+  assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
+  await screenshot('s02-overview.png');
+  const submitFilters = async (q, readiness = '') => {
+    await evaluate(`document.querySelector('#session-search').value = ${JSON.stringify(q)};
+      document.querySelector('#session-readiness').value = ${JSON.stringify(readiness)};
+      document.querySelector('.session-filters').requestSubmit();`);
+    await waitFor(`document.querySelector('.session-results').getAttribute('aria-busy') === 'false'`);
+  };
+  await submitFilters(' http-sYs ');
+  assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 2);
+  await submitFilters('SYSTEMS design', 'notAssigned');
+  assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 2);
+  const chosenId = await evaluate(`document.querySelectorAll('tbody tr')[1].dataset.sessionId`);
+  await evaluate(`document.querySelectorAll('tbody tr .session-open')[1].focus()`);
+  await key('Enter', 'Enter', 13);
+  await waitFor(`!!document.querySelector('.panel[data-session-id]')`);
+  assert.equal(await evaluate(`document.querySelector('.panel[data-session-id]').dataset.sessionId`), chosenId);
+  assert.equal(await evaluate(`location.hash`), '#toetsmomenten/' + chosenId);
+  await screenshot('s02-session-boundary.png');
+  await evaluate(`history.back()`);
+  await waitFor(`document.querySelectorAll('tbody tr').length === 2`);
+  assert.equal(await evaluate(`document.querySelector('#session-search').value`), 'SYSTEMS design');
+  assert.equal(await evaluate(`document.querySelector('#session-readiness').value`), 'notAssigned');
+  await screenshot('s02-filtered.png');
+  await evaluate(`document.querySelector('tbody .session-open').click()`);
+  await waitFor(`!!document.querySelector('.panel[data-session-id]')`);
+  await evaluate(`document.querySelector('.panel[data-session-id] a').focus()`);
+  await key('Enter', 'Enter', 13);
+  await waitFor(`document.querySelectorAll('tbody tr').length === 2`);
+  assert.equal(await evaluate(`document.querySelector('#session-search').value`), 'SYSTEMS design');
+  assert.equal(await evaluate(`document.querySelector('#session-readiness').value`), 'notAssigned');
+
+  await submitFilters('portfolio', 'notAssigned');
+  await waitFor(`document.querySelector('.session-results').textContent.includes('Geen toetsmomenten gevonden')`);
+  await screenshot('s02-empty.png');
+  await evaluate(`document.querySelector('[type=reset]').click()`);
+  await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
+  assert.equal(await evaluate(`document.activeElement.id`), 'session-search');
+  await evaluate(`document.querySelector('#session-search').focus()`);
+  await key('Tab', 'Tab', 9);
+  assert.equal(await evaluate(`document.activeElement.id`), 'session-readiness');
+  assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineWidth`), '3px');
+  await submitFilters('Systems', 'notAssigned');
+  await evaluate(`document.querySelector('tbody .session-open').click()`);
+  await waitFor(`!!document.querySelector('.panel[data-session-id]')`);
+  await evaluate(`const selector = document.querySelector('#user'); selector.selectedIndex = 1; selector.dispatchEvent(new Event('change'));`);
+  await waitFor(`!!document.querySelector('[role=alert]')`);
+  assert.equal(await evaluate(`location.hash`), '#toetsmomenten');
+  assert.equal(await evaluate(`document.querySelector('#session-search').value`), '');
+  assert.equal(await evaluate(`document.querySelector('#session-readiness').value`), '');
+  assert.equal(await evaluate(`document.querySelector('tbody') === null`), true);
+  await screenshot('s02-unavailable-domain.png');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
+  await navigate('/?adapter=examples&width=1024#toetsmomenten');
+  await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
+  assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
+  await screenshot('s02-desktop-1024.png');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  console.log('PASS: S02 canonical sessions, code/name AND status search, reset, empty, SessionId, browser back, focus, user-switch cleanup');
+
   const beforeHttp = networkRequests.length;
   await navigate('/');
   await waitFor(`!!document.querySelector('[role="alert"]')`);
@@ -127,6 +194,8 @@ try {
   const template = (await readFile(new URL('../src/AssessorAssignment.Api/wwwroot/index.html', import.meta.url), 'utf8'))
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
     .replace('href="css/app.css"', 'href="/css/app.css"')
+    .replace('href="css/moments.css"', 'href="/css/moments.css"')
+    .replace('href="css/participants.css"', 'href="/css/participants.css"')
     .replaceAll('src="images/', 'src="/images/');
   const { frameTree } = await cdp('Page.getFrameTree');
   await cdp('Page.setDocumentContent', { frameId: frameTree.frame.id, html: template });
@@ -178,6 +247,214 @@ try {
   await evaluate(`testApp.dispose()`);
   console.log('PASS: page loading/error/retry, data/selection cleanup, dialog closure, late response isolation');
 
+  // Exercise the real S02 loader over HTTP with canonical snapshots and delayed transports.
+  await evaluate(`(async () => {
+    history.replaceState(null, '', '#toetsmomenten');
+    const { startApp } = await import('/js/app.js');
+    const { createHttpAdapter } = await import('/js/client.js');
+    window.snapshots = {};
+    for (const name of ['sessions-response', 'sessions-after-bulk-response', 'sessions-fully-assigned-response', 'sessions-incomplete-response']) {
+      snapshots[name] = await (await fetch('/examples/' + name + '.json')).json();
+    }
+    window.sessionRequests = [];
+    window.sessionApp = startApp({ adapter: createHttpAdapter({ fetchImpl: (path, options) => {
+      if (path === '/api/users') return Promise.resolve(Response.json(fixture));
+      return new Promise(resolve => sessionRequests.push({ path, options, resolve }));
+    } }) });
+  })()`);
+  await waitFor('sessionRequests.length === 1');
+  assert.equal(await evaluate(`document.querySelector('#page').getAttribute('aria-busy')`), 'true');
+  await screenshot('s02-loading.png');
+  const snapshots = [
+    ['sessions-response', 'notAssigned'],
+    ['sessions-after-bulk-response', 'partiallyAssigned'],
+    ['sessions-fully-assigned-response', 'fullyAssigned'],
+    ['sessions-incomplete-response', 'unavailable'],
+  ];
+  for (let i = 0; i < snapshots.length; i++) {
+    if (i) {
+      await evaluate(`sessionApp.context.navigate('toetsmomenten')`);
+      await waitFor(`sessionRequests.length === ${i + 1}`);
+    }
+    await evaluate(`sessionRequests.at(-1).resolve(Response.json(snapshots[${JSON.stringify(snapshots[i][0])}]))`);
+    await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
+    assert.equal(await evaluate(`document.querySelector('tbody .session-status').classList.contains(${JSON.stringify(snapshots[i][1])})`), true);
+    assert.equal(await evaluate(`document.querySelector('tbody tr:nth-child(2) progress') === null`), true);
+    assert.equal(await evaluate(`document.querySelector('tbody tr:nth-child(2) .session-status').textContent`), 'Geen deelnemers');
+    if (i === 1) {
+      assert.equal(await evaluate(`document.querySelector('progress').getAttribute('aria-label')`), '2 van 3 deelnemers geldig toegewezen');
+      await screenshot('s02-partially-assigned.png');
+    }
+    if (i === 2) await screenshot('s02-fully-assigned.png');
+    if (i === 3) {
+      assert.equal(await evaluate(`document.querySelector('tbody tr:first-child progress') === null`), true);
+      assert.equal(await evaluate(`document.querySelector('tbody tr').textContent.includes('Onbekend')`), true, await evaluate(`document.querySelector('tbody').textContent`));
+      await screenshot('s02-incomplete-source.png');
+    }
+  }
+  // Missing time remains unknown rather than being filled from another field.
+  await evaluate(`sessionApp.context.navigate('toetsmomenten')`);
+  await waitFor('sessionRequests.length === 5');
+  await evaluate(`const missingTime = structuredClone(snapshots['sessions-incomplete-response']); missingTime.items[0].startsAt = null;
+    sessionRequests.at(-1).resolve(Response.json(missingTime));`);
+  await waitFor(`document.querySelector('tbody')?.textContent.includes('Tijdstip onbekend')`);
+  await screenshot('s02-missing-time.png');
+
+  await evaluate(`document.querySelector('#session-search').value = 'Systems'; document.querySelector('.session-filters').requestSubmit()`);
+  await waitFor('sessionRequests.length === 6');
+  assert.equal(await evaluate(`document.querySelector('.session-results').textContent.includes('HTTP-SYS')`), false);
+  await screenshot('s02-filter-loading.png');
+  await evaluate(`sessionRequests.at(-1).resolve(Response.json({ message: 'Tijdelijke API-fout' }, {status:503}))`);
+  await waitFor(`document.querySelector('[role=alert]')?.textContent.includes('Tijdelijke API-fout')`);
+  assert.equal(await evaluate(`document.querySelector('#session-search').value`), 'Systems');
+  assert.equal(await evaluate(`document.querySelector('#example-mode').hidden`), true);
+  await screenshot('s02-http-error.png');
+  await evaluate(`document.querySelector('.session-results button').click()`);
+  await waitFor('sessionRequests.length === 7');
+  assert.equal(await evaluate(`sessionRequests.at(-1).path`), '/api/sessions?q=Systems');
+  await evaluate(`{ const user = document.querySelector('#user'); user.selectedIndex = 1; user.dispatchEvent(new Event('change')); }`);
+  await waitFor('sessionRequests.length === 8');
+  assert.equal(await evaluate(`sessionRequests[6].options.signal.aborted`), true);
+  assert.equal(await evaluate(`sessionRequests[7].path`), '/api/sessions');
+  assert.equal(await evaluate(`sessionRequests[7].options.headers.get('X-Demo-User-Id')`), names[1]);
+  await evaluate(`sessionRequests[6].resolve(Response.json(snapshots['sessions-fully-assigned-response']))`);
+  assert.equal(await evaluate(`document.querySelector('#page').textContent.includes('HTTP-SYS')`), false);
+  await evaluate(`sessionRequests[7].resolve(Response.json({message:'Nieuwe context niet beschikbaar'}, {status:503}))`);
+  await waitFor(`!!document.querySelector('#session-search')`);
+  assert.equal(await evaluate(`document.querySelector('#session-search').value`), '');
+  assert.equal(await evaluate(`document.querySelector('#page').textContent.includes('HTTP-SYS')`), false);
+  await evaluate(`sessionApp.dispose()`);
+  console.log('PASS: all supplied session snapshots, five readiness states, accessible progress, missing counts/time, HTTP errors/retry, delayed previous-user response');
+
+  // S03 uses the real loader with controlled HTTP snapshots. Derived records exist only in this test.
+  await evaluate(`(async () => {
+    const { startApp } = await import('/js/app.js');
+    const { createHttpAdapter } = await import('/js/client.js');
+    window.participantSnapshots = {};
+    for (const name of ['participations-response', 'resit-participations-response', 'bulk-interrupted-participations-response', 'assignment-preserved-details-response']) {
+      participantSnapshots[name] = await (await fetch('/examples/' + name + '.json')).json();
+    }
+    window.participantRequests = [];
+    window.actionEvents = [];
+    document.querySelector('#page').addEventListener('participant-action', event => actionEvents.push(event.detail));
+    history.replaceState(null, '', '#toetsmomenten');
+    window.participantApp = startApp({ adapter: createHttpAdapter({ fetchImpl: (path, options) => {
+      if (path === '/api/users') return Promise.resolve(Response.json(fixture));
+      if (path === '/api/sessions') return Promise.resolve(Response.json(snapshots['sessions-response']));
+      return new Promise(resolve => participantRequests.push({ path, options, resolve }));
+    } }) });
+  })()`);
+  await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
+  await evaluate(`document.querySelector('tbody .session-open').click()`);
+  await waitFor('participantRequests.length === 1');
+  const mainSessionId = await evaluate(`participantSnapshots['participations-response'].session.sessionId`);
+  assert.equal(await evaluate(`participantRequests[0].path`), `/api/sessions/${mainSessionId}/participations`);
+  assert.equal(await evaluate(`participantRequests[0].options.headers.get('X-Demo-User-Id')`), names[0]);
+  assert.equal(await evaluate(`document.querySelector('tbody') === null`), true);
+  await screenshot('s03-loading.png');
+  await evaluate(`{
+    const mixed = structuredClone(participantSnapshots['bulk-interrupted-participations-response']);
+    mixed.items[0] = structuredClone(participantSnapshots['assignment-preserved-details-response'].participation);
+    mixed.items[1].student = structuredClone(mixed.items[0].student);
+    mixed.items[1].studentId = mixed.items[0].studentId;
+    mixed.items[1].isResit = true;
+    window.mixedParticipants = mixed;
+    participantRequests[0].resolve(Response.json(mixed));
+  }`);
+  await waitFor(`document.querySelectorAll('.participants tbody tr').length === 4`);
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.participant-meta dl')).display`), 'flex');
+  assert.equal(await evaluate(`document.querySelector('[aria-current=page]').dataset.page`), 'toewijzingen');
+  assert.equal(await evaluate(`document.querySelectorAll('tbody tr input:disabled').length`), 1);
+  assert.match(await evaluate(`document.querySelector('tbody').textContent`), /Toegewezen.*Geldig.*Herkansing.*Zonder toewijzing.*Uitgetekend/s);
+  assert.equal(await evaluate(`document.querySelector('#page').textContent.includes(mixedParticipants.items[0].participationId)`), false);
+  await screenshot('s03-overview.png');
+  const participantSearch = async (q = '', status = '', assessor = '') => {
+    await evaluate(`document.querySelector('#participant-search').value = ${JSON.stringify(q)};
+      document.querySelector('#participant-status').value = ${JSON.stringify(status)};
+      document.querySelector('#participant-assessor').value = ${JSON.stringify(assessor)};
+      document.querySelector('.participants form').requestSubmit()`);
+  };
+  await evaluate(`document.querySelector('tbody input').click()`);
+  assert.equal(await evaluate(`participantApp.context.selections.size`), 1);
+  assert.equal(await evaluate(`document.querySelector('[data-action=assign]').disabled`), true);
+  assert.equal(await evaluate(`document.querySelector('[data-action=replace]').disabled`), false);
+  assert.equal(await evaluate(`document.querySelector('[data-action=terminate]').disabled`), false);
+  await evaluate(`document.querySelector('[data-action=replace]').click()`);
+  assert.equal(await evaluate(`actionEvents.at(-1).participations[0].revision`), 1);
+  assert.equal(await evaluate(`actionEvents.at(-1).sessionId`), mainSessionId);
+  assert.match(await evaluate(`document.querySelector('.participants').textContent`), /in voorbereiding.*niets gewijzigd/s);
+  await participantSearch(' ADA ', 'notAssigned');
+  assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 1);
+  assert.match(await evaluate(`document.querySelector('.participant-toolbar').textContent`), /1.*buiten het huidige filter/);
+  await evaluate(`document.querySelector('#participant-select-all').click()`);
+  assert.equal(await evaluate(`participantApp.context.selections.size`), 2);
+  for (const action of ['assign', 'replace', 'terminate', 'details']) {
+    assert.equal(await evaluate(`document.querySelector('[data-action=${action}]').disabled`), true);
+  }
+  await screenshot('s03-hidden-mixed-selection.png');
+  await participantSearch('alex', 'assigned', await evaluate(`mixedParticipants.items[0].activeAssignment.assessor.assessorId`));
+  assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 1);
+  await participantSearch('does not exist');
+  assert.match(await evaluate(`document.querySelector('.participants').textContent`), /Geen deelnemers gevonden/);
+  await screenshot('s03-empty-filter.png');
+  await evaluate(`document.querySelector('.participants [type=reset]').click()`);
+  assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 4);
+  await evaluate(`document.querySelector('.participant-toolbar > button').click(); document.querySelector('#participant-select-all').click()`);
+  assert.equal(await evaluate(`participantApp.context.selections.size`), 3);
+  assert.equal(await evaluate(`document.querySelector('#participant-select-all').checked`), true);
+  assert.equal(await evaluate(`document.querySelectorAll('tbody input:checked').length`), 3);
+  await evaluate(`document.querySelector('#participant-select-all').click()`);
+  assert.equal(await evaluate(`participantApp.context.selections.size`), 0);
+  await participantSearch('', 'notAssigned');
+  await evaluate(`document.querySelector('#participant-select-all').click()`);
+  assert.equal(await evaluate(`document.querySelector('[data-action=assign]').disabled`), true);
+  assert.equal(await evaluate(`participantRequests.length`), 1, 'prepared actions must never send a command');
+  await screenshot('s03-unassigned-selection.png');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
+  assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
+  await screenshot('s03-desktop-1024.png');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`participantApp.context.navigate('toetsmomenten', participantSnapshots['resit-participations-response'].session.sessionId)`);
+  await waitFor('participantRequests.length === 2');
+  assert.equal(await evaluate(`participantApp.context.selections.size`), 0);
+  assert.equal(await evaluate(`document.querySelector('tbody') === null`), true);
+  await evaluate(`participantApp.context.navigate('toetsmomenten', mixedParticipants.session.sessionId)`);
+  await waitFor('participantRequests.length === 3');
+  await evaluate(`participantRequests[1].resolve(Response.json(participantSnapshots['resit-participations-response'])); participantRequests[2].resolve(Response.json({message:'Toetsmoment niet toegankelijk'}, {status:404}))`);
+  await waitFor(`document.querySelector('[role=alert]')?.textContent.includes('niet toegankelijk')`);
+  assert.equal(await evaluate(`document.querySelector('tbody') === null`), true);
+  await screenshot('s03-http-error.png');
+  await evaluate(`document.querySelector('#page button').click()`);
+  await waitFor('participantRequests.length === 4');
+  await evaluate(`{
+    const incomplete = structuredClone(participantSnapshots['participations-response']);
+    incomplete.session.sourceInformation = 'incomplete'; incomplete.session.readiness = 'unavailable';
+    incomplete.session.enrolledParticipantCount = null; incomplete.session.validAssignmentCount = null; incomplete.session.missingAssignmentCount = null;
+    incomplete.items[0].student = null; incomplete.items[0].assignmentValidity = 'unavailable'; incomplete.items[0].availableActions = [];
+    participantRequests[3].resolve(Response.json(incomplete));
+  }`);
+  await waitFor(`!!document.querySelector('.participants tbody')`);
+  assert.match(await evaluate(`document.querySelector('.participants').textContent`), /Broninformatie onvolledig/);
+  assert.match(await evaluate(`document.querySelector('.participants tbody').textContent`), /Brongegevens ontbreken/);
+  await screenshot('s03-incomplete-source.png');
+  await evaluate(`document.querySelector('tbody input').click(); participantApp.context.navigate('toetsmomenten', mixedParticipants.session.sessionId)`);
+  await waitFor('participantRequests.length === 5');
+  await evaluate(`{ const selector = document.querySelector('#user'); selector.selectedIndex = 1; selector.dispatchEvent(new Event('change')); }`);
+  await waitFor(`participantApp.context.user.userId === fixture.items[1].userId`);
+  await evaluate(`participantRequests[4].resolve(Response.json(mixedParticipants))`);
+  await waitFor(`!!document.querySelector('#session-search')`);
+  assert.equal(await evaluate(`participantApp.context.selections.size`), 0);
+  assert.equal(await evaluate(`document.querySelector('.participants') === null`), true);
+  assert.equal(await evaluate(`document.querySelector('#page').textContent.includes('Ada Example')`), false);
+  await evaluate(`participantApp.context.navigate('toetsmomenten', mixedParticipants.session.sessionId)`);
+  await waitFor('participantRequests.length === 6');
+  assert.equal(await evaluate(`participantRequests[5].options.headers.get('X-Demo-User-Id')`), names[1]);
+  await evaluate(`participantRequests[5].resolve(Response.json({...participantSnapshots['participations-response'], items:[], totalCount:0}))`);
+  await waitFor(`document.querySelector('.participants')?.textContent.includes('Geen deelnemers')`);
+  await screenshot('s03-empty-session.png');
+  await evaluate(`participantApp.dispose()`);
+  console.log('PASS: S03 SessionId HTTP reads, assigned/unassigned/withdrawn/resit rows, separate attempts, combined filters, explicit/visible/hidden selection, action boundaries, errors, incomplete/empty data and stale session/user isolation');
+
   // Empty discovery, retry, and navigation during slow discovery use the real app.
   await evaluate(`(async () => {
     const { startApp } = await import('/js/app.js');
@@ -193,6 +470,7 @@ try {
     const { startApp } = await import('/js/app.js');
     const { createHttpAdapter } = await import('/js/client.js');
     window.discovery = [];
+    history.replaceState(null, '', '#dashboard');
     window.slowApp = startApp({ adapter: createHttpAdapter({ fetchImpl: () => new Promise(resolve => discovery.push(resolve)) }) });
     location.hash = 'toetsmomenten';
   })()`);

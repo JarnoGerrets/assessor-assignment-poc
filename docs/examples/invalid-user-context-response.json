@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "invalidUserContext",
+    "message": "Invalid demo user context.",
+    "traceId": "7886c820-8b7f-5119-9654-7d61e22dc9f9",
+    "details": []
+  }
+}

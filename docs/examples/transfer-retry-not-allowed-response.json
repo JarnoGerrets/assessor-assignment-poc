@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "transferRetryNotAllowed",
+    "message": "The current transfer cannot be retried.",
+    "traceId": "7ebbedd1-8c96-5005-820d-b4d22f92ea5f",
+    "details": []
+  }
+}

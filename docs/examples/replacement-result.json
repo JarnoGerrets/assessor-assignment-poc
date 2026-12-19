@@ -1,0 +1,37 @@
+{
+  "requestId": "42d792d8-c59c-5cf0-9dc7-ad664884a353",
+  "summary": {
+    "totalSubmitted": 1,
+    "processedCount": 1,
+    "unchangedCount": 0,
+    "skippedCount": 0,
+    "failedCount": 0
+  },
+  "results": [
+    {
+      "rowIndex": 0,
+      "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+      "student": {
+        "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+        "studentNumber": "HTTP-001",
+        "displayName": "Ada Example"
+      },
+      "status": "processed",
+      "errorCode": null,
+      "message": "Previous relationship ended and replacement registered atomically.",
+      "assignmentId": "11a26f70-da1f-58f7-a0d1-fea8fa97804c",
+      "currentRevision": 2,
+      "transfer": {
+        "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+        "revision": 2,
+        "eventId": "cf11c9ca-25b8-59f5-adaa-af464b2fdd29",
+        "status": "pendingPublication",
+        "lastUpdatedAt": "2026-12-18T11:00:00Z",
+        "feedbackReceivedAt": null,
+        "errorCode": null,
+        "errorMessage": null,
+        "retryAllowed": false
+      }
+    }
+  ]
+}

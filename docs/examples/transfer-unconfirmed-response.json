@@ -1,0 +1,11 @@
+{
+  "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+  "revision": 1,
+  "eventId": "23a2497e-ae52-5005-8f39-4a6f2bf1f272",
+  "status": "unconfirmed",
+  "lastUpdatedAt": "2026-12-18T10:01:02Z",
+  "feedbackReceivedAt": null,
+  "errorCode": "feedbackTimeout",
+  "errorMessage": "No matching feedback arrived within the configured observation window.",
+  "retryAllowed": true
+}

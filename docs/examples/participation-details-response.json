@@ -1,0 +1,53 @@
+{
+  "session": {
+    "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+    "assessment": {
+      "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+      "code": "HTTP-SYS",
+      "name": "Systems Design"
+    },
+    "domain": {
+      "domainId": "448cea16-2697-7880-da31-9b05a4d8cd78",
+      "name": "Technology"
+    },
+    "type": "scheduled",
+    "status": "scheduled",
+    "startsAt": "2026-12-21T09:00:00Z",
+    "deadline": null,
+    "sourceInformation": "complete",
+    "enrolledParticipantCount": 3,
+    "validAssignmentCount": 0,
+    "missingAssignmentCount": 3,
+    "readiness": "notAssigned"
+  },
+  "participation": {
+    "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+    "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+    "student": {
+      "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+      "studentNumber": "HTTP-001",
+      "displayName": "Ada Example"
+    },
+    "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+    "enrollmentStatus": "enrolled",
+    "isResit": false,
+    "activeAssignment": null,
+    "revision": 3,
+    "assignmentValidity": "notAssigned",
+    "availableActions": [
+      "assign"
+    ],
+    "transfer": {
+      "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+      "revision": 3,
+      "eventId": "267c5990-fae3-5174-a9cf-dafb62904867",
+      "status": "pendingPublication",
+      "lastUpdatedAt": "2026-12-18T12:00:00Z",
+      "feedbackReceivedAt": null,
+      "errorCode": null,
+      "errorMessage": null,
+      "retryAllowed": false
+    }
+  },
+  "asOf": "2026-12-18T12:00:00Z"
+}

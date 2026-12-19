@@ -1,0 +1,72 @@
+{
+  "session": {
+    "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+    "assessment": {
+      "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+      "code": "HTTP-SYS",
+      "name": "Systems Design"
+    },
+    "domain": {
+      "domainId": "448cea16-2697-7880-da31-9b05a4d8cd78",
+      "name": "Technology"
+    },
+    "type": "scheduled",
+    "status": "scheduled",
+    "startsAt": "2026-12-21T09:00:00Z",
+    "deadline": null,
+    "sourceInformation": "complete",
+    "enrolledParticipantCount": 3,
+    "validAssignmentCount": 1,
+    "missingAssignmentCount": 2,
+    "readiness": "partiallyAssigned"
+  },
+  "participation": {
+    "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+    "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+    "student": {
+      "studentId": "1b661ecb-492c-5a69-b78c-81a29236f0df",
+      "studentNumber": "HTTP-001",
+      "displayName": "Ada Example"
+    },
+    "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+    "enrollmentStatus": "enrolled",
+    "isResit": false,
+    "activeAssignment": {
+      "assignmentId": "81d9d48f-879f-5109-9a61-f30c23c800a9",
+      "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+      "assessor": {
+        "assessorId": "254431f0-25be-5305-b928-f0f4027e4aca",
+        "employeeNumber": "HTTP-EMP-001",
+        "displayName": "Alex Example"
+      },
+      "startedAt": "2026-12-18T10:00:00Z",
+      "assignedBy": {
+        "type": "demoUser",
+        "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+        "displayName": "Demo Technology"
+      },
+      "endedAt": null,
+      "endedBy": null,
+      "endReason": null
+    },
+    "revision": 1,
+    "assignmentValidity": "valid",
+    "availableActions": [
+      "replace",
+      "correct",
+      "terminate"
+    ],
+    "transfer": {
+      "participationId": "1a7c216b-8d28-5b34-9839-4e4760ab7e73",
+      "revision": 1,
+      "eventId": "23a2497e-ae52-5005-8f39-4a6f2bf1f272",
+      "status": "pendingPublication",
+      "lastUpdatedAt": "2026-12-18T10:00:00Z",
+      "feedbackReceivedAt": null,
+      "errorCode": null,
+      "errorMessage": null,
+      "retryAllowed": false
+    }
+  },
+  "asOf": "2026-12-18T10:01:00Z"
+}

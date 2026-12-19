@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "participationId": "f4dcb870-241e-50e1-b0d8-ca4ab6a1cefb",
+      "assessorId": "70db66d4-eb50-5e02-ba0a-b513f47f0d82",
+      "expectedRevision": 0
+    },
+    {
+      "participationId": "25703b1c-9b83-5903-a412-27728fdd575e",
+      "assessorId": "c9c5e1f1-9666-5145-8c11-4138613d1bbe",
+      "expectedRevision": 0
+    }
+  ]
+}

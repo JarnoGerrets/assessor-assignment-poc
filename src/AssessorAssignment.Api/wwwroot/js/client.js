@@ -51,6 +51,20 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
     mode: 'examples',
     async request(path, options) {
       const url = new URL(path, 'http://examples.local');
+      if (options.method === 'GET' && url.pathname === '/api/example-results') {
+        const users = await readExample('users-response.json', options.signal);
+        const baseline = await readExample('participations-response.json', options.signal);
+        if (users.items.find(u => u.userId === options.headers.get('X-Demo-User-Id'))?.domain.domainId !== baseline.session.domain.domainId) throw new ApiError(404, { message: 'Voorbeeld niet beschikbaar.' });
+        const files = ['assignment-result', 'assignment-stale-result', 'bulk-result', 'awaiting', 'transfer-failed', 'redacted-result'];
+        const name = url.searchParams.get('name');
+        if (!files.includes(name)) throw new ApiError(404, { message: 'Voorbeeld niet beschikbaar.' });
+        if (['awaiting', 'transfer-failed'].includes(name)) {
+          const result = await readExample('assignment-result.json', options.signal);
+          result.results[0].transfer = await readExample(name === 'awaiting' ? 'transfer-awaiting-response.json' : 'transfer-failed-response.json', options.signal);
+          return result;
+        }
+        return readExample(`${name}.json`, options.signal);
+      }
       const candidateRoute = url.pathname.match(/^\/api\/participations\/([\w-]+)\/candidates$/);
       if (candidateRoute || (options.method === 'POST' && url.pathname === '/api/assignments')) {
         const users = await readExample('users-response.json', options.signal);

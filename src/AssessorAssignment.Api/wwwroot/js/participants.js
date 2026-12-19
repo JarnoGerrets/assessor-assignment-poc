@@ -1,3 +1,4 @@
+import { renderResults } from './results.js';
 import { openAssignment } from './assign.js';
 import { emptyState } from './components.js';
 import { filterParticipations } from './client.js';
@@ -55,15 +56,38 @@ function prepareAction(container, feedback, session, rows, action, scope) {
   } }));
 }
 
-export async function loadParticipants({ client, context, signal }) {
+export async function loadParticipants({ client, context, signal, initialFilters = {} }) {
   const scope = { ...context.capture(), client, context, onResult: async (result, message) => {
-    const fresh = await loadParticipants({ client, context, signal });
     scope.assertCurrent();
-    const notice = node('p', message, 'panel'); notice.setAttribute('role', 'status');
-    fresh.prepend(notice);
-    container.replaceWith(fresh);
-    fresh.dispatchEvent(new CustomEvent('assignment-result', { bubbles: true, detail: result }));
-    fresh.tabIndex = -1; return fresh;
+    const filters = { q: container.querySelector('#participant-search')?.value || '',
+      assignmentFilter: container.querySelector('#participant-status')?.value || '',
+      assessorId: container.querySelector('#participant-assessor')?.value || '' };
+    const returnToParticipants = async ids => {
+      const fresh = await loadParticipants({ client, context, signal, initialFilters: filters });
+      scope.assertCurrent();
+      context.selections.clear();
+      for (const id of ids || []) context.selections.add(id);
+      container.replaceWith(fresh); container = fresh;
+      fresh.querySelector('#participant-search')?.dispatchEvent(new Event('input'));
+      fresh.tabIndex = -1; fresh.focus(); return fresh;
+    };
+    if (!result) {
+      const fresh = await returnToParticipants([]);
+      const notice = node('p', message, 'panel'); notice.setAttribute('role', 'status'); fresh.prepend(notice);
+      return fresh;
+    }
+    const screen = renderResults({ result, context, onReturn: returnToParticipants,
+      onRecover: async ids => {
+        scope.assertCurrent();
+        const current = await client.getParticipations(sessionId);
+        scope.assertCurrent();
+        const row = current.items.find(item => item.participationId === ids[0]);
+        const reason = actionAvailability(row ? [row] : [], 'assign');
+        if (reason) throw new Error(reason);
+        openAssignment({ client, context, session: current.session, participation: row, onResult: scope.onResult });
+      } });
+    container.replaceWith(screen); container = screen;
+    screen.tabIndex = -1; screen.focus(); return screen;
   } };
   const sessionId = context.sessionId;
   const response = await client.getParticipations(sessionId, {}, { signal });
@@ -72,7 +96,7 @@ export async function loadParticipants({ client, context, signal }) {
   if (session?.sessionId !== sessionId || !Array.isArray(items) || response.totalCount !== items.length ||
       new Set(items.map(row => row.participationId)).size !== items.length ||
       items.some(row => !row.participationId || row.sessionId !== sessionId)) throw new Error('De deelnemerslijst heeft een ongeldig formaat.');
-  const container = node('section', undefined, 'participants');
+  let container = node('section', undefined, 'participants');
   const meta = node('section', undefined, 'panel participant-meta'); meta.dataset.sessionId = sessionId;
   const back = node('a', 'Terug naar toetsmomenten', 'session-open'); back.href = '#toetsmomenten';
   meta.append(back);
@@ -89,6 +113,21 @@ export async function loadParticipants({ client, context, signal }) {
     meta.append(node('p', 'Broninformatie onvolledig. Onbekende gegevens zijn niet aangevuld.', 'hint'));
   }
   container.append(meta);
+  if (client.mode === 'examples') {
+    const examples = node('div', undefined, 'participant-toolbar');
+    const label = node('label', 'S08-voorbeelden'); label.htmlFor = 'result-example';
+    const choice = node('select'); choice.id = label.htmlFor;
+    for (const [value, text] of [['assignment-result', 'Individueel geslaagd'], ['assignment-stale-result', 'Individueel mislukt'], ['bulk-result', 'Gemengde bulkuitkomst'], ['awaiting', 'Externe bevestiging afwachten'], ['transfer-failed', 'Externe overdracht mislukt'], ['redacted-result', 'Afgeschermde deelname']]) choice.append(new Option(text, value));
+    const show = node('button', 'Voorbeeldresultaat bekijken'); show.type = 'button';
+    const notice = node('p'); notice.setAttribute('role', 'status');
+    show.onclick = async () => {
+      show.disabled = true;
+      try { const result = await client.request(`/api/example-results?name=${choice.value}`); scope.assertCurrent(); await scope.onResult(result); }
+      catch (error) { if (!scope.signal.aborted) { notice.textContent = error.message; show.disabled = false; } }
+    };
+    examples.append(label, choice, show, notice); meta.append(examples);
+  }
+
   if (!items.length) { container.append(emptyState('Geen deelnemers', 'Voor dit toetsmoment zijn geen deelnemers ontvangen.')); return container; }
   const selection = createParticipantSelection(items, context.selections);
   const form = node('form', undefined, 'session-filters'); form.setAttribute('aria-label', 'Deelnemers zoeken en filteren');
@@ -108,6 +147,7 @@ export async function loadParticipants({ client, context, signal }) {
   const feedback = node('p', '', 'hint'); feedback.setAttribute('role', 'status');
   const results = node('section', undefined, 'panel');
   toolbar.append(count, clear, buttons); container.append(toolbar, feedback, results);
+  search.value = initialFilters.q || ''; status.value = initialFilters.assignmentFilter || ''; assessor.value = initialFilters.assessorId || '';
   function render() {
     scope.assertCurrent();
     feedback.textContent = '';

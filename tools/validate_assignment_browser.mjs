@@ -98,8 +98,8 @@ try {
   await waitFor(`document.querySelector('#assignment-assessor')?.options.length === 4`);
   await evaluate(`const choice = document.querySelector('#assignment-assessor'); choice.selectedIndex = 1; choice.dispatchEvent(new Event('change')); document.querySelector('dialog .primary').click(); document.querySelector('dialog .primary').click()`);
   await waitFor(`!document.querySelector('dialog')`);
-  assert.match(await evaluate(`document.querySelector('.participants').textContent`), /lokaal geregistreerd/);
-  assert.match(await evaluate(`document.querySelector('.participants').textContent`), /wacht op publicatie/);
+  assert.match(await evaluate(`document.querySelector('.processing-results').textContent`), /Lokaal verwerkt/);
+  assert.match(await evaluate(`document.querySelector('.processing-results').textContent`), /Wacht op publicatie/);
   await screenshot('s04-success.png');
   await evaluate(`(async () => {
     const {openAssignment} = await import('/js/assign.js');

@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "missingUserContext",
+    "message": "X-Demo-User-Id is required.",
+    "traceId": "37cd32ae-1c60-5cd8-9905-712d77ebef8e",
+    "details": []
+  }
+}

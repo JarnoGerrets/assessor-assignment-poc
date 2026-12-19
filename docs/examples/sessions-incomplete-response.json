@@ -1,0 +1,69 @@
+{
+  "items": [
+    {
+      "sessionId": "8d727e93-6e53-5f3a-b3c8-d17fab40a6b6",
+      "assessment": {
+        "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+        "code": "HTTP-SYS",
+        "name": "Systems Design"
+      },
+      "domain": {
+        "domainId": "448cea16-2697-7880-da31-9b05a4d8cd78",
+        "name": "Technology"
+      },
+      "type": "scheduled",
+      "status": "scheduled",
+      "startsAt": "2026-12-21T09:00:00Z",
+      "deadline": null,
+      "sourceInformation": "incomplete",
+      "enrolledParticipantCount": null,
+      "validAssignmentCount": null,
+      "missingAssignmentCount": null,
+      "readiness": "unavailable"
+    },
+    {
+      "sessionId": "adfe2d3d-7770-5d12-9753-4876ee962264",
+      "assessment": {
+        "assessmentId": "c5bb4fab-1d7e-52f6-b9fb-00f033a86d46",
+        "code": "HTTP-PORT",
+        "name": "Portfolio"
+      },
+      "domain": {
+        "domainId": "448cea16-2697-7880-da31-9b05a4d8cd78",
+        "name": "Technology"
+      },
+      "type": "submission",
+      "status": "scheduled",
+      "startsAt": null,
+      "deadline": "2026-12-22T17:00:00Z",
+      "sourceInformation": "complete",
+      "enrolledParticipantCount": 0,
+      "validAssignmentCount": 0,
+      "missingAssignmentCount": 0,
+      "readiness": "noParticipants"
+    },
+    {
+      "sessionId": "40e7d2c5-df73-5082-8e9f-b37c012b1707",
+      "assessment": {
+        "assessmentId": "3fab0735-8e6e-5e44-a68a-fbf798311200",
+        "code": "HTTP-SYS",
+        "name": "Systems Design"
+      },
+      "domain": {
+        "domainId": "448cea16-2697-7880-da31-9b05a4d8cd78",
+        "name": "Technology"
+      },
+      "type": "scheduled",
+      "status": "scheduled",
+      "startsAt": "2027-01-18T09:00:00Z",
+      "deadline": null,
+      "sourceInformation": "complete",
+      "enrolledParticipantCount": 1,
+      "validAssignmentCount": 0,
+      "missingAssignmentCount": 1,
+      "readiness": "notAssigned"
+    }
+  ],
+  "totalCount": 3,
+  "asOf": "2026-12-18T09:00:00Z"
+}

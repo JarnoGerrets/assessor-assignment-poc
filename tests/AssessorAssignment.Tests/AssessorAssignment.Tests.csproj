@@ -27,4 +27,8 @@
     <ProjectReference Include="..\..\src\AssessorAssignment.Infrastructure\AssessorAssignment.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="..\..\docs\examples\*.json" Link="HttpExamples\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

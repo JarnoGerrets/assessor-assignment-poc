@@ -54,6 +54,8 @@ test('select-all ignores withdrawn rows and preserves an individually selected t
   selection.visible(visible, false);
   assert.deepEqual(selection.rows(), [withdrawn]);
   assert.equal(actionAvailability(selection.rows(), 'terminate'), '');
+  const refreshed = createParticipantSelection(baseline.items, selection.selected);
+  assert.deepEqual(refreshed.rows(), [], 'a withdrawn row without an active assignment is no longer selectable');
 });
 
 test('action availability rejects empty, mixed, withdrawn and server-denied selections', () => {

@@ -36,7 +36,8 @@
 .change-dialog button:disabled{opacity:.55;cursor:not-allowed}
 
 #main:has(.participation-details) #identity-help,#page:has(.participation-details)>.sub{display:none}
-#main:has(.participation-details) #example-mode,#page:has(.participation-details)>h1{margin-bottom:8px}
+#main:has(.participation-details) #example-mode{margin-bottom:12px}
+#page:has(.participation-details)>h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
 .participation-details{max-width:1180px}
 .details-back{padding:5px 0;border:0;background:transparent;color:var(--purple);font-weight:600;text-decoration:underline}
 .details-identity{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:12px 24px;margin:6px 0 12px}
@@ -45,13 +46,13 @@
 .details-assessment{font-weight:600}
 .details-current{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px;border-left:4px solid var(--purple)}
 .participation-details .panel{padding:14px 18px;margin-bottom:10px}
-.details-current h3,.details-history h3{margin:0 0 8px;font-size:16px}
+.details-current h3{margin:0 0 8px;font-size:16px}
 .details-current p{margin:4px 0 0}
 .details-assessor{font-size:20px;font-weight:650}
 .details-actions{grid-column:1 / -1;margin-left:0}
 .details-history .hint,.details-audit .hint{margin:8px 0 0}
-.details-audit summary{cursor:pointer;color:var(--purple);font-weight:600}
-.details-audit .session-scroll{margin-top:12px}
+.details-history summary,.details-audit summary{cursor:pointer;color:var(--purple);font-weight:600}
+.details-history .session-scroll,.details-audit .session-scroll{margin-top:12px}
 .participation-details td:last-child{overflow-wrap:anywhere;max-width:32rem}
 .participation-details time{white-space:nowrap}
 .participation-details .session-scroll th,.participation-details .session-scroll td{padding:9px 12px}

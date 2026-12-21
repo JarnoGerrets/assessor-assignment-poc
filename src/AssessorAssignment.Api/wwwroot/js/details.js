@@ -6,6 +6,7 @@ import { transferLabels } from './results.js';
 const dateTime = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Europe/Amsterdam' });
 const actions = { replace: 'Vervangen', correct: 'Corrigeren', terminate: 'Beëindigen' };
 const auditActions = { created: 'Toegewezen', replaced: 'Vervangen', corrected: 'Gecorrigeerd', terminated: 'Beëindigd' };
+const validityLabels = { valid: 'Geldig', invalid: 'Ongeldig', unavailable: 'Geldigheid onbekend' };
 const transferStyles = { confirmed: 'fullyAssigned', failed: 'notAssigned', unconfirmed: 'unavailable',
   pendingPublication: 'partiallyAssigned', awaitingFeedback: 'partiallyAssigned' };
 
@@ -17,7 +18,9 @@ function node(tag, text, className) {
 }
 
 function timestamp(value) {
-  const time = node('time', dateTime.format(new Date(value)));
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.valueOf())) return 'Tijdstip onbekend';
+  const time = node('time', dateTime.format(date));
   time.dateTime = value;
   return time;
 }
@@ -45,29 +48,39 @@ function timeline(title, headings, rows) {
 }
 
 function renderHistory(history) {
-  const assignments = node('section', undefined, 'panel details-history');
-  assignments.append(node('h3', 'Toewijzingen'));
-  assignments.append(history.assignments.length ? timeline('Toewijzingen', ['Beoordelaar', 'Begonnen', 'Geëindigd', 'Reden'], history.assignments.map(assignment => [
+  const assignments = node('details', undefined, 'panel details-history');
+  assignments.append(node('summary', 'Toewijzingshistorie'));
+  assignments.append(history.assignments.length ? timeline('Toewijzingshistorie', ['Beoordelaar', 'Begonnen', 'Geëindigd', 'Reden'], history.assignments.map(assignment => [
     assignment.assessor.displayName, timestamp(assignment.startedAt),
     assignment.endedAt ? timestamp(assignment.endedAt) : node('span', 'Actief', 'session-status fullyAssigned'),
     assignment.endReason ?? '—',
   ])) : node('p', 'Voor deze deelname zijn nog geen beoordelaars toegewezen.', 'hint'));
 
   const audit = node('details', undefined, 'panel details-audit');
-  audit.append(node('summary', 'Wijzigingslogboek'));
-  audit.append(history.audit.length ? timeline('Wijzigingslogboek', ['Actie', 'Uitgevoerd door', 'Tijdstip', 'Reden'], history.audit.map(entry => [
+  audit.append(node('summary', 'Wijzigingsoverzicht'));
+  audit.append(history.audit.length ? timeline('Wijzigingsoverzicht', ['Actie', 'Uitgevoerd door', 'Tijdstip', 'Reden'], history.audit.map(entry => [
     auditActions[entry.action] ?? 'Onbekende actie', entry.actor.displayName, timestamp(entry.occurredAt), entry.reason ?? '—',
   ])) : node('p', 'Er zijn nog geen wijzigingen vastgelegd.', 'hint'));
 
   return [assignments, audit];
 }
 
+function historyContent(history, participation, onRetry) {
+  const { participationId, revision } = participation;
+  if (history?.participationId === participationId && history.revision !== revision) {
+    return [errorState(new Error('De toewijzing is intussen gewijzigd. Laad de gegevens opnieuw.'), onRetry)];
+  }
+  if (history?.participationId === participationId && Array.isArray(history.assignments) && Array.isArray(history.audit) &&
+      history.assignments.every(row => row?.participationId === participationId)) {
+    const assignmentIds = new Set(history.assignments.map(row => row.assignmentId));
+    if (history.audit.every(entry => assignmentIds.has(entry?.assignmentId))) return renderHistory(history);
+  }
+  return [errorState(new Error('De toewijzingshistorie en het wijzigingsoverzicht zijn niet beschikbaar.'), onRetry)];
+}
+
 export async function loadDetails({ client, context, sessionId, participationId, onBack, onRetry, onResult }) {
   const scope = context.capture();
-  const [detailRead, historyRead] = await Promise.allSettled([
-    client.getParticipation(participationId),
-    client.getParticipationHistory(participationId),
-  ]);
+  const detail = await client.getParticipation(participationId).catch(() => null);
   scope.assertCurrent();
 
   const screen = node('section', undefined, 'participation-details');
@@ -91,8 +104,9 @@ export async function loadDetails({ client, context, sessionId, participationId,
   };
   screen.append(back, backError);
 
-  const { session, participation } = detailRead.value ?? {};
-  if (session?.sessionId !== sessionId || participation?.sessionId !== sessionId || participation?.participationId !== participationId) {
+  const { session, participation } = detail ?? {};
+  if (session?.sessionId !== sessionId || session.domain?.domainId !== scope.user?.domain?.domainId ||
+      participation?.sessionId !== sessionId || participation.participationId !== participationId) {
     const heading = node('h2', 'Deelname');
     heading.id = 'participation-title';
     screen.append(heading, errorState(new Error('De deelnamegegevens zijn niet beschikbaar.'), onRetry));
@@ -105,10 +119,11 @@ export async function loadDetails({ client, context, sessionId, participationId,
   const assessment = node('div');
   const title = node('h2', student?.displayName ?? 'Studentgegevens ontbreken');
   title.id = 'participation-title';
-  const subtitle = [student?.studentNumber, participation.isResit ? 'Herkansing' : 'Eerste poging'];
-  if (participation.enrollmentStatus === 'withdrawn') subtitle.push('Uitgetekend');
+  const enrollment = { enrolled: 'Ingetekend', withdrawn: 'Uitgetekend' };
+  const subtitle = [student?.studentNumber, participation.isResit ? 'Herkansing' : 'Eerste poging',
+    enrollment[participation.enrollmentStatus] ?? 'Inschrijving onbekend'];
   person.append(title, node('p', subtitle.filter(Boolean).join(' · '), 'hint'));
-  assessment.append(node('p', `${session.assessment.code} – ${session.assessment.name}`, 'details-assessment'),
+  assessment.append(node('p', `${session.assessment?.code ?? 'Toetscode onbekend'} – ${session.assessment?.name ?? 'Naam onbekend'}`, 'details-assessment'),
     node('p', sessionTime(session), 'hint'));
   identity.append(person, assessment);
   screen.append(identity);
@@ -121,8 +136,10 @@ export async function loadDetails({ client, context, sessionId, participationId,
     const since = node('p', 'Sinds ', 'hint');
     since.append(timestamp(active.startedAt));
     assignment.append(since);
-    if (participation.assignmentValidity === 'invalid') assignment.append(node('p', 'Deze toewijzing is ongeldig.', 'hint'));
-    if (participation.assignmentValidity === 'unavailable') assignment.append(node('p', 'De geldigheid is onbekend.', 'hint'));
+  }
+  if (active || participation.assignmentValidity === 'unavailable') {
+    const validity = validityLabels[participation.assignmentValidity] ?? validityLabels.unavailable;
+    assignment.append(node('p', validity, 'hint'));
   }
   const transmission = node('div');
   transmission.append(node('h3', 'Overdracht'), node('span', transferLabels[transfer?.status] ?? 'Overdrachtstatus onbekend',
@@ -143,16 +160,16 @@ export async function loadDetails({ client, context, sessionId, participationId,
   if (controls.childElementCount) current.append(controls);
   screen.append(current);
 
-  const history = historyRead.value;
-  if (history?.participationId !== participationId || history?.revision !== participation.revision ||
-      !Array.isArray(history?.assignments) || history.assignments.some(row => row.participationId !== participationId) ||
-      !Array.isArray(history?.audit)) {
-    const message = history?.participationId === participationId && history.revision !== participation.revision
-      ? 'De toewijzing is intussen gewijzigd. Laad de gegevens opnieuw.'
-      : 'De toewijzingsgeschiedenis en het wijzigingslogboek zijn niet beschikbaar.';
-    screen.append(errorState(new Error(message), onRetry));
-  } else {
-    screen.append(...renderHistory(history));
-  }
+  const pending = node('p', 'Toewijzingshistorie en wijzigingsoverzicht laden…', 'hint');
+  pending.setAttribute('role', 'status');
+  screen.append(pending);
+  client.getParticipationHistory(participationId)
+    .then(history => {
+      scope.assertCurrent();
+      pending.replaceWith(...historyContent(history, participation, onRetry));
+    })
+    .catch(() => {
+      if (!scope.signal.aborted) pending.replaceWith(...historyContent(null, participation, onRetry));
+    });
   return screen;
 }

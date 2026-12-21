@@ -20,6 +20,7 @@ const selectable = row => !!row && (isEnrolled(row) || !changeAvailability([row]
 /** Shared selection boundary: IDs always refer to participations, including separate attempts. */
 export function createParticipantSelection(items, selected = new Set()) {
   const byId = new Map(items.map(row => [row.participationId, row]));
+  for (const id of selected) if (!selectable(byId.get(id))) selected.delete(id);
   return {
     selected,
     toggle(id, checked) {
@@ -107,6 +108,7 @@ export async function loadParticipants({ client, context, signal, exampleTools =
           });
           container.replaceWith(destination); container = destination;
         }
+        if (!destination) return;
         destination.prepend(notice);
         destination.tabIndex = -1;
         destination.focus();
@@ -182,8 +184,8 @@ export async function loadParticipants({ client, context, signal, exampleTools =
   container.append(sessionSummary(session, items));
 
   if (initialSelection) context.selections.clear();
-  if (!items.length) { container.append(emptyState('Geen deelnemers', 'Voor dit toetsmoment zijn geen deelnemers ontvangen.')); return container; }
   const selection = createParticipantSelection(items, context.selections);
+  if (!items.length) { container.append(emptyState('Geen deelnemers', 'Voor dit toetsmoment zijn geen deelnemers ontvangen.')); return container; }
   if (initialSelection) for (const id of initialSelection) selection.toggle(id, true);
   const form = node('form', undefined, 'session-filters'); form.setAttribute('aria-label', 'Deelnemers zoeken en filteren');
   const field = (label, input, id) => { input.id = id; const wrap = node('div', undefined, 'session-field');

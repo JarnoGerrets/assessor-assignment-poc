@@ -188,9 +188,10 @@ try {
     await waitFor(`!!document.querySelector('.participants tbody')`);
     assert.equal(await evaluate(`document.activeElement.textContent`), 'Details');
   };
-  const captureDetails = async (name, width, height, auditOpen) => {
+  const captureDetails = async (name, width, height, historyOpen, auditOpen) => {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const layout = await evaluate(`{
+      document.querySelector('.details-history').open = ${historyOpen};
       document.querySelector('.details-audit').open = ${auditOpen};
       window.scrollTo(0, 0);
       ({ width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth,
@@ -294,12 +295,21 @@ try {
   assert.match(await evaluate(`document.querySelector('.change-participations').textContent`), /Ada Example.*Alex Example/);
   assert.equal(await evaluate(`document.querySelectorAll('.change-participations li').length`), 1);
   await chooseCandidate();
+  await changeReason('Deze wijziging wordt geannuleerd.');
+  await key('Escape', 'Escape', 27);
+  await waitFor(`!document.querySelector('dialog')`);
+  assert.equal(await evaluate(`document.activeElement.textContent`), 'Vervangen');
+  assert.equal(await evaluate(`document.querySelector('.details-assessor').textContent`), 'Alex Example');
+  assert.equal(await evaluate(`document.querySelectorAll('.details-audit tbody tr').length`), 1);
+  await detailAction('Vervangen');
+  await waitFor(`document.querySelector('#change-assessor')?.options.length === 3`);
+  await chooseCandidate();
   await changeReason('De huidige beoordelaar is verhinderd.');
   await screenshot('s05-replacement.png');
   await confirmChange();
   await expectProcessed(1, /De beoordelaar is vervangen/, 'Blair Example');
   assert.match(await evaluate(`document.querySelector('.details-history tbody').textContent`), /Alex Example.*De huidige beoordelaar is verhinderd.*Blair Example.*Actief/s);
-  await captureDetails('s06-current-1366.png', 1366, 768, false);
+  await captureDetails('s06-current-1366.png', 1366, 768, false, false);
   await leaveDetails();
   await progress(3);
   await evaluate(`document.querySelector('.clear-selection').click()`);
@@ -325,11 +335,21 @@ try {
   await changeReason('De eerste keuze was onjuist.');
   await confirmChange();
   await expectProcessed(1, /De toewijzing is gecorrigeerd/, 'Casey Example');
-  await captureDetails('s06-history-audit-1920.png', 1920, 1080, true);
+  await evaluate(`document.querySelector('.details-audit summary').focus()`);
+  await key(' ', 'Space', 32);
+  await waitFor(`document.querySelector('.details-audit').open`);
+  await captureDetails('s06-history-audit-1920.png', 1920, 1080, true, true);
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.details-audit tbody tr'), row => row.cells[0].textContent)`),
     ['Toegewezen', 'Vervangen', 'Gecorrigeerd']);
   await detailAction('Beëindigen');
   assert.match(await evaluate(`document.querySelector('.change-participations').textContent`), /Ada Example.*Casey Example/);
+  await changeReason('Deze beëindiging wordt geannuleerd.');
+  await evaluate(`document.querySelector('.change-dialog button[type=button]').click()`);
+  await waitFor(`!document.querySelector('dialog')`);
+  assert.equal(await evaluate(`document.activeElement.textContent`), 'Beëindigen');
+  assert.equal(await evaluate(`document.querySelector('.details-assessor').textContent`), 'Casey Example');
+  assert.equal(await evaluate(`document.querySelectorAll('.details-audit tbody tr').length`), 3);
+  await detailAction('Beëindigen');
   await changeReason('De opdracht is vervallen.');
   await screenshot('s07-termination.png');
   await confirmChange();
@@ -337,6 +357,7 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('.details-history tbody tr').length`), 3);
   assert.equal(await evaluate(`document.querySelectorAll('.details-history td:nth-child(3) time').length`), 3);
   assert.equal(await evaluate(`document.querySelectorAll('.details-actions button').length`), 0);
+  await captureDetails('s06-ended-1366.png', 1366, 768, true, false);
   await leaveDetails();
   await progress(2);
   assert.match(await evaluate(`document.querySelector('.participants tbody tr').textContent`), /Zonder toewijzing/);
@@ -354,7 +375,7 @@ try {
   await openDetails(0);
   assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Ada Example.*Herkansing/s);
   assert.match(await evaluate(`document.querySelector('.details-history').textContent`), /nog geen beoordelaars toegewezen/);
-  await captureDetails('s06-empty-resit-1366.png', 1366, 768, true);
+  await captureDetails('s06-empty-resit-1366.png', 1366, 768, true, true);
   await evaluate(`location.hash = 'toetsmomenten/8d727e93-6e53-5f3a-b3c8-d17fab40a6b6'`);
   await waitFor(`document.querySelectorAll('.participants tbody tr').length === 4`);
 

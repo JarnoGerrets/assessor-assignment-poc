@@ -379,7 +379,7 @@ try {
   assert.equal(await evaluate(`document.querySelector('[data-action=assign]').disabled`), true);
   assert.equal(await evaluate(`document.querySelector('[data-action=replace]').disabled`), false);
   assert.equal(await evaluate(`document.querySelector('[data-action=terminate]').disabled`), false);
-  await evaluate(`document.querySelector('[data-action=replace]').click()`);
+  await evaluate(`document.querySelector('[data-action=details]').click()`);
   assert.equal(await evaluate(`actionEvents.at(-1).participations[0].revision`), 1);
   assert.equal(await evaluate(`actionEvents.at(-1).sessionId`), mainSessionId);
   assert.match(await evaluate(`document.querySelector('.participants').textContent`), /in voorbereiding.*niets gewijzigd/s);

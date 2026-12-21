@@ -110,9 +110,9 @@ HTTP remains the default with no fixture fallback. Explicit `?adapter=examples` 
 
 Rows and the reusable `createParticipantSelection` model use ParticipationId. StudentId, revision, active assignment identifiers and source fields remain in the internal snapshot for later commands, without visible technical columns. Nullable source identity, counts and time have explicit unknown labels; incomplete source information is announced. Session readiness is authoritative and distinct from release permission. Empty sessions, empty filtered results, loading and HTTP errors are separate states. The shell clears content and shared selection on navigation/user switch and rejects late responses even from a transport that ignores cancellation.
 
-Select-all changes only visible enrolled rows. Hidden explicit selections remain selected, are counted visibly and participate in action validation. Resetting filters preserves selection; Selectie wissen clears the complete selection. Withdrawn rows cannot be selected, but their Details action remains available. No concept assignment is persisted.
+Select-all affects the visible selectable rows. Hidden explicit selections remain selected, are counted visibly and participate in action validation. Resetting filters preserves selection. Selectie wissen clears the complete selection. Withdrawn rows remain available for Details and are selectable for termination when the API permits closing an active assignment.
 
-`actionAvailability` requires exclusively open participations for assignment and exclusively active relationships for replacement/termination, plus the corresponding backend `availableActions` on every selected row. Details accepts one participation. Disabled buttons have visible, accessible explanations. Enabled actions only display an explicit preparation message and emit a bubbling `participant-action` CustomEvent with `{ action, sessionId, participations }`; the participations are cloned explicit rows, including current revisions and active assignment IDs. Row Details passes only that row, regardless of bulk selection. The next tickets can consume this boundary for #25, #30 and #32. There are no command requests, dialogs, history workflows or success claims. Consumers must still refresh authoritative data/candidates and confirm the exact intended selection before any later mutation.
+`actionAvailability` checks the backend `availableActions` and the current relationship on every selected row. Disabled buttons have visible, accessible explanations. Assignment opens S04. Replacement, correction and termination open S05/S07 as described below. Details still emits a bubbling `participant-action` CustomEvent with `{ action, sessionId, participations }` for #32. The row action sends just that row, including its current revision and active assignment ID, regardless of the bulk selection.
 
 ### S03 validation and evidence
 
@@ -167,3 +167,31 @@ Validation: `node --test tests/frontend/*.test.mjs` (22 tests); `node tools/vali
 PR dependency: parent `feature/poc-13-individual-assignment` (PR #54), itself dependent on POC-11. Merge ancestors in dependency order, then POC-13, then POC-15; retarget to main after dependencies merge and add `Closes #27` at that point.
 
 Final POC-15 validation (19 December 2026): Release tests passed 108/108, zero failed/skipped. Release build passed; all 22 frontend tests, three browser suites and contract validation passed.
+
+## S05 replacement and correction, S07 termination (POC-18)
+
+In S03, select a participation or filter by current assessor and use the table checkbox to select the applicable group. The dialog starts with exactly the selected ParticipationIds, including any selections outside the current filter. Its checkboxes let the user confirm the whole selection or narrow it to a subset. Each row shows the student, the resit indicator where applicable and the current assessor. Both dialogs require a business reason. S07 explains that the confirmed participations will be left without an active assessor.
+
+S05 reads `GET /api/participations/{id}/candidates?purpose=replace` or `purpose=correct` for every selected row. It offers the candidates eligible for all confirmed rows and excludes each row's current assessor. If any candidate snapshot has a different revision or active assignment ID, the user must review current data before confirming that row. S05 submits to `POST /api/assignments/replace` with the selected `kind`. S07 submits to `POST /api/assignments/terminate`. Both transmit `participationId`, `expectedRevision`, `expectedActiveAssignmentId` and the trimmed `reason` on every row. Each confirmation receives a fresh correlation key and locks the dialog until the outcome arrives.
+
+Cancellation restores focus to the initiating control. With a command result, focus moves to S08, which displays local results and external transfer separately. Returning refreshes participants and restores the list filters. Recovery reads the current participation and is limited to the failed rows selected in S08. If its active assignment has changed, return to the list to review the new relationship. An unknown command outcome triggers a fresh read before further confirmation. Domain changes close the dialog, clear selection and disregard earlier responses.
+
+The future S06 screen can call `openParticipationChange({ client, context, session, participation, kind, onResult, trigger })` from `js/change.js` with its exact participation. It supplies the S08 handoff and a focusable return destination. S06 and live replacement, correction and termination depend on #32 and #29 respectively.
+
+### Example walkthrough
+
+Start the preview and open `/?adapter=examples`. In Technology, open the HTTP-SYS session for 21 December, select Ada Example and assign Alex Example in S04. Return from S08, select Ada again and replace Alex with Blair Example or use the correction option. Return from S08 and terminate Blair's assignment to complete the lifecycle. Choosing Casey in S05 exercises the documented qualification failure and preserves Alex's assignment. Reload to reset the lifecycle. The canonical fixtures cover this individual's workflow. Group, subset and mixed outcomes are validated using controlled HTTP responses.
+
+Browser captures from the canonical example and controlled HTTP runs are available for [S05 individual replacement](images/s05-replacement.png), [S05 explicit subset](images/s05-explicit-subset.png), [S07 termination](images/s07-termination.png) and [S08 mixed change result](images/s08-mixed-assignment-change.png).
+
+### Validation
+
+Run the frontend and Release commands above. Run `./tools/Validate-HttpContract.ps1` for both fixture consistency and typed HTTP validation. With the preview running, run all three browser suites.
+
+```powershell
+node tools/validate_frontend_browser.mjs
+node tools/validate_assignment_browser.mjs
+node tools/validate_results_browser.mjs
+```
+
+Validation on 21 December 2026 passed 26 Node tests and all three browser suites. The HTTP validator passed 62 JSON files, 54 exchanges and four typed contract tests. The Release build succeeded and the complete Release .NET suite passed 118 tests with zero failures or skips. The S04/S05/S07 browser suite covers both dialogs, current-assessor exclusion, candidate intersection, blank reasons, cancellation and focus, duplicate confirmation, stale active relationships and revisions, S08 mixed and failed-row recovery, correction from a details trigger, uncertain outcomes with a failed read, and domain switching during candidate and command requests.

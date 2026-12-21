@@ -1,10 +1,11 @@
 import { renderResults } from './results.js';
 import { openAssignment } from './assign.js';
-import { emptyState } from './components.js';
+import { changeAvailability, openAssignmentChange, openParticipationChange } from './change.js';
+import { emptyState, errorState } from './components.js';
 import { filterParticipations } from './client.js';
 import { readinessLabels, sessionTime } from './moments.js';
 
-export const actionLabels = Object.freeze({ assign: 'Beoordelaar toewijzen', replace: 'Beoordelaar vervangen',
+export const actionLabels = Object.freeze({ assign: 'Beoordelaar toewijzen', replace: 'Beoordelaar vervangen of corrigeren',
   terminate: 'Toewijzing beëindigen', details: 'Toewijzingsdetails raadplegen' });
 const validityLabels = { valid: 'Geldig', invalid: 'Ongeldig', notAssigned: 'Niet toegewezen', unavailable: 'Geldigheid onbekend' };
 const node = (tag, text, className) => {
@@ -13,6 +14,7 @@ const node = (tag, text, className) => {
   if (className) result.className = className;
   return result;
 };
+const selectable = row => !!row && (row.enrollmentStatus === 'enrolled' || !changeAvailability([row], 'terminate'));
 
 /** Shared selection boundary: IDs always refer to participations, including separate attempts. */
 export function createParticipantSelection(items, selected = new Set()) {
@@ -20,7 +22,7 @@ export function createParticipantSelection(items, selected = new Set()) {
   return {
     selected,
     toggle(id, checked) {
-      if (checked && byId.get(id)?.enrollmentStatus === 'enrolled') selected.add(id);
+      if (checked && selectable(byId.get(id))) selected.add(id);
       else selected.delete(id);
     },
     visible(rows, checked) { for (const row of rows) this.toggle(row.participationId, checked); },
@@ -34,20 +36,26 @@ export function actionAvailability(rows, action) {
   if (!rows.length) return 'Selecteer eerst deelnemers.';
   if (rows.some(row => !row)) return 'De selectie bevat een onbekende deelname.';
   if (action === 'details') return rows.length === 1 ? '' : 'Selecteer precies één deelname voor details.';
+  if (action === 'replace') return changeAvailability(rows, 'correct') && changeAvailability(rows, 'replace');
+  if (action === 'terminate') return changeAvailability(rows, action);
   if (rows.some(row => row.enrollmentStatus !== 'enrolled')) return 'Uitgetekende deelnemers kunnen niet worden geselecteerd voor deze actie.';
   if (action === 'assign' && rows.some(row => row.activeAssignment)) return 'Toewijzen vereist uitsluitend deelnemers zonder actieve toewijzing.';
-  if (['replace', 'terminate'].includes(action) && rows.some(row => !row.activeAssignment)) return 'Deze actie vereist uitsluitend actieve toewijzingen.';
   if (rows.some(row => !row.availableActions?.includes(action))) return 'Deze actie is volgens de beschikbare brongegevens niet toegestaan voor iedere geselecteerde deelname.';
   return '';
 }
 
-/** Event detail is the integration boundary for #25/#30/#32; no commands are sent. */
-function prepareAction(container, feedback, session, rows, action, scope) {
+function prepareAction(container, feedback, session, rows, action, scope, trigger) {
   scope.assertCurrent();
   if (actionAvailability(rows, action)) return;
   if (action === 'assign' && rows.length === 1) {
     openAssignment({ client: scope.client, context: scope.context, session, participation: rows[0],
       onResult: scope.onResult });
+    return;
+  }
+  if (action === 'replace' || action === 'terminate') {
+    const kind = action === 'replace' && changeAvailability(rows, 'replace') ? 'correct' : action;
+    openAssignmentChange({ client: scope.client, context: scope.context, session, participations: rows, kind,
+      onResult: scope.onResult, trigger });
     return;
   }
   feedback.textContent = `${actionLabels[action]} is in voorbereiding. Er is niets gewijzigd.`;
@@ -56,32 +64,55 @@ function prepareAction(container, feedback, session, rows, action, scope) {
   } }));
 }
 
-export async function loadParticipants({ client, context, signal, initialFilters = {} }) {
-  const scope = { ...context.capture(), client, context, onResult: async (result, message) => {
+export async function loadParticipants({ client, context, signal, initialFilters = {}, initialSelection }) {
+  let filters = initialFilters;
+  const scope = { ...context.capture(), client, context, onResult: async (result, message, command) => {
     scope.assertCurrent();
-    const filters = { q: container.querySelector('#participant-search')?.value || '',
-      assignmentFilter: container.querySelector('#participant-status')?.value || '',
-      assessorId: container.querySelector('#participant-assessor')?.value || '' };
     const returnToParticipants = async ids => {
-      const fresh = await loadParticipants({ client, context, signal, initialFilters: filters });
+      const fresh = await loadParticipants({ client, context, signal, initialFilters: filters, initialSelection: ids });
       scope.assertCurrent();
-      context.selections.clear();
-      for (const id of ids || []) context.selections.add(id);
       container.replaceWith(fresh); container = fresh;
-      fresh.querySelector('#participant-search')?.dispatchEvent(new Event('input'));
       fresh.tabIndex = -1; fresh.focus(); return fresh;
     };
     if (!result) {
-      const fresh = await returnToParticipants([]);
-      const notice = node('p', message, 'panel'); notice.setAttribute('role', 'status'); fresh.prepend(notice);
-      return fresh;
+      const notice = node('p', message, 'panel');
+      notice.setAttribute('role', 'status');
+      const refresh = async () => {
+        let destination;
+        try {
+          destination = await returnToParticipants([]);
+        } catch (error) {
+          if (scope.signal.aborted) return;
+          destination = errorState(error, event => {
+            event.currentTarget.disabled = true;
+            refresh();
+          });
+          container.replaceWith(destination); container = destination;
+        }
+        destination.prepend(notice);
+        destination.tabIndex = -1;
+        destination.focus();
+        return destination;
+      };
+      return refresh();
     }
     const screen = renderResults({ result, context, onReturn: returnToParticipants,
-      onRecover: async ids => {
+      onRecover: async (ids, trigger) => {
         scope.assertCurrent();
         const current = await client.getParticipations(sessionId);
         scope.assertCurrent();
         const row = current.items.find(item => item.participationId === ids[0]);
+        if (command) {
+          const previous = command.items.find(item => item.participationId === ids[0]);
+          if (!row?.activeAssignment || row.activeAssignment.assignmentId !== previous?.expectedActiveAssignmentId) {
+            throw new Error('De huidige toewijzing is gewijzigd. Ga terug naar deelnemers om de actuele toewijzing te beoordelen.');
+          }
+          const reason = changeAvailability([row], command.kind);
+          if (reason) throw new Error(reason);
+          openParticipationChange({ client, context, session: current.session, participation: row, kind: command.kind,
+            onResult: scope.onResult, trigger });
+          return;
+        }
         const reason = actionAvailability(row ? [row] : [], 'assign');
         if (reason) throw new Error(reason);
         openAssignment({ client, context, session: current.session, participation: row, onResult: scope.onResult });
@@ -128,8 +159,10 @@ export async function loadParticipants({ client, context, signal, initialFilters
     examples.append(label, choice, show, notice); meta.append(examples);
   }
 
+  if (initialSelection) context.selections.clear();
   if (!items.length) { container.append(emptyState('Geen deelnemers', 'Voor dit toetsmoment zijn geen deelnemers ontvangen.')); return container; }
   const selection = createParticipantSelection(items, context.selections);
+  if (initialSelection) for (const id of initialSelection) selection.toggle(id, true);
   const form = node('form', undefined, 'session-filters'); form.setAttribute('aria-label', 'Deelnemers zoeken en filteren');
   const field = (label, input, id) => { input.id = id; const wrap = node('div', undefined, 'session-field');
     const title = node('label', label); title.htmlFor = id; wrap.append(title, input); form.append(wrap); return input; };
@@ -151,7 +184,8 @@ export async function loadParticipants({ client, context, signal, initialFilters
   function render() {
     scope.assertCurrent();
     feedback.textContent = '';
-    const rows = filterParticipations(items, { q: search.value, assignmentFilter: status.value, assessorId: assessor.value });
+    filters = { q: search.value, assignmentFilter: status.value, assessorId: assessor.value };
+    const rows = filterParticipations(items, filters);
     const hidden = selection.hidden(rows);
     count.textContent = `${selection.selected.size} geselecteerd${hidden ? ` · ${hidden} geselecteerde deelnemer(s) buiten het huidige filter` : ''}`;
     clear.disabled = !selection.selected.size;
@@ -161,15 +195,15 @@ export async function loadParticipants({ client, context, signal, initialFilters
       const reason = action === 'assign' && selection.rows().length > 1 ? 'Selecteer precies een deelnemer; bulktoewijzing volgt later.' : actionAvailability(selection.rows(), action); button.disabled = !!reason;
       const explanation = node('small', reason); explanation.id = `action-reason-${action}`;
       button.setAttribute('aria-describedby', explanation.id);
-      button.onclick = () => prepareAction(container, feedback, session, selection.rows(), action, scope);
+      button.onclick = () => prepareAction(container, feedback, session, selection.rows(), action, scope, button);
       wrapper.append(button, explanation); buttons.append(wrapper);
     }
     if (!rows.length) { results.replaceChildren(emptyState('Geen deelnemers gevonden', 'Pas de zoekopdracht of filters aan, of kies Wissen.')); return; }
     const scroll = node('div', undefined, 'session-scroll'); scroll.tabIndex = 0; scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', 'Deelnemers; horizontaal scrollbaar');
     const table = node('table'); table.append(node('caption', 'Deelnemers en actuele toewijzingen', 'sr'));
     const head = node('thead'); const headers = node('tr');
-    const all = node('input'); all.type = 'checkbox'; all.id = 'participant-select-all'; all.setAttribute('aria-label', 'Selecteer alle zichtbare ingetekende deelnemers');
-    const eligible = rows.filter(row => row.enrollmentStatus === 'enrolled');
+    const all = node('input'); all.type = 'checkbox'; all.id = 'participant-select-all'; all.setAttribute('aria-label', 'Selecteer alle selecteerbare deelnemers in de huidige weergave');
+    const eligible = rows.filter(selectable);
     const checked = eligible.filter(row => selection.selected.has(row.participationId)).length;
     all.disabled = !eligible.length; all.checked = !!eligible.length && checked === eligible.length; all.indeterminate = checked > 0 && checked < eligible.length;
     all.onchange = () => { scope.assertCurrent(); selection.visible(rows, all.checked); render(); document.querySelector('#participant-select-all')?.focus(); };
@@ -179,7 +213,7 @@ export async function loadParticipants({ client, context, signal, initialFilters
     for (const row of rows) {
       const tr = node('tr'); tr.dataset.participationId = row.participationId;
       const cell = value => { const td = node('td'); td.append(typeof value === 'string' ? document.createTextNode(value) : value); tr.append(td); };
-      const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.checked = selection.selected.has(row.participationId); checkbox.disabled = row.enrollmentStatus !== 'enrolled';
+      const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.checked = selection.selected.has(row.participationId); checkbox.disabled = !selectable(row);
       checkbox.setAttribute('aria-label', `Selecteer ${row.student?.displayName ?? 'deelnemer met ontbrekende brongegevens'}`);
       checkbox.onchange = () => { scope.assertCurrent(); selection.toggle(row.participationId, checkbox.checked); render();
         [...results.querySelectorAll('tbody tr')].find(element => element.dataset.participationId === row.participationId)?.querySelector('input').focus(); };

@@ -1,4 +1,5 @@
 ﻿using AssessorAssignment.Infrastructure.Persistence;
+using AssessorAssignment.Infrastructure.Queries;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,6 +11,10 @@ public static class DependencyInjection
     {
         services.AddDbContext<AssignmentDbContext>(options =>
             options.UseSqlite(connectionString));
+
+        services.AddScoped<SessionQueries>();
+        services.AddScoped<ParticipationQueries>();
+        services.AddScoped<CandidateQueries>();
 
         return services;
     }

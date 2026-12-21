@@ -1,4 +1,6 @@
-﻿namespace AssessorAssignment.Api.Access;
+﻿using AssessorAssignment.Api.Errors;
+
+namespace AssessorAssignment.Api.Access;
 
 public sealed class DemoUserFilter : IEndpointFilter
 {
@@ -12,16 +14,7 @@ public sealed class DemoUserFilter : IEndpointFilter
                 ? "X-Demo-User-Id is required."
                 : "Invalid demo user context.";
 
-            return Results.BadRequest(new
-            {
-                error = new
-                {
-                    code = errorCode,
-                    message,
-                    traceId = Guid.NewGuid(),
-                    details = Array.Empty<object>()
-                }
-            });
+            return ApiErrors.BadRequest(errorCode ?? "invalidUserContext", message);
         }
 
         context.HttpContext.Items[typeof(DemoUser)] = user;

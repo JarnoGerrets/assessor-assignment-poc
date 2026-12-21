@@ -1,6 +1,25 @@
-@AssessorAssignment.Api_HostAddress = https://localhost:7031
+@baseUrl = https://localhost:7031
+@technologyUser = 9f651752-0e86-5514-a4d0-a59b9357e9c3
 
-GET {{AssessorAssignment.Api_HostAddress}}/health
-Accept: application/json
+### Get all sessions
+GET {{baseUrl}}/api/sessions
+X-Demo-User-Id: {{technologyUser}}
 
-###
+### Search sessions
+GET {{baseUrl}}/api/sessions?q=ASM-001
+X-Demo-User-Id: {{technologyUser}}
+
+### Filter by readiness
+GET {{baseUrl}}/api/sessions?readiness=notAssigned
+X-Demo-User-Id: {{technologyUser}}
+
+### Filter by assessment type
+GET {{baseUrl}}/api/sessions?type=submission
+X-Demo-User-Id: {{technologyUser}}
+
+### Missing user context
+GET {{baseUrl}}/api/sessions
+
+### Invalid filter
+GET {{baseUrl}}/api/sessions?status=invalid
+X-Demo-User-Id: {{technologyUser}}

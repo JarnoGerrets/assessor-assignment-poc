@@ -1,0 +1,57 @@
+﻿using AssessorAssignment.Api.Endpoints;
+using AssessorAssignment.Domain.Services;
+using AssessorAssignment.Infrastructure.Persistence;
+using AssessorAssignment.Infrastructure.Queries;
+using AssessorAssignment.Tests.Infrastructure;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AssessorAssignment.Tests.Api;
+
+public sealed class TestApi : IAsyncDisposable
+{
+    private readonly TestDatabase _database = new();
+    private WebApplication? _app;
+
+    public async Task<HttpClient> StartAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+
+        builder.WebHost.UseTestServer();
+
+        builder.Services.AddScoped(_ => _database.CreateContext());
+        builder.Services.AddScoped<SessionQueries>();
+        builder.Services.AddScoped<ParticipationQueries>();
+        builder.Services.AddScoped<CandidateQueries>();
+        builder.Services.AddScoped<AssignmentEligibilityService>();
+
+        _app = builder.Build();
+
+        _app.MapUserEndpoints();
+        _app.MapSessionEndpoints();
+        _app.MapParticipationEndpoints();
+
+        await using var context = _database.CreateContext();
+
+        await context.Database.MigrateAsync();
+
+        await _app.StartAsync();
+
+        return _app.GetTestClient();
+    }
+
+    public AssignmentDbContext CreateContext()
+    {
+        return _database.CreateContext();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_app is not null)
+            await _app.DisposeAsync();
+
+        _database.Dispose();
+    }
+}

@@ -1,6 +1,7 @@
 ﻿using AssessorAssignment.Contracts.Enums;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
 using AssessorAssignment.Infrastructure.Queries;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace AssessorAssignment.Tests.Infrastructure;
@@ -102,6 +103,27 @@ public sealed class QueryTests : IAsyncLifetime
         Assert.Equal(1, session.EnrolledParticipantCount);
         Assert.Equal(0, session.ValidAssignmentCount);
         Assert.False(session.HasIncompleteAssignments);
+    }
+
+    [Fact]
+    public async Task SaveParticipation_WithoutExistingStudent_ThrowsForeignKeyViolation()
+    {
+        await using var context = _database.CreateContext();
+
+        context.Participations.Add(new Participation
+        {
+            ParticipationId = Guid.NewGuid(),
+            StudentId = Guid.NewGuid(),
+            SessionId = _sessionId,
+            Status = EnrollmentStatus.Enrolled
+        });
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(
+            () => context.SaveChangesAsync());
+
+        var sqliteException = Assert.IsType<SqliteException>(exception.InnerException);
+
+        Assert.Equal(787, sqliteException.SqliteExtendedErrorCode);
     }
 
     [Fact]

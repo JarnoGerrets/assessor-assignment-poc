@@ -13,7 +13,8 @@ const node = (tag, text, className) => {
   if (className) result.className = className;
   return result;
 };
-const selectable = row => !!row && (row.enrollmentStatus === 'enrolled' || !changeAvailability([row], 'terminate'));
+const isEnrolled = row => row.enrollmentStatus === 'enrolled';
+const selectable = row => !!row && (isEnrolled(row) || !changeAvailability([row], 'terminate'));
 
 /** Shared selection boundary: IDs always refer to participations, including separate attempts. */
 export function createParticipantSelection(items, selected = new Set()) {
@@ -24,7 +25,7 @@ export function createParticipantSelection(items, selected = new Set()) {
       if (checked && selectable(byId.get(id))) selected.add(id);
       else selected.delete(id);
     },
-    visible(rows, checked) { for (const row of rows) this.toggle(row.participationId, checked); },
+    visible(rows, checked) { for (const row of rows.filter(isEnrolled)) this.toggle(row.participationId, checked); },
     clear() { selected.clear(); },
     hidden(rows) { const visible = new Set(rows.map(row => row.participationId)); return [...selected].filter(id => !visible.has(id)).length; },
     rows() { return [...selected].map(id => byId.get(id)); },
@@ -212,8 +213,8 @@ export async function loadParticipants({ client, context, signal, exampleTools =
     const scroll = node('div', undefined, 'session-scroll'); scroll.tabIndex = 0; scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', 'Deelnemers; horizontaal scrollbaar');
     const table = node('table'); table.append(node('caption', 'Deelnemers en actuele toewijzingen', 'sr'));
     const head = node('thead'); const headers = node('tr');
-    const all = node('input'); all.type = 'checkbox'; all.id = 'participant-select-all'; all.setAttribute('aria-label', 'Selecteer alle selecteerbare deelnemers in de huidige weergave');
-    const eligible = rows.filter(selectable);
+    const all = node('input'); all.type = 'checkbox'; all.id = 'participant-select-all'; all.setAttribute('aria-label', 'Selecteer alle zichtbare ingetekende deelnemers');
+    const eligible = rows.filter(isEnrolled);
     const checked = eligible.filter(row => selection.selected.has(row.participationId)).length;
     all.disabled = !eligible.length; all.checked = !!eligible.length && checked === eligible.length; all.indeterminate = checked > 0 && checked < eligible.length;
     all.onchange = () => { scope.assertCurrent(); selection.visible(rows, all.checked); render(); document.querySelector('#participant-select-all')?.focus(); };

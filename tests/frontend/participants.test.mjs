@@ -41,6 +41,21 @@ test('selection uses ParticipationId, keeps hidden explicit selections and selec
   selection.clear(); assert.equal(selection.selected.size, 0);
 });
 
+test('select-all ignores withdrawn rows and preserves an individually selected termination', () => {
+  const participationId = baseline.items[3].participationId;
+  const withdrawn = { ...baseline.items[3], activeAssignment: { ...assigned.activeAssignment, participationId },
+    assignmentValidity: 'invalid', availableActions: ['terminate'] };
+  const selection = createParticipantSelection([assigned, baseline.items[1], withdrawn]);
+  const visible = filterParticipations([assigned, baseline.items[1], withdrawn], { assignmentFilter: 'assigned' });
+
+  selection.visible(visible, true);
+  assert.deepEqual(selection.rows(), [assigned]);
+  selection.toggle(participationId, true);
+  selection.visible(visible, false);
+  assert.deepEqual(selection.rows(), [withdrawn]);
+  assert.equal(actionAvailability(selection.rows(), 'terminate'), '');
+});
+
 test('action availability rejects empty, mixed, withdrawn and server-denied selections', () => {
   for (const action of ['assign', 'replace', 'terminate', 'details']) assert.ok(actionAvailability([], action));
   assert.ok(actionAvailability([baseline.items[0], baseline.items[1]], 'assign'));

@@ -108,6 +108,13 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
         const items = filterParticipations(snapshot.items, Object.fromEntries(url.searchParams));
         return structuredClone({ ...snapshot, items, totalCount: items.length });
       }
+      const detailsRoute = url.pathname.match(/^\/api\/participations\/([\w-]+)(\/history)?$/);
+      if (method === 'GET' && detailsRoute) {
+        const [, id, history] = detailsRoute;
+        const snapshot = history ? state.history(id, user) : state.details(id, user);
+        if (!snapshot) throw missing();
+        return structuredClone(snapshot);
+      }
       if (method === 'GET' && url.pathname === '/api/sessions') {
         const snapshot = state.sessions(user);
         if (!snapshot.items.length) throw unsupported();
@@ -160,7 +167,15 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
   const command = (path, items, key = crypto.randomUUID()) => request(path, {
     method: 'POST', body: { items }, headers: { 'Idempotency-Key': key },
   });
+  const participationPath = id => {
+    if (typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) {
+      throw new TypeError('Ongeldige deelname.');
+    }
+    return `/api/participations/${id}`;
+  };
   return Object.freeze({ mode: adapter.mode, request, getUsers: () => request('/api/users'),
+    getParticipation: (id, options) => request(participationPath(id), options),
+    getParticipationHistory: (id, options) => request(`${participationPath(id)}/history`, options),
     getCandidates: (id, purpose = 'assign', options) => {
       const query = purpose === 'assign' ? '' : `?${new URLSearchParams({ purpose })}`;
       return request(`/api/participations/${id}/candidates${query}`, options);

@@ -76,7 +76,7 @@ function exampleClient() {
   return { context, client };
 }
 
-test('example state supports consecutive assignment, replacement, correction, termination and reassignment with independent revisions', async () => {
+test('example state keeps S03, S06 and S08 consistent through every change, including history and audit', async () => {
   const { client } = exampleClient();
   const snapshot = () => client.getParticipations(sessionId);
   const ids = new Set();
@@ -102,6 +102,31 @@ test('example state supports consecutive assignment, replacement, correction, te
     assert.equal(row.activeAssignment?.assignmentId ?? null, outcome.assignmentId);
     assert.equal(row.activeAssignment?.assessor.assessorId, assessor?.assessorId);
     assert.equal(row.assignmentValidity, assessor ? 'valid' : 'notAssigned');
+    const details = await client.getParticipation(item.participationId);
+    assert.deepEqual(details.participation, row);
+    assert.deepEqual(details.session, current.session);
+    const history = await client.getParticipationHistory(item.participationId);
+    assert.equal(history.revision, row.revision);
+    assert.equal(history.participationId, row.participationId);
+    assert.deepEqual(history.student, row.student);
+    assert.equal(history.audit.length, expectedRevision);
+    assert.equal(history.assignments.length, history.audit.filter(entry => entry.action !== 'terminated').length);
+    assert.deepEqual(history.assignments.filter(assignment => assignment.endedAt === null), assessor ? [row.activeAssignment] : []);
+    const audit = history.audit.at(-1);
+    const actionName = { assign: 'created', replace: item.kind === 'correct' ? 'corrected' : 'replaced', terminate: 'terminated' }[action];
+    assert.deepEqual(audit, {
+      auditId: audit.auditId, assignmentId: assessor ? outcome.assignmentId : item.expectedActiveAssignmentId,
+      action: actionName, actor: { type: 'demoUser', userId: users[0].userId, displayName: users[0].displayName },
+      occurredAt: outcome.transfer.lastUpdatedAt, reason: item.reason ?? null, sourceEventId: null,
+    });
+    assert.equal(new Set(history.audit.map(entry => entry.auditId)).size, history.audit.length);
+    if (assessor) assert.equal(row.activeAssignment.startedAt, audit.occurredAt);
+    if (item.expectedActiveAssignmentId) {
+      const ended = history.assignments.find(assignment => assignment.assignmentId === item.expectedActiveAssignmentId);
+      assert.equal(ended.endedAt, audit.occurredAt);
+      assert.deepEqual(ended.endedBy, audit.actor);
+      assert.equal(ended.endReason, audit.reason);
+    }
     if (assessor) {
       assert.ok(!ids.has(outcome.assignmentId));
       ids.add(outcome.assignmentId);
@@ -120,12 +145,56 @@ test('example state supports consecutive assignment, replacement, correction, te
   assert.deepEqual((await client.getCandidates(a.participationId, 'correct')).items, [alex, casey]);
   a = await step('replace', replacement(a, casey, 'correct'), 3, 2, casey);
   a = await step('terminate', termination(a), 4, 1);
+  assert.ok((await client.getParticipationHistory(a.participationId)).assignments.every(assignment => assignment.endedAt));
   const afterTermination = await client.getCandidates(a.participationId);
   assert.equal(afterTermination.currentRevision, 4);
   assert.deepEqual(afterTermination.items, [alex, blair, casey]);
   await step('assign', assignment(a, alex), 5, 2, alex);
   await step('assign', assignment(cato, casey), 1, 3, casey);
   assert.deepEqual((await snapshot()).items[1], b);
+});
+
+test('details and empty history keep two attempts of the same student separate and enforce scope', async () => {
+  const { context, client } = exampleClient();
+  const [first] = baseline.items;
+  const { items: [resit] } = await fixture('resit-participations-response');
+  assert.equal(first.studentId, resit.studentId);
+  assert.notEqual(first.participationId, resit.participationId);
+  const emptyHistory = await fixture('history-empty-response');
+  const initialDetails = await client.getParticipation(resit.participationId);
+  assert.equal(initialDetails.participation.isResit, true);
+  assert.equal((await client.getParticipation(first.participationId)).participation.isResit, false);
+  assert.deepEqual(await client.getParticipationHistory(resit.participationId), emptyHistory);
+  assert.equal((await client.assign([assignment(first, alex)])).summary.processedCount, 1);
+  assert.deepEqual(await client.getParticipation(resit.participationId), { ...initialDetails,
+    asOf: (await client.getParticipations(resit.sessionId)).asOf });
+  assert.deepEqual(await client.getParticipationHistory(resit.participationId), emptyHistory);
+  context.switchUser(users[1]);
+  const unavailable = error => error.status === 404 && error.problem.code === 'resourceNotFound';
+  for (const id of [first.participationId, resit.participationId, key]) {
+    await assert.rejects(client.getParticipation(id), unavailable);
+    await assert.rejects(client.getParticipationHistory(id), unavailable);
+  }
+});
+
+test('failed replacement and unchanged assignment preserve the active relationship, revision and complete audit', async () => {
+  const { client } = exampleClient();
+  const [first] = baseline.items;
+  await client.assign([assignment(first, alex)]);
+  const id = first.participationId;
+  const before = await client.getParticipation(id);
+  const history = await client.getParticipationHistory(id);
+  const stateBefore = await client.getParticipations(sessionId);
+  const active = before.participation;
+  const failed = await client.replace([replacement(active, alex)]);
+  assert.equal(failed.results[0].errorCode, 'invalidReplacementCandidate');
+  assert.equal(failed.results[0].assignmentId, active.activeAssignment.assignmentId);
+  assert.equal(failed.results[0].currentRevision, active.revision);
+  const noOp = await client.assign([assignment(active, alex)]);
+  assert.equal(noOp.results[0].status, 'unchanged');
+  assert.deepEqual(await client.getParticipation(id), before);
+  assert.deepEqual(await client.getParticipationHistory(id), history);
+  assert.deepEqual(await client.getParticipations(sessionId), stateBefore);
 });
 
 test('example group commands apply only explicit rows, check current relationships and retain rows that fail', async () => {

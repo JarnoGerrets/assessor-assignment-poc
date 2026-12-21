@@ -39,6 +39,7 @@ The dropdown simulates identity. Discovery's `domainId` is display metadata; it 
 | `js/context.js` | Single active user/page, transient selections/data and request lifetime |
 | `js/client.js` | HTTP/example adapters, common error handling, header injection and stale-response protection |
 | `js/example-assignments.js` | In-memory session and assignment state for example mode |
+| `js/details.js` | Individual participation, current assessment responsibility, assignment history and audit |
 | `js/components.js` | Loading, error/retry, empty and heading components; dialog cleanup |
 | `tools/preview_frontend.py` | Isolated preview and optional GET proxy |
 
@@ -113,7 +114,7 @@ Rows and the reusable `createParticipantSelection` model use ParticipationId. St
 
 Select-all affects the visible selectable rows. Hidden explicit selections remain selected, are counted visibly and participate in action validation. Resetting filters preserves selection. Selectie wissen clears the complete selection. Withdrawn rows remain available for Details and are selectable for termination when the API permits closing an active assignment.
 
-`actionAvailability` checks the backend `availableActions` and the current relationship on every selected row. Disabled buttons have visible, accessible explanations. Assignment opens S04. Replacement, correction and termination open S05/S07 as described below. Details still emits a bubbling `participant-action` CustomEvent with `{ action, sessionId, participations }` for #32. The row action sends just that row, including its current revision and active assignment ID, regardless of the bulk selection.
+`actionAvailability` checks the backend `availableActions` and the current relationship on every selected row. Disabled buttons have visible, accessible explanations. Assignment opens S04. Replacement, correction and termination open S05/S07 as described below. Details opens S06 for the clicked participation independently of the bulk selection.
 
 ### S03 validation and evidence
 
@@ -177,7 +178,7 @@ S05 reads `GET /api/participations/{id}/candidates?purpose=replace` or `purpose=
 
 Cancellation restores focus to the initiating control. With a command result, focus moves to S08, which displays local results and external transfer separately. Returning refreshes participants and restores the list filters. Recovery reads the current participation and is limited to the failed rows selected in S08. If its active assignment has changed, return to the list to review the new relationship. An unknown command outcome triggers a fresh read before further confirmation. Domain changes close the dialog, clear selection and disregard earlier responses.
 
-The future S06 screen can call `openParticipationChange({ client, context, session, participation, kind, onResult, trigger })` from `js/change.js` with its exact participation. It supplies the S08 handoff and a focusable return destination. S06 and live replacement, correction and termination depend on #32 and #29 respectively.
+S06 calls `openParticipationChange({ client, context, session, participation, kind, onResult, trigger })` from `js/change.js` with its exact participation. It supplies the S08 handoff and a focusable return destination. Live replacement, correction and termination depend on #29.
 
 ### Example walkthrough
 
@@ -211,3 +212,15 @@ The browser comparison uses the original draft at `015d50a` and the revised scre
 | S07 termination, 1920×1080 | [Before](images/poc18-before-s07-1920.png) | [After](images/poc18-after-s07-1920.png) |
 
 Acceptance validation passed 28 frontend tests, all three browser suites, the Release build and all 145 Release .NET tests after incorporating the read endpoints from #24. HTTP validation passed all 62 JSON files, 54 exchanges and four typed tests. The browser suite ran three successive assignments, replacement, correction, termination, reassignment, explicit groups and subsets, cancellation, progress updates, S08 and independent Technology and Business sessions without reloading the application.
+
+## S06 — Deelname, toewijzingen en wijzigingslogboek (POC-20)
+
+Open **Details** on a participant row to see the student, test session, attempt, current assessor and transfer status. The assignment table shows the active and ended periods of responsibility. **Wijzigingslogboek** expands separately to show the action, actor, time and recorded reason. A participation can have an empty history and logbook. Times use Europe/Amsterdam.
+
+The client uses `GET /api/participations/{id}` and `GET /api/participations/{id}/history` with the active demo user header. History follows [chapter 8 of the HTTP contract](http-api.md#8-history-and-audit). The screen checks that both snapshots belong to the requested participation and share a revision before displaying the history. Failed history loads can be retried. Switching users clears the open participation and cancels both reads. The read and render guards discard delayed responses from the previous context.
+
+Example mode supplies both reads from the same in-memory state as S03 and S08. Every successful change adds one audit entry. Replace and correct close the preceding relationship and start the next one at the same instant, with the audit entry referring to the new relationship. Termination refers to the closed relationship. Failed and unchanged actions preserve the revision, transfer, relationships and audit. A resit has its own state even when the student number is the same. Reloading the tab resets the example session.
+
+The current relationship offers the permitted actions from S05/S07. **Terug naar deelname** in S08 reloads the same participation. **Terug naar deelnemers** restores the S03 filters and returns focus to the row when it is visible. The live detail and history reads depend on [#31](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/31) and change processing depends on [#29](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/29). Retest against the live routes in D03 after those integrations. Transfer refresh and recovery are tracked in [#39](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/39).
+
+Run the frontend, browser, contract and Release commands above. S06 browser coverage uses the real example UI for the assignment lifecycle and a controlled HTTP transport for endpoint paths, history availability, retry and domain changes during in-flight reads. Captures include the [current and preceding assessor at 1366×768](images/s06-current-1366.png), [history and expanded audit at 1920×1080](images/s06-history-audit-1920.png) and [the same student's empty resit at 1366×768](images/s06-empty-resit-1366.png).

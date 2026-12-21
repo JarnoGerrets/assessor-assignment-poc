@@ -1,9 +1,10 @@
 import { renderResults } from './results.js';
 import { openAssignment } from './assign.js';
 import { changeAvailability, openAssignmentChange, openParticipationChange } from './change.js';
-import { emptyState, errorState } from './components.js';
+import { emptyState, errorState, loadingState } from './components.js';
 import { filterParticipations } from './client.js';
 import { readinessLabels, sessionTime } from './moments.js';
+import { loadDetails } from './details.js';
 
 const actionLabels = { assign: 'Toewijzen', replace: 'Vervangen / corrigeren', terminate: 'Beëindigen' };
 const validityLabels = { valid: 'Geldig', invalid: 'Ongeldig', unavailable: 'Geldigheid onbekend' };
@@ -86,21 +87,17 @@ function exampleResults(scope) {
 
 export async function loadParticipants({ client, context, signal, exampleTools = false, initialFilters = {}, initialSelection }) {
   let filters = initialFilters;
-  const scope = { ...context.capture(), client, context, onResult: async (result, message, command) => {
+  const sessionId = context.sessionId;
+  const scope = { ...context.capture(), client, context, onResult: async (result, message, command, participationId) => {
     scope.assertCurrent();
-    const returnToParticipants = async ids => {
-      const fresh = await loadParticipants({ client, context, signal, exampleTools, initialFilters: filters, initialSelection: ids });
-      scope.assertCurrent();
-      container.replaceWith(fresh); container = fresh;
-      fresh.tabIndex = -1; fresh.focus(); return fresh;
-    };
+    const returnToOrigin = participationId ? () => showDetails(participationId) : returnToParticipants;
     if (!result) {
       const notice = node('p', message, 'panel');
       notice.setAttribute('role', 'status');
       const refresh = async () => {
         let destination;
         try {
-          destination = await returnToParticipants([]);
+          destination = await returnToOrigin([]);
         } catch (error) {
           if (scope.signal.aborted) return;
           destination = errorState(error, event => {
@@ -116,7 +113,9 @@ export async function loadParticipants({ client, context, signal, exampleTools =
       };
       return refresh();
     }
-    const screen = renderResults({ result, context, onReturn: returnToParticipants,
+    const screen = renderResults({ result, context, onReturn: returnToOrigin,
+      returnLabel: participationId ? 'Terug naar deelname' : undefined,
+      onHandoff: participationId ? null : returnToParticipants,
       onRecover: async (ids, trigger) => {
         scope.assertCurrent();
         const current = await client.getParticipations(sessionId);
@@ -130,17 +129,48 @@ export async function loadParticipants({ client, context, signal, exampleTools =
           const reason = changeAvailability([row], command.kind);
           if (reason) throw new Error(reason);
           openParticipationChange({ client, context, session: current.session, participation: row, kind: command.kind,
-            onResult: scope.onResult, trigger });
+            onResult: (result, message, change) => scope.onResult(result, message, change, participationId), trigger });
           return;
         }
         const reason = actionAvailability(row ? [row] : [], 'assign');
         if (reason) throw new Error(reason);
         openAssignment({ client, context, session: current.session, participation: row, onResult: scope.onResult });
       } });
-    container.replaceWith(screen); container = screen;
-    screen.tabIndex = -1; screen.focus(); return screen;
+    return show(screen);
   } };
-  const sessionId = context.sessionId;
+  function show(screen, focus = screen) {
+    scope.assertCurrent();
+    container.replaceWith(screen);
+    container = screen;
+    screen.tabIndex = -1;
+    focus.tabIndex = -1;
+    focus.focus();
+    return screen;
+  }
+  async function returnToParticipants(ids, focusId) {
+    const fresh = await loadParticipants({ client, context, signal, exampleTools, initialFilters: filters, initialSelection: ids });
+    show(fresh);
+    if (focusId) {
+      [...fresh.querySelectorAll('tbody tr')].find(row => row.dataset.participationId === focusId)
+        ?.querySelector('button').focus();
+    }
+    return fresh;
+  }
+  async function showDetails(participationId) {
+    show(loadingState('Deelname laden…'));
+    window.scrollTo(0, 0);
+    try {
+      const screen = await loadDetails({ client, context, sessionId, participationId,
+        onBack: () => returnToParticipants(undefined, participationId),
+        onRetry: () => showDetails(participationId),
+        onResult: (result, message, command) => scope.onResult(result, message, command, participationId),
+      });
+      return show(screen, screen.querySelector('#participation-title'));
+    } catch (error) {
+      if (scope.signal.aborted) return;
+      return show(errorState(error, () => showDetails(participationId)));
+    }
+  }
   const response = await client.getParticipations(sessionId, {}, { signal });
   scope.assertCurrent();
   const { session, items } = response;
@@ -172,15 +202,13 @@ export async function loadParticipants({ client, context, signal, exampleTools =
   buttons.setAttribute('role', 'group'); buttons.setAttribute('aria-label', 'Acties voor geselecteerde deelnemers');
   const explanation = node('p', '', 'hint participant-action-hint'); explanation.id = 'participant-action-hint';
   explanation.setAttribute('role', 'status');
-  const feedback = node('p', '', 'hint'); feedback.setAttribute('role', 'status'); feedback.hidden = true;
   const results = node('section', undefined, 'panel participant-table');
   toolbar.classList.add('participant-selection');
-  toolbar.append(count, clear, buttons, explanation); container.append(toolbar, feedback, results);
+  toolbar.append(count, clear, buttons, explanation); container.append(toolbar, results);
   if (exampleTools && client.mode === 'examples' && session.assessment?.code === 'HTTP-SYS') container.append(exampleResults(scope));
   search.value = initialFilters.q || ''; status.value = initialFilters.assignmentFilter || ''; assessor.value = initialFilters.assessorId || '';
   function render() {
     scope.assertCurrent();
-    feedback.hidden = true;
     filters = { q: search.value, assignmentFilter: status.value, assessorId: assessor.value };
     const rows = filterParticipations(items, filters);
     const hidden = selection.hidden(rows);
@@ -235,13 +263,7 @@ export async function loadParticipants({ client, context, signal, exampleTools =
       if (row.assignmentValidity !== 'notAssigned') state.append(node('small', validityLabels[row.assignmentValidity] ?? 'Geldigheid onbekend'));
       cell(state);
       const details = node('button', 'Details'); details.type = 'button';
-      details.onclick = () => {
-        scope.assertCurrent();
-        feedback.textContent = 'Details zijn in voorbereiding.'; feedback.hidden = false;
-        container.dispatchEvent(new CustomEvent('participant-action', { bubbles: true, detail: {
-          action: 'details', sessionId: session.sessionId, participations: structuredClone([row]),
-        } }));
-      };
+      details.onclick = () => showDetails(row.participationId);
       cell(details); body.append(tr);
     }
     table.append(head, body); scroll.append(table);

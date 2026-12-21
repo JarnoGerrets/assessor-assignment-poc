@@ -4,7 +4,7 @@ public static class ApiErrors
 {
     public static IResult InvalidRequest()
     {
-        return BadRequest("invalidRequest", "One or more query parameters are invalid.");
+        return BadRequest("invalidRequest", "One or more request parameters are invalid.");
     }
 
     public static IResult ResourceNotFound()

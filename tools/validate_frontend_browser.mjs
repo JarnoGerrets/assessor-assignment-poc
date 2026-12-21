@@ -367,10 +367,20 @@ try {
     mixed.items[1].student = structuredClone(mixed.items[0].student);
     mixed.items[1].studentId = mixed.items[0].studentId;
     mixed.items[1].isResit = true;
+    const participationId = crypto.randomUUID();
+    const studentId = crypto.randomUUID();
+    const assigned = mixed.items[0];
+    mixed.items.push({ ...mixed.items[3], participationId, studentId,
+      student: { studentId, studentNumber: 'HTTP-005', displayName: 'Eli Example' },
+      activeAssignment: { ...assigned.activeAssignment, participationId, assignmentId: crypto.randomUUID() },
+      revision: assigned.revision, assignmentValidity: 'invalid', availableActions: ['terminate'],
+      transfer: { ...assigned.transfer, participationId, eventId: crypto.randomUUID() },
+    });
+    mixed.totalCount = mixed.items.length;
     window.mixedParticipants = mixed;
     participantRequests[0].resolve(Response.json(mixed));
   }`);
-  await waitFor(`document.querySelectorAll('.participants tbody tr').length === 4`);
+  await waitFor(`document.querySelectorAll('.participants tbody tr').length === 5`);
   assert.equal(await evaluate(`document.querySelector('.participant-meta progress').getAttribute('aria-label')`), '1 van 3 toegewezen');
   assert.equal(await evaluate(`document.querySelector('.result-examples') === null`), true);
   assert.equal(await evaluate(`document.querySelector('[aria-current=page]').dataset.page`), 'toewijzingen');
@@ -384,8 +394,13 @@ try {
       document.querySelector('#participant-assessor').value = ${JSON.stringify(assessor)};
       document.querySelector('.participants form').requestSubmit()`);
   };
+  const selectAllState = () => evaluate(`{
+    const { checked, indeterminate, disabled } = document.querySelector('#participant-select-all');
+    ({ checked, indeterminate, disabled });
+  }`);
   await evaluate(`document.querySelector('tbody input').click()`);
   assert.equal(await evaluate(`participantApp.context.selections.size`), 1);
+  assert.deepEqual(await selectAllState(), { checked: false, indeterminate: true, disabled: false });
   assert.equal(await evaluate(`document.querySelector('[data-action=assign]').disabled`), true);
   assert.equal(await evaluate(`document.querySelector('[data-action=replace]').disabled`), false);
   assert.equal(await evaluate(`document.querySelector('[data-action=terminate]').disabled`), false);
@@ -425,18 +440,47 @@ try {
   }
   await screenshot('s03-hidden-mixed-selection.png');
   await participantSearch('alex', 'assigned', await evaluate(`mixedParticipants.items[0].activeAssignment.assessor.assessorId`));
-  assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 1);
+  assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 2);
+  await evaluate(`document.querySelector('.clear-selection').click(); document.querySelector('#participant-select-all').click()`);
+  assert.deepEqual(await evaluate(`Array.from(participantApp.context.selections)`),
+    await evaluate(`[mixedParticipants.items[0].participationId]`), 'select-all only selects visible enrolled participants');
+  assert.deepEqual(await selectAllState(), { checked: true, indeterminate: false, disabled: false });
+  await evaluate(`document.querySelector('#participant-select-all').click()`);
+  await participantSearch('', 'withdrawn');
+  assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 2);
+  assert.deepEqual(await selectAllState(), { checked: false, indeterminate: false, disabled: true });
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('tbody input'), input => input.disabled)`), [true, false]);
+  await evaluate(`document.querySelector('#participant-select-all').click()`);
+  assert.equal(await evaluate(`participantApp.context.selections.size`), 0);
+  await evaluate(`document.querySelector('tbody input:not(:disabled)').click()`);
+  assert.equal(await evaluate(`document.querySelector('.participant-selection > p').textContent`), '1 geselecteerd');
+  assert.deepEqual(await selectAllState(), { checked: false, indeterminate: false, disabled: true });
+  for (const [action, disabled] of [['assign', true], ['replace', true], ['terminate', false]]) {
+    assert.equal(await evaluate(`document.querySelector('[data-action=${action}]').disabled`), disabled);
+  }
+  await evaluate(`document.querySelector('[data-action=terminate]').click()`);
+  assert.match(await evaluate(`document.querySelector('dialog[open] .change-participations').textContent`), /Eli Example/);
+  await key('Escape', 'Escape', 27);
+  await waitFor(`!document.querySelector('.change-dialog')`);
+  await participantSearch();
+  assert.deepEqual(await selectAllState(), { checked: false, indeterminate: false, disabled: false });
+  await evaluate(`document.querySelector('#participant-select-all').click(); document.querySelector('#participant-select-all').click()`);
+  assert.deepEqual(await evaluate(`Array.from(participantApp.context.selections)`),
+    await evaluate(`[mixedParticipants.items.at(-1).participationId]`), 'clearing select-all preserves an explicit termination');
   await participantSearch('does not exist');
   assert.match(await evaluate(`document.querySelector('.participants').textContent`), /Geen deelnemers gevonden/);
   await screenshot('s03-empty-filter.png');
   await evaluate(`document.querySelector('.participants [type=reset]').click()`);
-  assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 4);
+  assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 5);
   await evaluate(`document.querySelector('.participant-toolbar > button').click(); document.querySelector('#participant-select-all').click()`);
   assert.equal(await evaluate(`participantApp.context.selections.size`), 3);
-  assert.equal(await evaluate(`document.querySelector('#participant-select-all').checked`), true);
+  assert.deepEqual(await selectAllState(), { checked: true, indeterminate: false, disabled: false });
+  assert.equal(await evaluate(`document.querySelector('.participant-selection > p').textContent`), '3 geselecteerd');
   assert.equal(await evaluate(`document.querySelectorAll('tbody input:checked').length`), 3);
   await evaluate(`document.querySelector('#participant-select-all').click()`);
   assert.equal(await evaluate(`participantApp.context.selections.size`), 0);
+  assert.deepEqual(await selectAllState(), { checked: false, indeterminate: false, disabled: false });
+  console.log('PASS: S03 select-all tracks visible enrolled participants and preserves explicit withdrawn selections for termination');
   await participantSearch('', 'notAssigned');
   await evaluate(`document.querySelector('#participant-select-all').click()`);
   assert.equal(await evaluate(`document.querySelector('[data-action=assign]').disabled`), true);

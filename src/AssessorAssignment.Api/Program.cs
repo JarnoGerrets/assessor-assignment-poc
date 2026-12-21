@@ -1,5 +1,4 @@
 using AssessorAssignment.Api.Endpoints;
-using AssessorAssignment.Domain.Services;
 using AssessorAssignment.Infrastructure.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,7 +7,6 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? throw new InvalidOperationException("Database connection string is missing.");
 
 builder.Services.AddInfrastructure(connectionString);
-builder.Services.AddScoped<AssignmentEligibilityService>();
 // Without a broker connection the API can still be used by EF tooling/offline checks.
 var serviceBusConnection = builder.Configuration["SERVICE_BUS_CONNECTION_STRING"];
 if (!string.IsNullOrWhiteSpace(serviceBusConnection))
@@ -33,5 +31,6 @@ app.MapHealthChecks("/health");
 app.MapUserEndpoints();
 app.MapSessionEndpoints();
 app.MapParticipationEndpoints();
+app.MapAssignmentEndpoints();
 
 await app.RunAsync();

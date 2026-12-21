@@ -31,6 +31,8 @@ public sealed class CandidateQueries(AssignmentDbContext context)
             select new CandidateContext
             {
                 ParticipationId = participation.ParticipationId,
+                StudentId = participation.StudentId,
+                SessionId = participation.SessionId,
                 AssessmentId = session.AssessmentId,
 
                 EnrollmentStatus = participation.Status,
@@ -71,5 +73,25 @@ public sealed class CandidateQueries(AssignmentDbContext context)
             .OrderBy(x => x.DisplayName)
             .ThenBy(x => x.AssessorId)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<CandidateEligibility?> GetEligibilityAsync(Guid assessmentId, Guid assessorId, CancellationToken cancellationToken)
+    {
+        var query =
+            from qualification in context.AssessorQualifications
+
+            join assessor in context.Assessors
+                on qualification.AssessorId equals assessor.AssessorId
+
+            where qualification.AssessmentId == assessmentId
+                && assessor.AssessorId == assessorId
+
+            select new CandidateEligibility
+            {
+                IsCertified = assessor.IsCertified,
+                IsQualifiedForAssessment = qualification.IsQualified
+            };
+
+        return await query.SingleOrDefaultAsync(cancellationToken);
     }
 }

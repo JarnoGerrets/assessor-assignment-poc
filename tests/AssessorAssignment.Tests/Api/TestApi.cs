@@ -1,5 +1,6 @@
 ﻿using AssessorAssignment.Api.Endpoints;
 using AssessorAssignment.Domain.Services;
+using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Queries;
 using AssessorAssignment.Tests.Infrastructure;
@@ -26,12 +27,14 @@ public sealed class TestApi : IAsyncDisposable
         builder.Services.AddScoped<ParticipationQueries>();
         builder.Services.AddScoped<CandidateQueries>();
         builder.Services.AddScoped<AssignmentEligibilityService>();
+        builder.Services.AddScoped<AssignmentWriter>();
 
         _app = builder.Build();
 
         _app.MapUserEndpoints();
         _app.MapSessionEndpoints();
         _app.MapParticipationEndpoints();
+        _app.MapAssignmentEndpoints();
 
         await using var context = _database.CreateContext();
 
@@ -47,6 +50,16 @@ public sealed class TestApi : IAsyncDisposable
         return _database.CreateContext();
     }
 
+    public async Task<HttpClient> RestartAsync()
+    {
+        if (_app is not null)
+        {
+            await _app.DisposeAsync();
+            _app = null;
+        }
+
+        return await StartAsync();
+    }
     public async ValueTask DisposeAsync()
     {
         if (_app is not null)

@@ -77,21 +77,22 @@ public sealed class CandidateQueries(AssignmentDbContext context)
 
     public async Task<CandidateEligibility?> GetEligibilityAsync(Guid assessmentId, Guid assessorId, CancellationToken cancellationToken)
     {
-        var query =
-            from qualification in context.AssessorQualifications
+        // The target assessment was resolved through the scoped participation.
+        var visibleQualifications =
+            from target in context.Assessments
+            where target.AssessmentId == assessmentId
+            join assessment in context.Assessments on target.DomainId equals assessment.DomainId
+            join qualification in context.AssessorQualifications on assessment.AssessmentId equals qualification.AssessmentId
+            where qualification.AssessorId == assessorId
+            select qualification;
 
-            join assessor in context.Assessors
-                on qualification.AssessorId equals assessor.AssessorId
-
-            where qualification.AssessmentId == assessmentId
-                && assessor.AssessorId == assessorId
-
-            select new CandidateEligibility
+        return await context.Assessors
+            .Where(a => a.AssessorId == assessorId && visibleQualifications.Any())
+            .Select(a => new CandidateEligibility
             {
-                IsCertified = assessor.IsCertified,
-                IsQualifiedForAssessment = qualification.IsQualified
-            };
-
-        return await query.SingleOrDefaultAsync(cancellationToken);
+                IsCertified = a.IsCertified,
+                IsQualifiedForAssessment = visibleQualifications.Any(q => q.AssessmentId == assessmentId && q.IsQualified)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
     }
 }

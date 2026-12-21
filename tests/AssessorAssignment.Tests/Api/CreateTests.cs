@@ -386,4 +386,126 @@ public sealed class CreateTests : IAsyncLifetime
 
         await AssertNoAssignmentChangesAsync();
     }
+
+    [Theory]
+    [InlineData(true, "assessorNotQualified")]
+    [InlineData(false, "assessorNotFound")]
+    public async Task Create_OnlyQualifiedForAnotherAssessment_RespectsDomainVisibility(bool sameDomain, string expectedError)
+    {
+        await SeedAsync();
+        SetIdempotencyKey();
+
+        await using (var db = _api.CreateContext())
+        {
+            var domainId = _technology.Domain.DomainId;
+            if (!sameDomain)
+            {
+                domainId = DemoUserDirectory.GetAll().Single(u => u.Domain.Name == "Business").Domain.DomainId;
+                db.EducationalDomains.Add(new EducationalDomain { DomainId = domainId, Name = "Business" });
+            }
+
+            var otherId = Guid.NewGuid();
+            db.Assessments.Add(new Assessment
+            {
+                AssessmentId = otherId,
+                DomainId = domainId,
+                Code = "ALT-002",
+                Name = "Other assessment"
+            });
+
+            db.AssessorQualifications.Remove(await db.AssessorQualifications.SingleAsync());
+            db.AssessorQualifications.Add(new AssessorQualification
+            {
+                AssessmentId = otherId,
+                AssessorId = _assessorId,
+                IsQualified = true
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var row = Assert.Single((await CreateAssignmentAsync()).Results);
+        Assert.Equal("failed", row.Status);
+        Assert.Equal(expectedError, row.ErrorCode);
+        Assert.Equal(0L, row.CurrentRevision);
+        await AssertNoAssignmentChangesAsync();
+    }
+
+    [Fact]
+    public async Task Create_OutboxInsertFails_RollsBackAllChanges()
+    {
+        await SeedAsync();
+        SetIdempotencyKey();
+
+        await using (var db = _api.CreateContext())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TRIGGER FailOutbox AFTER INSERT ON OutboxMessages
+                BEGIN
+                    SELECT RAISE(ABORT, 'Forced outbox failure');
+                END;
+                """);
+        }
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => CreateAssignmentAsync());
+        Assert.Contains("Forced outbox failure", error.GetBaseException().Message);
+        await AssertNoAssignmentChangesAsync();
+    }
+
+    [Fact]
+    public async Task Create_ConcurrentRequestsAtSameRevision_CommitsExactlyOnce()
+    {
+        await SeedAsync();
+        var arrived = 0;
+        var bothReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _api.BeforeAssignment = async () =>
+        {
+            if (Interlocked.Increment(ref arrived) == 2)
+                bothReady.TrySetResult();
+
+            await bothReady.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        };
+
+        var firstKey = Guid.NewGuid();
+        var secondKey = Guid.NewGuid();
+        var results = await Task.WhenAll(SendAsync(firstKey), SendAsync(secondKey));
+        var rows = results.Select(result => Assert.Single(result.Results)).ToArray();
+        var success = Assert.Single(rows, row => row.Status == "processed");
+        var conflict = Assert.Single(rows, row => row.Status == "failed");
+
+        Assert.Equal("revisionConflict", conflict.ErrorCode);
+        Assert.Equal(1L, conflict.CurrentRevision);
+        Assert.Equal(success.AssignmentId, conflict.AssignmentId);
+        Assert.NotNull(success.Transfer);
+
+        await using var db = _api.CreateContext();
+        var assignment = await db.Assignments.SingleAsync();
+        var audit = await db.AssignmentAuditLogs.SingleAsync();
+        var revision = await db.AssignmentRevisions.SingleAsync();
+        var message = await db.OutboxMessages.SingleAsync();
+
+        Assert.True(assignment.IsActive);
+        Assert.Equal(_participationId, assignment.ParticipationId);
+        Assert.Equal(success.AssignmentId, assignment.Id);
+        Assert.Equal(assignment.Id, audit.AssignmentId);
+        Assert.Equal(_participationId, revision.ParticipationId);
+        Assert.Equal(1L, revision.Revision);
+        Assert.Equal(success.Transfer.EventId, message.EventId);
+        Assert.Equal(revision.Revision, message.Revision);
+
+        async Task<CommandResult> SendAsync(Guid key)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/assignments");
+            request.Headers.Add("Idempotency-Key", key.ToString());
+            request.Content = JsonContent.Create(new
+            {
+                items = new[] { new { participationId = _participationId, assessorId = _assessorId, expectedRevision = 0L } }
+            });
+
+            using var response = await _client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var result = Assert.IsType<CommandResult>(await response.Content.ReadFromJsonAsync<CommandResult>());
+            Assert.Equal(key, result.RequestId);
+            return result;
+        }
+    }
 }

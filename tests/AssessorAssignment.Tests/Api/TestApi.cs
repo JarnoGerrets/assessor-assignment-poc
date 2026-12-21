@@ -15,6 +15,7 @@ public sealed class TestApi : IAsyncDisposable
 {
     private readonly TestDatabase _database = new();
     private WebApplication? _app;
+    public Func<Task>? BeforeAssignment { get; set; }
 
     public async Task<HttpClient> StartAsync()
     {
@@ -30,6 +31,14 @@ public sealed class TestApi : IAsyncDisposable
         builder.Services.AddScoped<AssignmentWriter>();
 
         _app = builder.Build();
+
+        _app.Use(async (http, next) =>
+        {
+            if (http.Request.Path == "/api/assignments" && BeforeAssignment is { } wait)
+                await wait();
+
+            await next(http);
+        });
 
         _app.MapUserEndpoints();
         _app.MapSessionEndpoints();

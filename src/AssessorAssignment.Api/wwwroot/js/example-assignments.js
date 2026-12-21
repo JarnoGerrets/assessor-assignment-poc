@@ -1,0 +1,212 @@
+const collection = items => ({ items, totalCount: items.length });
+const byId = (items, key) => new Map(items.map(item => [item[key], item]));
+const named = ({ firstName, lastName }) => `${firstName} ${lastName}`;
+const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value) &&
+  value !== '00000000-0000-0000-0000-000000000000';
+const revision = value => (Number.isSafeInteger(value) && value >= 0) || (typeof value === 'bigint' && value >= 0n && value <= 9223372036854775807n);
+const fields = {
+  assign: ['participationId', 'assessorId', 'expectedRevision'],
+  replace: ['participationId', 'replacementAssessorId', 'expectedActiveAssignmentId', 'expectedRevision', 'kind', 'reason'],
+  terminate: ['participationId', 'expectedActiveAssignmentId', 'expectedRevision', 'reason'],
+};
+const outcomes = {
+  created: 'De beoordelaar is toegewezen.',
+  replaced: 'De beoordelaar is vervangen.',
+  corrected: 'De toewijzing is gecorrigeerd.',
+  terminated: 'De toewijzing is beëindigd.',
+  unchanged: 'Deze beoordelaar is al toegewezen.',
+  resourceNotFound: 'De deelname is niet beschikbaar.',
+  duplicateParticipation: 'Deze deelname staat al in dit verzoek.',
+  participationNotEnrolled: 'De student is niet ingetekend.',
+  sessionCancelled: 'Dit toetsmoment is geannuleerd.',
+  sessionCompleted: 'Dit toetsmoment is afgerond.',
+  revisionConflict: 'De deelname is gewijzigd. Controleer de huidige toewijzing.',
+  noActiveAssignment: 'Deze deelname heeft geen actieve toewijzing meer.',
+  assignmentAlreadyExists: 'Er is al een beoordelaar toegewezen.',
+  missingTerminationReason: 'Vul een reden in.',
+  assessorNotFound: 'Deze beoordelaar is niet beschikbaar.',
+  assessorNotCertified: 'Deze beoordelaar is niet gecertificeerd.',
+  assessorNotQualified: 'Deze beoordelaar is niet bevoegd voor deze toets.',
+  invalidReplacementCandidate: 'Kies een andere beoordelaar.',
+};
+
+function validCommand(action, body, key) {
+  return uuid(key) && body && Object.keys(body).length === 1 && Array.isArray(body.items) && body.items.length > 0 &&
+    body.items.every(item => {
+      const required = fields[action];
+      if (!item || Object.keys(item).length !== required.length || !required.every(field => Object.hasOwn(item, field))) return false;
+      if (!uuid(item.participationId) || !revision(item.expectedRevision)) return false;
+      if (action === 'assign') return uuid(item.assessorId);
+      if (!uuid(item.expectedActiveAssignmentId) || typeof item.reason !== 'string') return false;
+      return action === 'terminate' || (uuid(item.replacementAssessorId) && ['replace', 'correct'].includes(item.kind));
+    });
+}
+
+/** In-memory example mode, initialized from the baseline source facts. */
+export function createExampleAssignments({ sourceFacts, exampleClock }) {
+  const { sessions, assessments, domains, students, assessors, participations, qualifications } = sourceFacts;
+  const sessionById = byId(sessions, 'sessionId');
+  const assessmentById = byId(assessments, 'assessmentId');
+  const domainById = byId(domains, 'domainId');
+  const assessorById = byId(assessors, 'assessorId');
+  const studentRefs = students.map(row => ({ studentId: row.studentId, studentNumber: row.studentNumber, displayName: named(row) }));
+  const studentById = byId(studentRefs, 'studentId');
+  const states = new Map(participations.map(row => [row.participationId, {
+    row, revision: 0, assignments: [], transfer: transfer(row.participationId, 0, null, null),
+  }]));
+  const rowsForSession = id => [...states.values()].filter(state => state.row.sessionId === id);
+  const assessmentFor = session => assessmentById.get(session.assessmentId);
+  const inDomain = (session, user) => session && assessmentFor(session).domainId === user.domain.domainId;
+  const active = state => {
+    const last = state.assignments.at(-1);
+    return last && !last.endedAt ? last : null;
+  };
+  const assessorRef = ({ assessorId, employeeNumber, ...names }) => ({ assessorId, employeeNumber, displayName: named(names) });
+  const baselineTime = Date.parse(exampleClock);
+  let time = baselineTime;
+
+  function transfer(participationId, revision, eventId, lastUpdatedAt) {
+    return { participationId, revision, eventId, lastUpdatedAt,
+      status: eventId ? 'pendingPublication' : 'notApplicable',
+      feedbackReceivedAt: null, errorCode: null, errorMessage: null, retryAllowed: false };
+  }
+
+  function assessorError(assessor, assessmentId) {
+    if (!assessor) return 'assessorNotFound';
+    if (!assessor.isCertified) return 'assessorNotCertified';
+    if (!qualifications.some(row => row.assessorId === assessor.assessorId && row.assessmentId === assessmentId && row.isQualified)) {
+      return 'assessorNotQualified';
+    }
+    return null;
+  }
+
+  function newAssignmentBlocker(state, session) {
+    if (state.row.status !== 'enrolled') return 'participationNotEnrolled';
+    if (session.status === 'cancelled') return 'sessionCancelled';
+    if (session.status === 'completed') return 'sessionCompleted';
+    return null;
+  }
+
+  function eligibility(state, session, purpose) {
+    const current = active(state);
+    const unavailableReason = newAssignmentBlocker(state, session) || (purpose === 'assign' ?
+      (current ? 'assignmentAlreadyExists' : null) : (current ? null : 'noActiveAssignment'));
+    const items = unavailableReason ? [] : assessors
+      .filter(assessor => assessor.assessorId !== current?.assessor.assessorId && !assessorError(assessor, session.assessmentId))
+      .map(assessorRef)
+      .sort((a, b) => a.displayName.localeCompare(b.displayName) || a.assessorId.localeCompare(b.assessorId));
+    return { ...collection(items), unavailableReason };
+  }
+
+  function participation(state, session) {
+    const { row, revision, transfer } = state;
+    const { participationId, studentId, sessionId, status, isResit } = row;
+    const current = active(state);
+    const canAssign = eligibility(state, session, current ? 'replace' : 'assign').totalCount > 0;
+    const availableActions = current ? (canAssign ? ['replace', 'correct', 'terminate'] : ['terminate']) : (canAssign ? ['assign'] : []);
+    const assignmentValidity = !current ? 'notAssigned' :
+      (status !== 'enrolled' || assessorError(assessorById.get(current.assessor.assessorId), session.assessmentId) ? 'invalid' : 'valid');
+    return { participationId, studentId, sessionId, enrollmentStatus: status, isResit, student: studentById.get(studentId),
+      revision, transfer, activeAssignment: current, availableActions, assignmentValidity };
+  }
+
+  function sessionSummary(session, rows) {
+    const { domainId, ...assessment } = assessmentFor(session);
+    const { sessionId, type, status, startsAt, deadline } = session;
+    const enrolledParticipantCount = rows.filter(row => row.enrollmentStatus === 'enrolled').length;
+    const validAssignmentCount = rows.filter(row => row.assignmentValidity === 'valid').length;
+    const missingAssignmentCount = enrolledParticipantCount - validAssignmentCount;
+    let readiness = 'noParticipants';
+    if (enrolledParticipantCount) {
+      readiness = validAssignmentCount === 0 ? 'notAssigned' : (missingAssignmentCount ? 'partiallyAssigned' : 'fullyAssigned');
+    }
+    return { sessionId, type, status, startsAt, deadline, assessment, domain: domainById.get(domainId), sourceInformation: 'complete',
+      enrolledParticipantCount, validAssignmentCount, missingAssignmentCount, readiness };
+  }
+
+  const sessionRows = session => rowsForSession(session.sessionId).map(state => participation(state, session))
+    .sort((a, b) => a.student.studentNumber.localeCompare(b.student.studentNumber) || a.participationId.localeCompare(b.participationId));
+  const asOf = () => time === baselineTime ? exampleClock : new Date(time).toISOString();
+
+  function rowResult(state, rowIndex, status, code, message = code) {
+    return { rowIndex,
+      student: state ? studentById.get(state.row.studentId) : null,
+      status, errorCode: code, message: outcomes[message], assignmentId: state ? active(state)?.assignmentId ?? null : null,
+      currentRevision: state?.revision ?? null, transfer: state?.transfer ?? null };
+  }
+
+  function processRow(state, rowIndex, item, action, actor) {
+    const failure = code => rowResult(state, rowIndex, 'failed', code);
+    const session = sessionById.get(state.row.sessionId);
+    const current = active(state);
+    if (item.expectedRevision !== state.revision) return failure('revisionConflict');
+    if (action !== 'assign') {
+      if (!current) return failure('noActiveAssignment');
+      if (item.expectedActiveAssignmentId.toLowerCase() !== current.assignmentId) return failure('revisionConflict');
+      if (!item.reason.trim()) return failure('missingTerminationReason');
+    }
+    let assessor;
+    if (action !== 'terminate') {
+      const assessorId = (action === 'assign' ? item.assessorId : item.replacementAssessorId).toLowerCase();
+      assessor = assessorById.get(assessorId);
+      const blocker = newAssignmentBlocker(state, session) || assessorError(assessor, session.assessmentId);
+      if (blocker) return failure(blocker);
+      if (action === 'assign' && current) return current.assessor.assessorId === assessorId ?
+        rowResult(state, rowIndex, 'unchanged', null, 'unchanged') : failure('assignmentAlreadyExists');
+      if (assessorId === current?.assessor.assessorId) return failure('invalidReplacementCandidate');
+    }
+
+    time += 1000;
+    const occurredAt = asOf();
+    const { participationId } = state.row;
+    const replacement = assessor ? { assignmentId: crypto.randomUUID(), participationId, assessor: assessorRef(assessor),
+      startedAt: occurredAt, assignedBy: actor, endedAt: null, endedBy: null, endReason: null } : null;
+    if (current) state.assignments[state.assignments.length - 1] = {
+      ...current, endedAt: occurredAt, endedBy: actor, endReason: item.reason.trim(),
+    };
+    if (replacement) state.assignments.push(replacement);
+    state.revision++;
+    state.transfer = transfer(participationId, state.revision, crypto.randomUUID(), occurredAt);
+    const message = { assign: 'created', terminate: 'terminated', replace: item.kind === 'correct' ? 'corrected' : 'replaced' }[action];
+    return rowResult(state, rowIndex, 'processed', null, message);
+  }
+
+  return {
+    sessions(user) {
+      const items = sessions.filter(session => inDomain(session, user))
+        .sort((a, b) => (a.startsAt ?? a.deadline).localeCompare(b.startsAt ?? b.deadline) || a.sessionId.localeCompare(b.sessionId))
+        .map(session => sessionSummary(session, sessionRows(session)));
+      return { ...collection(items), asOf: asOf() };
+    },
+    participations(id, user) {
+      const session = sessionById.get(id.toLowerCase());
+      if (!inDomain(session, user)) return null;
+      const items = sessionRows(session);
+      return { session: sessionSummary(session, items), ...collection(items), asOf: asOf() };
+    },
+    candidates(id, purpose, user) {
+      const state = states.get(id.toLowerCase());
+      const session = sessionById.get(state?.row.sessionId);
+      if (!inDomain(session, user)) return null;
+      return { participationId: id, purpose, currentRevision: state.revision, activeAssignmentId: active(state)?.assignmentId ?? null,
+        ...eligibility(state, session, purpose) };
+    },
+    command(action, body, key, user) {
+      if (!validCommand(action, body, key)) return null;
+      const actor = { type: 'demoUser', userId: user.userId, displayName: user.displayName };
+      const seen = new Set();
+      const summary = { totalSubmitted: body.items.length, processedCount: 0, unchangedCount: 0, skippedCount: 0, failedCount: 0 };
+      const results = body.items.map((item, index) => {
+        const id = item.participationId.toLowerCase();
+        const state = states.get(id);
+        const scoped = inDomain(sessionById.get(state?.row.sessionId), user) ? state : null;
+        const result = seen.has(id) ? rowResult(scoped, index, 'skipped', 'duplicateParticipation') :
+          (scoped ? processRow(scoped, index, item, action, actor) : rowResult(null, index, 'failed', 'resourceNotFound'));
+        seen.add(id);
+        summary[`${result.status}Count`]++;
+        return { ...result, participationId: item.participationId };
+      });
+      return { requestId: key, summary, results };
+    },
+  };
+}

@@ -10,10 +10,10 @@ const labels = {
 export function changeAvailability(rows, kind) {
   if (!Object.hasOwn(labels, kind)) return 'Onbekende actie.';
   if (!rows.length) return 'Selecteer eerst deelnemers.';
-  if (rows.some(row => !row.activeAssignment?.assignmentId)) return 'Deze actie vereist uitsluitend actieve toewijzingen.';
-  if (kind !== 'terminate' && rows.some(row => row.enrollmentStatus !== 'enrolled')) return 'Deze actie vereist uitsluitend ingetekende deelnemers.';
+  if (rows.some(row => !row.activeAssignment?.assignmentId)) return 'Kies voor wijzigen of beëindigen deelnemers met een beoordelaar.';
+  if (kind !== 'terminate' && rows.some(row => row.enrollmentStatus !== 'enrolled')) return 'Vervangen of corrigeren kan alleen bij ingetekende studenten.';
   if (rows.some(row => !row.availableActions?.includes(kind))) {
-    return 'Deze actie is volgens de beschikbare brongegevens niet toegestaan voor iedere geselecteerde deelname.';
+    return `${labels[kind]} is voor deze selectie niet beschikbaar.`;
   }
   return '';
 }
@@ -62,7 +62,7 @@ export function openAssignmentChange({ client, context, session, participations,
   add('h2', terminating ? labels.terminate : 'Beoordelaar vervangen of corrigeren').id = 'change-title';
   add('p', `${session.assessment.code} – ${session.assessment.name} · ${sessionTime(session)}`);
   if (terminating) {
-    add('p', 'Na beëindiging hebben de betrokken deelnemers geen actieve beoordelaar meer. Er wordt geen vervanger toegewezen.').className = 'panel';
+    add('p', 'Na beëindiging hebben de geselecteerde deelnemers geen beoordelaar meer. Ze krijgen geen vervanger.').className = 'notice warning';
   }
   const form = add('form');
   const controls = add('fieldset', '', form);
@@ -119,15 +119,23 @@ export function openAssignmentChange({ client, context, session, participations,
     operation = field('select', 'change-kind', 'Wijziging');
     operation.append(new Option('Vervangen', 'replace'), new Option('Corrigeren', 'correct'));
     operation.value = kind;
-    assessor = field('select', 'change-assessor', 'Beschikbare bevoegde beoordelaars');
+    assessor = field('select', 'change-assessor', 'Bevoegde vervanger');
     assessor.required = true;
-    operation.onchange = loadCandidates;
+    operation.onchange = () => {
+      updateReasonLabel();
+      loadCandidates();
+    };
     assessor.onchange = updateConfirm;
   }
-  const reason = field('textarea', 'change-reason', 'Zakelijke reden');
+  const reason = field('textarea', 'change-reason', 'Reden');
+  const reasonLabel = controls.querySelector('label[for="change-reason"]');
   reason.rows = 3;
   reason.required = true;
   reason.oninput = updateConfirm;
+  function updateReasonLabel() {
+    if (!terminating) reasonLabel.textContent = operation.value === 'correct' ? 'Reden van correctie' : 'Reden van vervanging';
+  }
+  updateReasonLabel();
   const status = add('p', '', form);
   status.setAttribute('role', 'status');
   status.tabIndex = -1;
@@ -139,7 +147,10 @@ export function openAssignmentChange({ client, context, session, participations,
   let busy = false, submitted = false, completed = false;
   let candidateRequest, candidates = [];
   const selected = () => rows.filter(row => checked.has(row.participationId));
-  const close = () => { if (dialog.open) dialog.close(); };
+  const close = () => {
+    if (dialog.open) dialog.close();
+    release();
+  };
   const assertCurrent = () => {
     scope.assertCurrent();
     if (!dialog.open) throw new DOMException('Het dialoogvenster is gesloten.', 'AbortError');
@@ -152,14 +163,19 @@ export function openAssignmentChange({ client, context, session, participations,
   };
   document.addEventListener('keydown', blockBusyEscape, true);
   scope.signal.addEventListener('abort', close, { once: true });
-  dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
-  dialog.addEventListener('close', () => {
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (!busy) close();
+  });
+  dialog.addEventListener('close', release, { once: true });
+  function release() {
+    if (!dialog.isConnected) return;
     candidateRequest?.abort();
     document.removeEventListener('keydown', blockBusyEscape, true);
     scope.signal.removeEventListener('abort', close);
     dialog.remove();
     if (!completed && !scope.signal.aborted && trigger?.isConnected) trigger.focus();
-  }, { once: true });
+  }
   dialog.addEventListener('keydown', event => {
     if (event.key !== 'Tab') return;
     const focusable = [...dialog.querySelectorAll('button, select, input, textarea')].filter(el => !el.matches(':disabled'));
@@ -181,7 +197,7 @@ export function openAssignmentChange({ client, context, session, participations,
       all.checked = checked.size === rows.length;
       all.indeterminate = !!checked.size && !all.checked;
     }
-    count.textContent = `${checked.size} ${checked.size === 1 ? 'deelname' : 'deelnames'} voor bevestiging`;
+    count.textContent = rows.length > 1 ? `${checked.size} geselecteerd` : '';
     if (terminating) {
       status.textContent = checked.size ? '' : 'Selecteer minstens één deelname.';
       updateConfirm();

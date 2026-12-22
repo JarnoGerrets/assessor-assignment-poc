@@ -1,4 +1,6 @@
-﻿using AssessorAssignment.Infrastructure.Persistence;
+﻿using AssessorAssignment.Domain.Services;
+using AssessorAssignment.Infrastructure.Assignments;
+using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Queries;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +17,8 @@ public static class DependencyInjection
         services.AddScoped<SessionQueries>();
         services.AddScoped<ParticipationQueries>();
         services.AddScoped<CandidateQueries>();
+        services.AddScoped<AssignmentEligibilityService>();
+        services.AddScoped<AssignmentWriter>();
 
         return services;
     }

@@ -5,6 +5,8 @@ namespace AssessorAssignment.Infrastructure.Queries.Models;
 public sealed record CandidateContext
 {
     public Guid ParticipationId { get; init; }
+    public Guid StudentId { get; init; }
+    public Guid SessionId { get; init; }
     public Guid AssessmentId { get; init; }
 
     public EnrollmentStatus EnrollmentStatus { get; init; }

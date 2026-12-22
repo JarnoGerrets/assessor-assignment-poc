@@ -1,10 +1,10 @@
-# Read-only source APIs and typed clients
+# Domain-scoped source APIs and typed clients
 
 ## Source ownership
 
-StudentPublisher owns education, enrolment and student facts. AssessorPublisher owns staff, certification and assessment relationships. Each program can either publish the existing fixture events or serve HTTP. Both modes use the same immutable [SimulationData](../mocks/SimulationData) identifiers and records. Publishing or replaying an event does not mutate the fixture.
+StudentPublisher owns education, enrolment and student facts. AssessorPublisher owns staff, certification and assessment relationships. Each program serves HTTP with optional [live mutation and publication](demo/mutations.md), or publishes the initial fixture and exits. Both modes use the same immutable [SimulationData](../mocks/SimulationData) identifiers and records. Publishing or replaying an event does not mutate the fixture.
 
-[Phase 2](phase-2.md) uses these typed clients throughout central reads, validation and assignment writes. Assignment decisions, progress, history, revisions, audit and outbox remain central. There is no source database, response cache, background refresh or local fallback. Optional listeners continue to maintain the old import tables until phase 3.
+[Phase 2](phase-2.md) uses these typed clients throughout central reads, validation and assignment writes. Assignment decisions, progress, history, revisions, audit and outbox remain central. There is no source database, response cache, background refresh or local fallback. Optional [event listeners](phase-3.md) recheck active assignments.
 
 ## Run locally
 
@@ -44,7 +44,7 @@ $env:Sources__Assessor__TimeoutSeconds = '10'
 dotnet run --project .\src\AssessorAssignment.Api --launch-profile http
 ```
 
-[appsettings.json](../src/AssessorAssignment.Api/appsettings.json) defaults to 5181 and 5182, with a 10-second timeout per request. Addresses must be absolute HTTP(S) URLs without credentials, query or fragment. Timeouts accept 1 to 300 seconds. The central HTTP profile listens on 5140. It can start with empty source tables. For legacy import tests only see [student ingestion](student-listener.md) and [assessor ingestion](assessor-listener.md).
+[appsettings.json](../src/AssessorAssignment.Api/appsettings.json) defaults to 5181 and 5182, with a 10-second timeout per request. Addresses must be absolute HTTP(S) URLs without credentials, query or fragment. Timeouts accept 1 to 300 seconds. The central HTTP profile listens on 5140. No source tables or broker are required.
 
 To publish with the existing broker configuration, use the commands without `serve`. These send 900 and 100 events respectively and exit.
 
@@ -55,7 +55,7 @@ dotnet run --project .\mocks\AssessorPublisher
 
 ## Routes
 
-Both hosts serve `GET /health` and `GET /openapi/v1.json`. All business paths below are relative to **`/api/domains/{domainId}`**. Use nonempty UUIDs in hyphenated form. All POSTs are read-only lookups. JSON bodies keep sets of keys out of URL length limits and access logs.
+Both hosts serve `GET /health` and `GET /openapi/v1.json`. All business paths below are relative to **`/api/domains/{domainId}`**. Use nonempty UUIDs in hyphenated form. POSTs under this domain prefix are read-only lookups. JSON bodies keep sets of keys out of URL length limits and access logs.
 
 | Source | Method | Suffix | Typed client method | Returned facts |
 | --- | --- | --- | --- | --- |

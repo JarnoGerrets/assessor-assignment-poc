@@ -1,39 +1,12 @@
 # First assignment walkthrough (POC-16, #28)
 
-For the current branch follow the [phase 2 startup instructions](../phase-2.md#start-without-an-import) and continue at browser step 5. Sessions are available without import. The setup and counts below record the earlier broker-based run.
+Start the three hosts with a fresh file as described in the [README](../../README.md). No fixture publication is needed.
 
-Bas tested commit `6f6aaec` on 22 December 2026 using the local Service Bus emulator, the API in Development, SQLite and the default HTTP frontend. The browser steps were performed manually. The API and database were checked separately before and after the final restart.
-
-## Reproduce the run
-
-Follow the [local setup](../../README.md) first. Use a fresh database for each independent run. Keep the same database when restarting the API. The recorded run used `poc-28-test.db`.
-
-1. Start Docker Desktop. In PowerShell from the repository root, run `.\setup.ps1`. Verify that `http://localhost:5300/health` reports `healthy`. The script sets the emulator connection for this shell.
-2. In that shell, start the API as a background job so the publishers can use the same environment.
-
-```powershell
-$env:ConnectionStrings__DefaultConnection = "Data Source=poc-28-$([guid]::NewGuid()).db;Foreign Keys=True"
-$root = (Get-Location).Path
-$runApi = {
-    Set-Location $using:root
-    dotnet run --project src/AssessorAssignment.Api --launch-profile http
-}
-$apiJob = Start-Job -ScriptBlock $runApi
-```
-
-3. Wait until `Invoke-RestMethod http://localhost:5140/health` returns `Healthy`. Check that the five users initially have no sessions. Inspect startup errors with `Receive-Job $apiJob -Keep`.
-4. Run both publishers once in the same shell. Wait for processing to finish before checking totals.
-
-```powershell
-dotnet run --project mocks/StudentPublisher
-dotnet run --project mocks/AssessorPublisher
-```
-
-5. Open [the application](http://localhost:5140/) with the default HTTP adapter. Select Demo Technology. In S02 open **ASM-001 Java Programming, 4 January 2027 at 10:00 Amsterdam time**. The December session is completed and does not allow new assignments.
-6. In S03 select only STU-0002. Choose **Toewijzen** and confirm Assessor 001 in S04. Check the local result and transfer in S08. Return to participants and repeat for STU-0003 with Assessor 002.
-7. For the negative check below, keep STU-0004 unassigned. Run the request once. In the recorded run it was sent between the two successful assignments.
-8. Switch to Demo Business and verify that the Technology session is absent. Request the same participant list directly as Business. Switch back to Technology, reload, and compare the two assignments with the records in SQLite.
-9. Record the IDs, stop the API with `Stop-Job $apiJob` and start it again with `$apiJob = Start-Job -ScriptBlock $runApi` in the same shell. Wait for health, then reload without rerunning the publishers. Compare IDs within the run. A fresh database generates new assignment and event IDs.
+1. Open [the application](http://localhost:5140/) with the default HTTP adapter. Select Demo Technology. In S02 open **ASM-001 Java Programming, 4 January 2027 at 10:00 Amsterdam time**. The December session is completed and does not allow new assignments.
+2. In S03 select only STU-0002. Choose **Toewijzen** and confirm Assessor 001 in S04. Check the local result and transfer in S08. Return to participants and repeat for STU-0003 with Assessor 002.
+3. For the negative check below, keep STU-0004 unassigned. Run the request once. In the recorded run it was sent between the two successful assignments.
+4. Switch to Demo Business and verify that the Technology session is absent. Request the same participant list directly as Business. Switch back to Technology, reload, and compare the two assignments with the records in SQLite.
+5. Record the IDs, restart the API using the same database in window 3. Wait for health, then reload without rerunning the publishers. Compare IDs within the run. A fresh database generates new assignment and event IDs.
 
 ## Negative checks
 
@@ -60,12 +33,13 @@ Invoke-RestMethod "$base/sessions/$session/participations" -Headers $business
 
 | Check | Expected | Observed |
 |---|---|---|
-| Import | 900 student and assessment events plus 100 assessor events | 1,000 Applied, 600 participations across 30 sessions and 5 domains |
 | Initial session | 9 enrolled, no valid assignments | 0 of 9, notAssigned |
 | Two confirmations | Different qualified assessors, one revision each | STU-0002 → EMP-0001 and STU-0003 → EMP-0002, both revision 1 |
 | Invalid choice | EMP-0003 is certified but unqualified for ASM-001. No writes | HTTP 200, failed row with assessorNotQualified, revision 0, no event. All four table counts unchanged |
 | Business access | No access to Technology participants | HTTP 404 resourceNotFound before and after restart |
 | Reload and restart | Same two assignments and events, no duplicates | partiallyAssigned, 2 valid and 7 missing. Two rows each in Assignments, AssignmentAuditLogs, AssignmentRevisions and OutboxMessages |
+
+The recorded identifiers below are from Bas’s earlier run at `6f6aaec`.
 
 ### Identifiers before and after the final restart
 
@@ -76,7 +50,7 @@ Invoke-RestMethod "$base/sessions/$session/participations" -Headers $business
 
 Both audit actions were Created. Both transfers remained pendingPublication. Outbound publication and external feedback are outside this run.
 
-[FirstAssignmentTests](../../tests/AssessorAssignment.Tests/Api/FirstAssignmentTests.cs) exercises the API and handlers without a live broker or browser. Run it with `dotnet test AssessorAssignment.sln --filter FullyQualifiedName~FirstAssignmentTests`.
+[FirstAssignmentTests](../../tests/AssessorAssignment.Tests/Api/FirstAssignmentTests.cs) exercises the API with both HTTP sources without a live broker or browser. Run it with `dotnet test AssessorAssignment.sln --filter FullyQualifiedName~FirstAssignmentTests`.
 
 **Pending** — Jarno's independent replay of D01, D02 and D05. Record the version, date, actual results and any differences before final sign-off.
 

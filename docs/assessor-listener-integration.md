@@ -1,5 +1,7 @@
 # Issue #20 validation — 2026-12-18
 
+Historical import test only. See [phase 3](phase-3.md) for current evidence.
+
 Result: **PASS**. Implemented on `feature/poc-08-assessor-listener`, based on
 PR #49 / `feature/poc-06-student-listener` at
 `5932cde95e1dfe1e9f328f2fb6ed3b09a40f8ca0`. No dependency on PR #48.

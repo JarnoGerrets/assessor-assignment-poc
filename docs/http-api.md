@@ -4,6 +4,8 @@ Contract proposal for [issue #13](https://github.com/JarnoGerrets/assessor-assig
 
 ## Phase 2 implementation
 
+[Phase 3](phase-3.md) also uses the assignment writer for system terminations. The outbox records the final state. Dispatch, inbound feedback and controlled retries in section 6 remain backlog work.
+
 The current [central endpoints](../src/AssessorAssignment.Api/Endpoints) cover users, sessions, participants, candidates and assignment commands. Live participation detail and history endpoints are tracked separately in PR #68. See [phase 2](phase-2.md) for transaction boundaries, verification and the scope of each lookup.
 
 - `GET /api/sessions/{sessionId}/candidates?purpose=replace` also accepts `purpose=correct`. This read requires the demo user header and exactly one purpose. It returns `{ "items": [CandidatesResponse, ...], "totalCount": n }` with one entry per scoped participation. Match by participation ID. The individual rules, unavailable reasons and active-assignment exclusions apply to each entry. Unknown or foreign sessions return 404. Group dialogs use this endpoint to avoid a request per participant.

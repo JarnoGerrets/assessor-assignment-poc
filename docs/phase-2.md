@@ -2,6 +2,8 @@
 
 [Issue #71](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/71) · [Draft PR #70](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/70) · [Source contracts and configuration](source-apis.md)
 
+This is a historical report at [716e991](https://github.com/JarnoGerrets/assessor-assignment-poc/tree/716e991). For the current schema, event handling and commands see [phase 3](phase-3.md) and the [README](../README.md).
+
 ## Start without an import
 
 Use the .NET 10 SDK. Open three PowerShell windows at the repository root. Start the student and assessor servers in the first two, leaving both running.
@@ -14,7 +16,7 @@ dotnet run --project .\mocks\StudentPublisher -- serve
 dotnet run --project .\mocks\AssessorPublisher -- serve
 ```
 
-In window three, use a unique SQLite file. The Development launch profile applies all migrations before serving requests. The empty broker argument disables the optional import even if the shell has an emulator connection.
+In window three, use a unique SQLite file. The Development launch profile applies all migrations before serving requests. The empty broker argument disables the listeners even if the shell has an emulator connection.
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:5181/health
@@ -57,7 +59,7 @@ The central application counts valid assignments only for enrolled rows with bot
 
 The former endpoint-wide database snapshot filter is gone. Local reads that require multiple statements take short snapshots outside all network waits. Source facts are reused only within the request. SQLite and the two independent HTTP services have no shared snapshot or distributed commit. Source changes can occur between source calls or after validation, including during a long batch. Subsequent reads use the latest facts. A new write always validates again.
 
-See [central HTTP changes](http-api.md#phase-2-implementation) for error codes. Source exceptions never forward response bodies. Cancellation propagates. The incoming listeners still populate their own tables when enabled. Without a broker, reads and writes work and the outbox stays pending. The test does not claim delivery, external processing or feedback.
+See [central HTTP changes](http-api.md#phase-2-implementation) for error codes. Source exceptions never forward response bodies. Cancellation propagates. At this commit the listeners still populated their own tables. Without a broker, reads and writes work and the outbox stays pending. The test does not claim delivery, external processing or feedback.
 
 ## Database migration
 
@@ -101,10 +103,10 @@ The live fixture contained 29 enrolled participants and one withdrawal in the se
 | __EFMigrationsHistory | 3 | 3 | EF schema administration | Yes | No |
 | __EFMigrationsLock | 0 | 0 | EF migration lock | Yes | No |
 
-A separate controlled HTTP transport supplied **300 valid participations** to the real typed clients. The central API processed all 300 with two outbound HTTP requests. Group candidate lookup also used two for 300. The transport checks that no EF transaction is open on any call. Other tests change enrolment, session, profile, certification and qualification after selection, inject timeouts, outages, bad replies and cancellation, and verify rollback, concurrent creates and stale revisions. The [import regression](../tests/AssessorAssignment.Tests/Api/FirstAssignmentTests.cs) delivers 1,000 events, contradicts all seven local projections and still obtains the correct results from both live HTTP hosts.
+A separate controlled HTTP transport supplied **300 valid participations** to the real typed clients. The central API processed all 300 with two outbound HTTP requests. Group candidate lookup also used two for 300. The transport checks that no EF transaction is open on any call. Other tests change enrolment, session, profile, certification and qualification after selection, inject timeouts, outages, bad replies and cancellation, and verify rollback, concurrent creates and stale revisions. The [historical import regression](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/716e991/tests/AssessorAssignment.Tests/Api/FirstAssignmentTests.cs) delivers 1,000 events, contradicts all seven local projections and still obtains the correct results from both live HTTP hosts.
 
 ## Integration boundary and phase 3
 
 The branch at cutover includes the existing command loop, individual candidates, roster, session overview and user discovery. PRs #65, #67 and #68 were open. The distribution UI, additional batch policy and live S06 detail/history routes in those PRs are outside this change. The existing example and controlled browser flows still cover S06. Live history and audit are verified directly against the isolated database. When integrating other branches, retain the scoped HTTP lookups, redaction and local-only transactions.
 
-Phase 3 must review incoming listener recovery, inbox and position tracking, retire unused import handlers and projection types, adapt associated test fixtures, and migrate away from the seven legacy tables. Recheck internal relationships, database integrity, outgoing delivery and feedback, then complete end-to-end documentation and validation.
+[Phase 3](phase-3.md) supersedes this schema and the old import tests. The process test now checks the absence of all nine removed tables.

@@ -337,16 +337,19 @@ try {
     const { startApp } = await import('/js/app.js');
     const { createHttpAdapter } = await import('/js/client.js');
     window.participantSnapshots = {};
-    for (const name of ['participations-response', 'resit-participations-response', 'bulk-interrupted-participations-response', 'assignment-preserved-details-response']) {
+    for (const name of ['participations-response', 'resit-participations-response', 'bulk-interrupted-participations-response',
+      'assignment-preserved-details-response', 'assignment-preserved-history-response']) {
       participantSnapshots[name] = await (await fetch('/examples/' + name + '.json')).json();
     }
     window.participantRequests = [];
-    window.actionEvents = [];
-    document.querySelector('#page').addEventListener('participant-action', event => actionEvents.push(event.detail));
+    window.detailRequests = [];
+    window.serveDetailReturn = false;
     history.replaceState(null, '', '#toetsmomenten');
     window.participantApp = startApp({ adapter: createHttpAdapter({ fetchImpl: (path, options) => {
       if (path === '/api/users') return Promise.resolve(Response.json(fixture));
       if (path === '/api/sessions') return Promise.resolve(Response.json(snapshots['sessions-response']));
+      if (path.startsWith('/api/participations/')) return new Promise(resolve => detailRequests.push({ path, options, resolve }));
+      if (serveDetailReturn) return Promise.resolve(Response.json(mixedParticipants));
       return new Promise(resolve => participantRequests.push({ path, options, resolve }));
     } }) });
   })()`);
@@ -402,16 +405,55 @@ try {
   assert.equal(await evaluate(`document.querySelector('[data-action=replace]').disabled`), false);
   assert.equal(await evaluate(`document.querySelector('[data-action=terminate]').disabled`), false);
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.participant-actions button'), button => button.textContent)`),
-    ['Toewijzen', 'Vervangen / corrigeren', 'Beëindigen']);
+    ['Toewijzen', 'Beoordelaar wijzigen', 'Beëindigen']);
   assert.equal(await evaluate(`document.querySelector('[data-action=assign]').getAttribute('aria-describedby')`), 'participant-action-hint');
   assert.equal(await evaluate(`document.querySelectorAll('.participant-action-hint').length`), 1);
+  const assessorId = await evaluate(`mixedParticipants.items[0].activeAssignment.assessor.assessorId`);
+  await participantSearch('Ada', 'assigned', assessorId);
   await evaluate(`document.querySelector('tbody tr button').focus()`);
   assert.equal(await evaluate(`document.activeElement.textContent`), 'Details');
   await key(' ', 'Space', 32);
-  await waitFor(`actionEvents.length === 1`);
-  assert.equal(await evaluate(`actionEvents.at(-1).participations[0].revision`), 1);
-  assert.equal(await evaluate(`actionEvents.at(-1).sessionId`), mainSessionId);
-  assert.match(await evaluate(`document.querySelector('.participants').textContent`), /Details zijn in voorbereiding/);
+  await waitFor(`detailRequests.length === 1`);
+  const detailId = await evaluate(`mixedParticipants.items[0].participationId`);
+  assert.match(await evaluate(`document.querySelector('#page [role=status]').textContent`), /Deelname laden/);
+  await evaluate(`detailRequests[0].resolve(Response.json(participantSnapshots['assignment-preserved-details-response']));`);
+  await waitFor(`detailRequests.length === 2 && !!document.querySelector('.details-current')`);
+  assert.deepEqual(await evaluate(`detailRequests.map(({ path, options }) => [path, options.method, options.headers.get('X-Demo-User-Id')])`),
+    [[`/api/participations/${detailId}`, 'GET', names[0]], [`/api/participations/${detailId}/history`, 'GET', names[0]]]);
+  assert.match(await evaluate(`document.querySelector('.participation-details [role=status]').textContent`), /wijzigingsoverzicht laden/);
+  assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Alex Example.*Geldig/);
+  assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Ada Example.*HTTP-001.*Eerste poging.*Ingetekend/);
+  await evaluate(`detailRequests[1].resolve(Response.json({error: {code: 'resourceNotFound'}}, {status:404}));`);
+  await waitFor(`document.querySelector('.participation-details [role=alert]:not([hidden])')?.textContent.includes('wijzigingsoverzicht')`);
+  await evaluate(`document.querySelector('.participation-details [role=alert]:not([hidden]) + button').click()`);
+  await waitFor(`detailRequests.length === 3`);
+  await evaluate(`detailRequests[2].resolve(Response.json(participantSnapshots['assignment-preserved-details-response']));`);
+  await waitFor(`detailRequests.length === 4`);
+  await evaluate(`detailRequests[3].resolve(Response.json(participantSnapshots['assignment-preserved-history-response']));`);
+  await waitFor(`!!document.querySelector('.details-history tbody tr')`);
+  assert.equal(await evaluate(`document.querySelector('.details-audit tbody tr').cells[0].textContent`), 'Toegewezen');
+  await evaluate(`serveDetailReturn = true; document.querySelector('.participation-details .back-button').click()`);
+  await waitFor(`!!document.querySelector('.participants tbody tr')`);
+  assert.equal(await evaluate(`document.activeElement.textContent`), 'Details');
+  assert.equal(await evaluate(`participantApp.context.selections.size`), 1);
+  assert.deepEqual(await evaluate(`['search', 'status', 'assessor'].map(field => document.querySelector('#participant-' + field).value)`),
+    ['Ada', 'assigned', assessorId]);
+
+  await participantSearch('Ada', 'notAssigned');
+  await evaluate(`detailRequests.length = 0; document.querySelector('tbody button').click()`);
+  await waitFor(`detailRequests.length === 1`);
+  await evaluate(`detailRequests[0].resolve(Response.json({ session: mixedParticipants.session, participation: mixedParticipants.items[1] }))`);
+  await waitFor(`detailRequests.length === 2`);
+  await evaluate(`{ const { participationId, revision, student } = mixedParticipants.items[1];
+    detailRequests[1].resolve(Response.json({ participationId, revision, student, assignments: [], audit: [] })); }`);
+  await waitFor(`!!document.querySelector('.details-history')`);
+  assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Ada Example.*Herkansing/);
+  assert.match(await evaluate(`document.querySelector('.details-history').textContent`), /nog geen beoordelaars toegewezen/);
+  assert.match(await evaluate(`document.querySelector('.details-audit').textContent`), /nog geen wijzigingen/);
+  assert.equal(await evaluate(`document.querySelector('.participation-details [role=alert]:not([hidden])')`), null);
+  await evaluate(`document.querySelector('.participation-details .back-button').click()`);
+  await waitFor(`!!document.querySelector('.participants tbody tr')`);
+  await evaluate(`serveDetailReturn = false`);
   await participantSearch(' ADA ', 'notAssigned');
   assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 1);
   assert.match(await evaluate(`document.querySelector('.participant-toolbar').textContent`), /1.*buiten het huidige filter/);
@@ -444,6 +486,22 @@ try {
   assert.match(await evaluate(`document.querySelector('dialog[open] .change-participations').textContent`), /Eli Example/);
   await key('Escape', 'Escape', 27);
   await waitFor(`!document.querySelector('.change-dialog')`);
+  await participantSearch('Eli', 'withdrawn');
+  await evaluate(`detailRequests.length = 0; serveDetailReturn = true; document.querySelector('tbody button').click()`);
+  await waitFor(`detailRequests.length === 1`);
+  await evaluate(`detailRequests[0].resolve(Response.json({ session: mixedParticipants.session, participation: mixedParticipants.items.at(-1) }))`);
+  await waitFor(`detailRequests.length === 2 && !!document.querySelector('.details-current')`);
+  assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Eli Example.*Uitgetekend/);
+  assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Alex Example.*Ongeldig/);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.details-actions button'), button => button.textContent)`), ['Beëindigen']);
+  await evaluate(`document.querySelector('.details-actions button').click()`);
+  assert.match(await evaluate(`document.querySelector('dialog[open] .change-participations').textContent`), /Eli Example/);
+  await key('Escape', 'Escape', 27);
+  await waitFor(`!document.querySelector('.change-dialog')`);
+  assert.equal(await evaluate(`document.activeElement.textContent`), 'Beëindigen');
+  await evaluate(`detailRequests[1].resolve(Response.json({}, {status: 503})); document.querySelector('.participation-details .back-button').click()`);
+  await waitFor(`!!document.querySelector('.participants tbody tr')`);
+  await evaluate(`serveDetailReturn = false`);
   await participantSearch();
   assert.deepEqual(await selectAllState(), { checked: false, indeterminate: false, disabled: false });
   await evaluate(`document.querySelector('#participant-select-all').click(); document.querySelector('#participant-select-all').click()`);
@@ -517,7 +575,44 @@ try {
   await waitFor(`document.querySelector('.participants')?.textContent.includes('Geen deelnemers')`);
   assert.equal(await evaluate(`document.querySelector('.participant-meta progress') === null`), true);
   await screenshot('s03-empty-session.png');
+  await evaluate(`{ const selector = document.querySelector('#user'); selector.selectedIndex = 0; selector.dispatchEvent(new Event('change'));
+    serveDetailReturn = true; participantApp.context.navigate('toetsmomenten', mixedParticipants.session.sessionId); }`);
+  await waitFor(`!!document.querySelector('.participants tbody tr')`);
+  const reopenDetails = () => evaluate(`detailRequests.length = 0; document.querySelector('.participants tbody button').click()`);
+  await reopenDetails();
+  await waitFor(`detailRequests.length === 1`);
+  await evaluate(`{
+    const snapshot = structuredClone(participantSnapshots['assignment-preserved-details-response']);
+    snapshot.session.domain = fixture.items[1].domain;
+    detailRequests[0].resolve(Response.json(snapshot));
+  }`);
+  await waitFor(`document.querySelector('.participation-details [role=alert]:not([hidden])')?.textContent.includes('deelnamegegevens')`);
+  assert.equal(await evaluate(`detailRequests.length`), 1);
+  assert.equal(await evaluate(`document.querySelector('#page').textContent.includes('Ada Example')`), false);
+
+  await evaluate(`detailRequests.length = 0; document.querySelector('.participation-details [role=alert]:not([hidden]) + button').click()`);
+  await waitFor(`detailRequests.length === 1`);
+  await evaluate(`detailRequests[0].resolve(Response.json(participantSnapshots['assignment-preserved-details-response']))`);
+  await waitFor(`detailRequests.length === 2 && !!document.querySelector('.details-current')`);
+  await evaluate(`{ const selector = document.querySelector('#user'); selector.selectedIndex = 1; selector.dispatchEvent(new Event('change')); }`);
+  assert.equal(await evaluate(`detailRequests[1].options.signal.aborted`), true);
+  await evaluate(`detailRequests[1].resolve(Response.json(participantSnapshots['assignment-preserved-history-response']));`);
+  await waitFor(`!!document.querySelector('#session-search')`);
+  assert.equal(await evaluate(`document.querySelector('.participation-details') === null && !document.querySelector('#page').textContent.includes('Ada Example')`), true);
+
+  await evaluate(`{ const selector = document.querySelector('#user'); selector.selectedIndex = 0; selector.dispatchEvent(new Event('change'));
+    participantApp.context.navigate('toetsmomenten', mixedParticipants.session.sessionId); }`);
+  await waitFor(`!!document.querySelector('.participants tbody tr')`);
+  await reopenDetails();
+  await waitFor(`detailRequests.length === 1`);
+  await evaluate(`{ const selector = document.querySelector('#user'); selector.selectedIndex = 1; selector.dispatchEvent(new Event('change')); }`);
+  assert.equal(await evaluate(`detailRequests[0].options.signal.aborted`), true);
+  await evaluate(`detailRequests[0].resolve(Response.json(participantSnapshots['assignment-preserved-details-response']));`);
+  await waitFor(`!!document.querySelector('#session-search')`);
+  assert.equal(await evaluate(`detailRequests.length`), 1);
+  assert.equal(await evaluate(`document.querySelector('.participation-details') === null && !document.querySelector('#page').textContent.includes('Ada Example')`), true);
   await evaluate(`participantApp.dispose()`);
+  console.log('PASS: S06 HTTP routes and user header, unavailable history retry, focus return and delayed previous-domain details/history isolation');
   console.log('PASS: S03 SessionId HTTP reads, assigned/unassigned/withdrawn/resit rows, separate attempts, combined filters, explicit/visible/hidden selection, action boundaries, errors, incomplete/empty data and stale session/user isolation');
 
   // Empty discovery, retry, and navigation during slow discovery use the real app.

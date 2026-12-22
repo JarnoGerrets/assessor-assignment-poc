@@ -52,7 +52,7 @@ export function createExampleAssignments({ sourceFacts, exampleClock }) {
   const studentRefs = students.map(row => ({ studentId: row.studentId, studentNumber: row.studentNumber, displayName: named(row) }));
   const studentById = byId(studentRefs, 'studentId');
   const states = new Map(participations.map(row => [row.participationId, {
-    row, revision: 0, assignments: [], transfer: transfer(row.participationId, 0, null, null),
+    row, revision: 0, assignments: [], audit: [], transfer: transfer(row.participationId, 0, null, null),
   }]));
   const rowsForSession = id => [...states.values()].filter(state => state.row.sessionId === id);
   const assessmentFor = session => assessmentById.get(session.assessmentId);
@@ -161,14 +161,22 @@ export function createExampleAssignments({ sourceFacts, exampleClock }) {
     const { participationId } = state.row;
     const replacement = assessor ? { assignmentId: crypto.randomUUID(), participationId, assessor: assessorRef(assessor),
       startedAt: occurredAt, assignedBy: actor, endedAt: null, endedBy: null, endReason: null } : null;
+    const reason = action === 'assign' ? null : item.reason.trim();
+    const auditAction = { assign: 'created', terminate: 'terminated', replace: item.kind === 'correct' ? 'corrected' : 'replaced' }[action];
+    const audit = {
+      auditId: crypto.randomUUID(), assignmentId: (replacement ?? current).assignmentId,
+      action: auditAction, actor, occurredAt, reason, sourceEventId: null,
+    };
+    const nextRevision = state.revision + 1;
+    const nextTransfer = transfer(participationId, nextRevision, crypto.randomUUID(), occurredAt);
     if (current) state.assignments[state.assignments.length - 1] = {
-      ...current, endedAt: occurredAt, endedBy: actor, endReason: item.reason.trim(),
+      ...current, endedAt: occurredAt, endedBy: actor, endReason: reason,
     };
     if (replacement) state.assignments.push(replacement);
-    state.revision++;
-    state.transfer = transfer(participationId, state.revision, crypto.randomUUID(), occurredAt);
-    const message = { assign: 'created', terminate: 'terminated', replace: item.kind === 'correct' ? 'corrected' : 'replaced' }[action];
-    return rowResult(state, rowIndex, 'processed', null, message);
+    state.audit.push(audit);
+    state.revision = nextRevision;
+    state.transfer = nextTransfer;
+    return rowResult(state, rowIndex, 'processed', null, auditAction);
   }
 
   return {
@@ -183,6 +191,18 @@ export function createExampleAssignments({ sourceFacts, exampleClock }) {
       if (!inDomain(session, user)) return null;
       const items = sessionRows(session);
       return { session: sessionSummary(session, items), ...collection(items), asOf: asOf() };
+    },
+    details(id, user) {
+      const state = states.get(id.toLowerCase());
+      const session = sessionById.get(state?.row.sessionId);
+      if (!inDomain(session, user)) return null;
+      return { session: sessionSummary(session, sessionRows(session)), participation: participation(state, session), asOf: asOf() };
+    },
+    history(id, user) {
+      const state = states.get(id.toLowerCase());
+      if (!inDomain(sessionById.get(state?.row.sessionId), user)) return null;
+      const { row, revision, assignments, audit } = state;
+      return { participationId: row.participationId, student: studentById.get(row.studentId), revision, assignments, audit };
     },
     candidates(id, purpose, user) {
       const state = states.get(id.toLowerCase());

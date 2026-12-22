@@ -1,4 +1,4 @@
-import { failureLabels } from './assign.js';
+import { failureLabels } from './results.js';
 import { sessionTime } from './moments.js';
 
 const labels = {
@@ -6,8 +6,17 @@ const labels = {
   correct: 'Beoordelaar corrigeren',
   terminate: 'Toewijzing beëindigen',
 };
+const changeTypes = {
+  replace: ['Vervanging', 'De oorspronkelijke toewijzing was correct, maar de omstandigheden zijn gewijzigd.'],
+  correct: ['Correctie', 'De oorspronkelijke toewijzing was onjuist.'],
+};
 
 export function changeAvailability(rows, kind) {
+  if (kind === 'change') {
+    const reasons = Object.keys(changeTypes).map(type => changeAvailability(rows, type));
+    if (reasons.some(reason => !reason)) return '';
+    return reasons[0] === reasons[1] ? reasons[0] : 'Beoordelaar wijzigen is voor deze selectie niet beschikbaar.';
+  }
   if (!Object.hasOwn(labels, kind)) return 'Onbekende actie.';
   if (!rows.length) return 'Selecteer eerst deelnemers.';
   if (rows.some(row => !row.activeAssignment?.assignmentId)) return 'Kies voor wijzigen of beëindigen deelnemers met een beoordelaar.';
@@ -59,7 +68,7 @@ export function openAssignmentChange({ client, context, session, participations,
     return element;
   };
   const terminating = kind === 'terminate';
-  add('h2', terminating ? labels.terminate : 'Beoordelaar vervangen of corrigeren').id = 'change-title';
+  add('h2', terminating ? labels.terminate : 'Beoordelaar wijzigen').id = 'change-title';
   add('p', `${session.assessment.code} – ${session.assessment.name} · ${sessionTime(session)}`);
   if (terminating) {
     add('p', 'Na beëindiging hebben de geselecteerde deelnemers geen beoordelaar meer. Ze krijgen geen vervanger.').className = 'notice warning';
@@ -68,9 +77,9 @@ export function openAssignmentChange({ client, context, session, participations,
   const controls = add('fieldset', '', form);
   controls.className = 'change-controls';
   add('legend', 'Wijziging beoordelen', controls).className = 'sr';
-  const field = (tag, id, label) => {
-    add('label', label, controls).htmlFor = id;
-    const input = add(tag, '', controls);
+  const field = (tag, id, label, parent) => {
+    add('label', label, parent).htmlFor = id;
+    const input = add(tag, '', parent);
     input.id = id;
     return input;
   };
@@ -114,28 +123,37 @@ export function openAssignmentChange({ client, context, session, participations,
   };
   const count = add('p', '', controls);
   count.setAttribute('role', 'status');
-  let operation, assessor;
+  const typeChoices = [];
+  let assessor;
   if (!terminating) {
-    operation = field('select', 'change-kind', 'Wijziging');
-    operation.append(new Option('Vervangen', 'replace'), new Option('Corrigeren', 'correct'));
-    operation.value = kind;
-    assessor = field('select', 'change-assessor', 'Bevoegde vervanger');
+    const types = add('fieldset', '', controls);
+    types.className = 'change-types';
+    add('legend', 'Waarom wordt de beoordelaar gewijzigd?', types);
+    for (const [type, [title, description]] of Object.entries(changeTypes)) {
+      const label = add('label', '', types);
+      const choice = add('input', '', label);
+      choice.type = 'radio';
+      choice.name = 'change-kind';
+      choice.value = type;
+      const text = add('span', '', label);
+      add('strong', title, text);
+      add('small', description, text);
+      choice.onchange = loadCandidates;
+      typeChoices.push(choice);
+    }
+  }
+  const fields = add('div', '', controls);
+  fields.className = 'change-fields';
+  fields.hidden = !terminating;
+  if (!terminating) {
+    assessor = field('select', 'change-assessor', 'Nieuwe beoordelaar', fields);
     assessor.required = true;
-    operation.onchange = () => {
-      updateReasonLabel();
-      loadCandidates();
-    };
     assessor.onchange = updateConfirm;
   }
-  const reason = field('textarea', 'change-reason', 'Reden');
-  const reasonLabel = controls.querySelector('label[for="change-reason"]');
+  const reason = field('textarea', 'change-reason', terminating ? 'Reden' : 'Toelichting', fields);
   reason.rows = 3;
   reason.required = true;
   reason.oninput = updateConfirm;
-  function updateReasonLabel() {
-    if (!terminating) reasonLabel.textContent = operation.value === 'correct' ? 'Reden van correctie' : 'Reden van vervanging';
-  }
-  updateReasonLabel();
   const status = add('p', '', form);
   status.setAttribute('role', 'status');
   status.tabIndex = -1;
@@ -147,6 +165,7 @@ export function openAssignmentChange({ client, context, session, participations,
   let busy = false, submitted = false, completed = false;
   let candidateRequest, candidates = [];
   const selected = () => rows.filter(row => checked.has(row.participationId));
+  const operation = () => typeChoices.find(choice => choice.checked)?.value;
   const close = () => {
     if (dialog.open) dialog.close();
     release();
@@ -178,7 +197,7 @@ export function openAssignmentChange({ client, context, session, participations,
   }
   dialog.addEventListener('keydown', event => {
     if (event.key !== 'Tab') return;
-    const focusable = [...dialog.querySelectorAll('button, select, input, textarea')].filter(el => !el.matches(':disabled'));
+    const focusable = [...dialog.querySelectorAll('button, select, input, textarea')].filter(el => !el.matches(':disabled') && !el.closest('[hidden]'));
     const index = focusable.indexOf(document.activeElement);
     if (index < 0 || (event.shiftKey ? index === 0 : index === focusable.length - 1)) {
       event.preventDefault();
@@ -202,6 +221,10 @@ export function openAssignmentChange({ client, context, session, participations,
       status.textContent = checked.size ? '' : 'Selecteer minstens één deelname.';
       updateConfirm();
     } else {
+      for (const choice of typeChoices) {
+        choice.disabled = !!changeAvailability(selected(), choice.value);
+        if (choice.disabled) choice.checked = false;
+      }
       loadCandidates();
     }
   }
@@ -211,11 +234,16 @@ export function openAssignmentChange({ client, context, session, participations,
     candidateRequest = new AbortController();
     const { signal } = candidateRequest;
     const selection = selected();
-    const purpose = operation.value;
+    const purpose = operation();
     candidates = [];
     assessor.replaceChildren(new Option('Kies een beoordelaar', ''));
     assessor.disabled = true;
+    fields.hidden = reason.disabled = !purpose;
     updateConfirm();
+    if (!purpose) {
+      status.textContent = checked.size ? changeAvailability(selection, kind) : 'Selecteer minstens één deelname.';
+      return;
+    }
     const unavailable = changeAvailability(selection, purpose);
     if (unavailable) {
       status.textContent = unavailable;
@@ -235,7 +263,7 @@ export function openAssignmentChange({ client, context, session, participations,
       candidates = lists[0].filter(candidate => lists.every(list => list.some(item => item.assessorId === candidate.assessorId)));
       for (const candidate of candidates) assessor.add(new Option(candidate.displayName, candidate.assessorId));
       assessor.disabled = !candidates.length;
-      status.textContent = candidates.length ? '' : 'Geen bevoegde vervanger beschikbaar voor alle geselecteerde deelnames.';
+      status.textContent = candidates.length ? '' : 'Geen nieuwe beoordelaar beschikbaar voor alle geselecteerde deelnames.';
     } catch (error) {
       if (!signal.aborted && !scope.signal.aborted && dialog.open) status.textContent = error.message;
     }
@@ -250,13 +278,19 @@ export function openAssignmentChange({ client, context, session, participations,
     controls.disabled = cancel.disabled = true;
     status.textContent = 'Wijziging registreren…';
     status.focus();
-    const action = terminating ? kind : operation.value;
-    const items = selected().map(row => ({
+    const action = terminating ? kind : operation();
+    const confirmedRows = selected();
+    const candidate = candidates.find(item => item.assessorId === assessor?.value);
+    const items = confirmedRows.map(row => ({
       participationId: row.participationId,
       expectedActiveAssignmentId: row.activeAssignment.assignmentId,
       expectedRevision: row.revision,
       reason: reason.value.trim(),
-      ...(terminating ? {} : { kind: action, replacementAssessorId: assessor.value }),
+      ...(terminating ? {} : { kind: action, replacementAssessorId: candidate.assessorId }),
+    }));
+    const assessors = confirmedRows.map(row => ({
+      previous: row.activeAssignment.assessor?.displayName,
+      next: candidate?.displayName,
     }));
     let result = null, message;
     try {
@@ -271,7 +305,7 @@ export function openAssignmentChange({ client, context, session, participations,
       message = `Uitkomst niet bevestigd. ${error.message} Controleer de actuele gegevens voordat u opnieuw bevestigt.`;
     }
     try {
-      const destination = await onResult(result, message, { kind: action, items });
+      const destination = await onResult(result, message, { kind: action, items, assessors });
       assertCurrent();
       completed = true;
       close();

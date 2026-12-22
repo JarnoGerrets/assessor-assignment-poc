@@ -1,17 +1,6 @@
-import { transferLabels } from './results.js';
-﻿import { sessionTime } from './moments.js';
+import { failureLabels, transferLabels } from './results.js';
+import { sessionTime } from './moments.js';
 
-export const failureLabels = Object.freeze({
-  revisionConflict: 'De deelname is gewijzigd. Controleer de actuele gegevens en bevestig opnieuw.',
-  assessorNotQualified: 'Deze beoordelaar is niet meer bevoegd voor deze toets.',
-  assessorNotCertified: 'Deze beoordelaar is niet meer gecertificeerd.',
-  participationNotEnrolled: 'De student is niet meer ingetekend.',
-  assignmentAlreadyExists: 'Er bestaat al een actieve toewijzing.',
-  resourceNotFound: 'De deelname is niet beschikbaar.',
-  missingSourceData: 'Benodigde brongegevens ontbreken.',
-  sessionCancelled: 'Dit toetsmoment is geannuleerd.', sessionCompleted: 'Dit toetsmoment is afgerond.',
-  assessorNotFound: 'Deze beoordelaar is niet beschikbaar.',
-});
 export function resultMessage(result) {
   const row = result.results?.[0];
   if (!row) throw new Error('Ongeldig verwerkingsantwoord.');
@@ -70,19 +59,24 @@ export function openAssignment({ client, context, session, participation, onResu
     status.textContent = response.items.length ? 'Kies een beoordelaar en bevestig de toewijzing.' : 'Geen bevoegde beoordelaars beschikbaar.';
   }).catch(error => { if (!closed && !scope.signal.aborted) status.textContent = `Beoordelaars laden mislukt. ${error.message}`; });
   confirm.onclick = async () => {
-    if (busy || confirm.disabled || !candidates?.items.some(item => item.assessorId === select.value)) return;
+    const candidate = candidates?.items.find(item => item.assessorId === select.value);
+    if (busy || confirm.disabled || !candidate) return;
     busy = true; confirm.disabled = true; cancel.disabled = true; select.disabled = true;
     status.textContent = 'Toewijzing registreren…';
+    const items = [{ participationId: participation.participationId, assessorId: candidate.assessorId, expectedRevision: candidates.currentRevision }];
     let result = null, message;
     try {
-      result = await client.assign([{ participationId: participation.participationId, assessorId: select.value, expectedRevision: candidates.currentRevision }]);
-      scope.assertCurrent(); message = resultMessage(result);
+      const response = await client.assign(items);
+      scope.assertCurrent();
+      message = resultMessage(response);
+      result = response;
     } catch (error) {
       if (scope.signal.aborted) return;
       message = `Uitkomst niet bevestigd. ${error.message} De actuele gegevens zijn opnieuw opgehaald; controleer deze voordat u opnieuw toewijst.`;
     }
     try {
-      const refreshed = await onResult(result, message); scope.assertCurrent(); close();
+      const refreshed = await onResult(result, message, { kind: 'assign', items, assessors: [{ next: candidate.displayName }] });
+      scope.assertCurrent(); close();
       const action = refreshed?.querySelector('[data-action="assign"]:not(:disabled)');
       (action || refreshed)?.focus();
     } catch (error) {

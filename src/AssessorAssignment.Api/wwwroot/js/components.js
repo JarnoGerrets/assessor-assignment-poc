@@ -11,13 +11,22 @@ export function loadingState(message = 'Gegevens laden…') {
   return node;
 }
 
-export function backButton(label) {
-  const button = element('button', null, 'back-button');
-  button.type = 'button';
+export function backButton(label, href) {
+  const button = element(href ? 'a' : 'button', null, 'back-button');
+  if (href) button.href = href;
+  else button.type = 'button';
   const arrow = element('span', null, 'back-arrow');
   arrow.setAttribute('aria-hidden', 'true');
   button.append(arrow, label);
   return button;
+}
+
+export function detailFact(label, value) {
+  const field = element('div');
+  const description = element('dd');
+  description.append(value);
+  field.append(element('dt', label), description);
+  return field;
 }
 
 export function emptyState(title, message) {

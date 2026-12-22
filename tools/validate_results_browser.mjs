@@ -93,7 +93,9 @@ try {
     assert.ok(await evaluate(`!!document.querySelector('.processing-results [role=status]')`));
     if (name === 'bulk-result') {
       assert.equal(await evaluate(`document.querySelectorAll('tbody input:not(:disabled)').length`),1);
+      assert.equal(await evaluate(`document.querySelector('.result-actions').hidden`),true);
       await evaluate(`document.querySelector('tbody input:not(:disabled)').click()`);
+      assert.equal(await evaluate(`document.querySelector('.result-actions').hidden`),false);
       assert.equal(await evaluate(`document.querySelector('.result-actions button').disabled`),false);
       assert.match(await evaluate(`document.querySelector('[data-failed]').textContent`),/niet meer bevoegd/);
       assert.equal(await evaluate(`document.querySelector('.result-disclosure').open`),false);
@@ -117,6 +119,9 @@ try {
       assert.equal(await evaluate(`document.querySelector('#result-title').textContent`),'Toewijzing verwerkt');
       const transfer = name === 'awaiting' ? 'Wacht op terugmelding' : 'Externe verwerking mislukt';
       assert.match(await evaluate(`document.querySelector('.result-facts').textContent`),new RegExp(transfer));
+      const tone = name === 'awaiting' ? 'warning' : 'negative';
+      assert.equal(await evaluate(`document.querySelector('.result-facts .tone-${tone}').textContent`),transfer);
+      assert.ok(await evaluate(`document.querySelector('.result-heading .tone-positive')`));
       assert.equal(await evaluate(`document.querySelectorAll('tbody input:not(:disabled)').length`),0);
     }
     await screenshot('s08-'+name+'.png');

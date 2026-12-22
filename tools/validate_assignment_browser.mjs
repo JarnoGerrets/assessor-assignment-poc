@@ -88,6 +88,9 @@ try {
   await evaluate(`document.querySelector('tbody input').click(); document.querySelector('[data-action=assign]').focus(); document.querySelector('[data-action=assign]').click()`);
   await waitFor(`document.querySelector('#assignment-assessor')?.options.length === 4`);
   assert.equal(await evaluate(`document.querySelector('dialog .primary').disabled`), true);
+  assert.equal(await evaluate(`document.querySelector('.assignment-dialog-actions .primary').textContent`), 'Beoordelaar toewijzen');
+  assert.match(await evaluate(`document.querySelector('.assignment-dialog-heading').textContent`), /HTTP-SYS.*21 dec 2026, 10:00/);
+  assert.match(await evaluate(`document.querySelector('.assignment-person').textContent`), /Ada Example.*HTTP-001/);
   await screenshot('s04-candidates.png');
   await key('Tab', 'Tab', 9);
   assert.equal(await evaluate(`document.activeElement.closest('dialog') !== null`), true);
@@ -289,6 +292,7 @@ try {
   await evaluate(`document.querySelector('[name=change-kind]').focus()`);
   await key(' ', 'Space', 32);
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 3`);
+  assert.equal(await evaluate(`document.querySelector('.change-dialog .primary').textContent`), 'Beoordelaar vervangen');
   assert.match(await evaluate(`document.querySelector('.change-participations').textContent`), /Ada Example.*Alex Example/);
   assert.equal(await evaluate(`document.querySelector('#change-reason').labels[0].textContent`), 'Toelichting');
   await screenshot('poc20-after-s05-1920.png');
@@ -337,8 +341,9 @@ try {
   await evaluate(`document.querySelector('.clear-selection').click()`);
   await selectRow(0);
   await openAction('terminate');
-  assert.match(await evaluate(`document.querySelector('.change-dialog').textContent`), /geen beoordelaar meer.*geen vervanger.*Ada Example.*Blair Example/s);
-  assert.equal(await evaluate(`document.querySelector('#change-reason').labels[0].textContent`), 'Reden');
+  assert.match(await evaluate(`document.querySelector('.change-dialog').textContent`), /deze deelnemer geen beoordelaar meer.*Ada Example.*Blair Example/s);
+  assert.equal(await evaluate(`document.querySelector('#change-reason').labels[0].textContent`), 'Toelichting');
+  assert.equal(await evaluate(`document.querySelector('.assignment-dialog-actions .primary.destructive').textContent`), 'Toewijzing beëindigen');
   assert.equal(await evaluate(`document.querySelector('.change-dialog .primary').getBoundingClientRect().bottom < innerHeight`), true);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
   await screenshot('poc18-after-s07-1920.png');
@@ -353,6 +358,7 @@ try {
   await detailAction('Beoordelaar wijzigen');
   await chooseType('correct');
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 3`);
+  assert.equal(await evaluate(`document.querySelector('.change-dialog .primary').textContent`), 'Toewijzing corrigeren');
   assert.equal(await evaluate(`document.querySelector('#change-reason').labels[0].textContent`), 'Toelichting');
   await chooseCandidate('Casey Example');
   await changeReason('De eerste keuze was onjuist.');
@@ -420,6 +426,7 @@ try {
   await evaluate(`document.querySelector('#participant-select-all').click()`);
   await openAction('terminate');
   assert.equal(await evaluate(`document.querySelectorAll('.change-participations input:checked').length`), 3);
+  assert.match(await evaluate(`document.querySelector('.assignment-consequence').textContent`), /de geselecteerde deelnemers geen beoordelaar meer/);
   await changeReason('Het toetsmoment vervalt.');
   await confirmChange();
   await expectProcessed(3, '3 van de 3 toewijzingen verwerkt', { names: ['Blair Example', 'Blair Example', 'Alex Example'] });
@@ -671,6 +678,45 @@ try {
   assert.equal(await evaluate(`httpChanges[5].body.items[0].assessorId`), await evaluate(`changeFixtures['candidates-response'].items[0].assessorId`));
   await evaluate(`httpChanges[5].resolve(Response.json(changeFixtures['assignment-result']))`);
   await expectProcessed(1, 'Beoordelaar succesvol toegewezen', { names: ['Alex Example'] });
+
+  await evaluate(`(async () => {
+    const { openAssignmentChange } = await import('/js/change.js');
+    const base = group.items[1];
+    const participations = Array.from({ length: 25 }, (_, index) => {
+      const participationId = crypto.randomUUID();
+      return { ...base, participationId,
+        student: { ...base.student, displayName: 'Alexandra van der Meulen-de Vries ' + (index + 1) },
+        activeAssignment: { ...base.activeAssignment, participationId, assignmentId: crypto.randomUUID(),
+          assessor: { ...base.activeAssignment.assessor, displayName: 'Christiaan van Vollenhoven-van Leeuwen' } } };
+    });
+    const items = changeFixtures['candidates-response'].items;
+    const client = { getCandidates: async (id, purpose) => {
+      const row = participations.find(item => item.participationId === id);
+      return { participationId: id, purpose, items, totalCount: items.length, currentRevision: row.revision,
+        activeAssignmentId: row.activeAssignment.assignmentId };
+    } };
+    openAssignmentChange({ client, context: groupApp.context, session: group.session, participations, kind: 'change' });
+  })()`);
+  await chooseType('replace');
+  await waitFor(`document.querySelector('#change-assessor')?.options.length > 1`);
+  await chooseCandidate();
+  await changeReason('De taakverdeling is aangepast.');
+  for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await evaluate(`{
+      const list = document.querySelector('.assignment-group');
+      const body = document.querySelector('.assignment-dialog-body');
+      const actions = document.querySelector('.assignment-dialog-actions');
+      list.children.length === 25 && list.scrollHeight > list.clientHeight && list.scrollWidth === list.clientWidth &&
+        body.scrollWidth === body.clientWidth && actions.getBoundingClientRect().bottom < innerHeight;
+    }`), true);
+    await screenshot(`poc35-large-group-${width}.png`);
+  }
+  await evaluate(`document.querySelector('.assignment-group li:last-child input').focus()`);
+  assert.ok(await evaluate(`document.querySelector('.assignment-group').scrollTop > 0`));
+  await key('Escape', 'Escape', 27);
+  await waitFor(`!document.querySelector('dialog')`);
+  assert.equal(await evaluate(`httpChanges.length`), 6, 'checking a larger group does not submit a command');
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS: S05/S07 explicit group/subset, candidate intersection/current assessor exclusion, required reason, cancel/focus, optimistic conflicts, duplicate prevention, mixed S08, details correction, domain isolation and selected assessor after HTTP assignment');
 } finally {

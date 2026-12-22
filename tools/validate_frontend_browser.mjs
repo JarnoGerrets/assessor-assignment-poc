@@ -386,6 +386,12 @@ try {
   assert.equal(await evaluate(`document.querySelector('[aria-current=page]').dataset.page`), 'toewijzingen');
   assert.equal(await evaluate(`document.querySelectorAll('tbody tr input:disabled').length`), 1);
   assert.match(await evaluate(`document.querySelector('tbody').textContent`), /Toegewezen.*Geldig.*Herkansing.*Zonder toewijzing.*Uitgetekend/s);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.participants tbody tr:first-child .status-label'),
+    status => [status.textContent, status.classList[1]])`),
+    [['Ingetekend', 'tone-neutral'], ['Toegewezen', 'tone-neutral'], ['Geldig', 'tone-positive']]);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.participants tbody tr:nth-child(2) .status-label'),
+    status => [status.textContent, status.classList[1]])`),
+    [['Ingetekend', 'tone-neutral'], ['Zonder toewijzing', 'tone-neutral'], ['Niet van toepassing', 'tone-neutral']]);
   assert.equal(await evaluate(`document.querySelector('#page').textContent.includes(mixedParticipants.items[0].participationId)`), false);
   await screenshot('s03-overview.png');
   const participantSearch = async (q = '', status = '', assessor = '') => {
@@ -422,6 +428,8 @@ try {
     [[`/api/participations/${detailId}`, 'GET', names[0]], [`/api/participations/${detailId}/history`, 'GET', names[0]]]);
   assert.match(await evaluate(`document.querySelector('.participation-details [role=status]').textContent`), /wijzigingsoverzicht laden/);
   assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Alex Example.*Geldig/);
+  assert.equal(await evaluate(`document.querySelector('.details-facts .tone-positive').textContent`), 'Geldig');
+  assert.equal(await evaluate(`document.querySelector('.details-facts .tone-warning').textContent`), 'Wacht op publicatie');
   assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Ada Example.*HTTP-001.*Eerste poging.*Ingetekend/);
   await evaluate(`detailRequests[1].resolve(Response.json({error: {code: 'resourceNotFound'}}, {status:404}));`);
   await waitFor(`document.querySelector('.participation-details [role=alert]:not([hidden])')?.textContent.includes('wijzigingsoverzicht')`);
@@ -451,6 +459,23 @@ try {
   assert.match(await evaluate(`document.querySelector('.details-history').textContent`), /nog geen beoordelaars toegewezen/);
   assert.match(await evaluate(`document.querySelector('.details-audit').textContent`), /nog geen wijzigingen/);
   assert.equal(await evaluate(`document.querySelector('.participation-details [role=alert]:not([hidden])')`), null);
+  await evaluate(`document.querySelector('.participation-details .back-button').click()`);
+  await waitFor(`!!document.querySelector('.participants tbody tr')`);
+  await evaluate(`detailRequests.length = 0; document.querySelector('tbody button').click()`);
+  await waitFor(`detailRequests.length === 1`);
+  await evaluate(`detailRequests[0].resolve(Response.json({
+    session: { ...mixedParticipants.session, startsAt: null },
+    participation: { ...mixedParticipants.items[1], student: null, assignmentValidity: 'unavailable', availableActions: [] }
+  }));`);
+  await waitFor(`detailRequests.length === 2 && !!document.querySelector('.details-current')`);
+  await evaluate(`{
+    const { participationId, revision } = mixedParticipants.items[1];
+    detailRequests[1].resolve(Response.json({ participationId, revision, student: null, assignments: [], audit: [] }));
+  }`);
+  await waitFor(`!!document.querySelector('.details-history')`);
+  assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Studentgegevens ontbreken.*Tijdstip onbekend/);
+  assert.equal(await evaluate(`document.querySelector('.details-facts .tone-warning').textContent`), 'Geldigheid onbekend');
+  assert.equal(await evaluate(`document.querySelector('.details-actions')`), null);
   await evaluate(`document.querySelector('.participation-details .back-button').click()`);
   await waitFor(`!!document.querySelector('.participants tbody tr')`);
   await evaluate(`serveDetailReturn = false`);
@@ -493,6 +518,7 @@ try {
   await waitFor(`detailRequests.length === 2 && !!document.querySelector('.details-current')`);
   assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Eli Example.*Uitgetekend/);
   assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Alex Example.*Ongeldig/);
+  assert.equal(await evaluate(`document.querySelector('.details-facts .tone-negative').textContent`), 'Ongeldig');
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.details-actions button'), button => button.textContent)`), ['Beëindigen']);
   await evaluate(`document.querySelector('.details-actions button').click()`);
   assert.match(await evaluate(`document.querySelector('dialog[open] .change-participations').textContent`), /Eli Example/);

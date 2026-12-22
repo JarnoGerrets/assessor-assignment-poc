@@ -1,10 +1,6 @@
-import { backButton } from './components.js';
-
-export const transferLabels = Object.freeze({
-  pendingPublication: 'Wacht op publicatie', awaitingFeedback: 'Wacht op terugmelding',
-  confirmed: 'Externe verwerking bevestigd', failed: 'Externe verwerking mislukt',
-  unconfirmed: 'Externe verwerking onbevestigd', notApplicable: 'Geen overdracht van toepassing',
-});
+import { backButton, detailFact } from './components.js';
+import { statusLabel, transferStatus } from './assignment-status.js';
+export { transferLabels } from './assignment-status.js';
 export const failureLabels = Object.freeze({
   revisionConflict: 'De deelname is gewijzigd. Controleer de actuele gegevens en bevestig opnieuw.',
   assessorNotQualified: 'Deze beoordelaar is niet meer bevoegd voor deze toets.',
@@ -57,30 +53,22 @@ function node(tag, text, className) {
   return element;
 }
 
-function transferStatus(row) {
+function resultTransfer(row) {
   if (!row.student || !row.transfer) return 'Niet beschikbaar';
   const { status, errorMessage } = row.transfer;
   const container = node('span', undefined, 'result-transfer');
-  container.append(node('span', transferLabels[status] ?? 'Overdrachtstatus onbekend', 'transfer-label'),
+  container.append(transferStatus(status),
     ...(errorMessage ? [node('small', errorMessage)] : []));
   return container;
 }
 
 function individualResult(row, command) {
-  const facts = node('dl', undefined, 'result-facts');
-  const fact = (label, value) => {
-    const field = node('div');
-    field.append(node('dt', label));
-    const description = node('dd');
-    description.append(value);
-    field.append(description);
-    facts.append(field);
-  };
-  if (row.student) fact('Student', row.student.displayName);
+  const facts = node('dl', undefined, 'assignment-facts result-facts');
+  if (row.student) facts.append(detailFact('Student', row.student.displayName));
   const { previous, next } = confirmedAssessors(row, command);
-  if (previous) fact(command.kind === 'terminate' ? 'Beoordelaar' : 'Vorige beoordelaar', previous);
-  if (next) fact(command.kind === 'assign' ? 'Beoordelaar' : 'Nieuwe beoordelaar', next);
-  fact('Externe overdracht', transferStatus(row));
+  if (previous) facts.append(detailFact(command.kind === 'terminate' ? 'Beoordelaar' : 'Vorige beoordelaar', previous));
+  if (next) facts.append(detailFact(command.kind === 'assign' ? 'Beoordelaar' : 'Nieuwe beoordelaar', next));
+  facts.append(detailFact('Externe overdracht', resultTransfer(row)));
   return facts;
 }
 
@@ -129,9 +117,9 @@ function resultTable(rows, command, labelledBy, checkboxFor) {
     if (row.student?.studentNumber) student.append(node('small', row.student.studentNumber));
     if (previous) tr.insertCell().append(assessors[index].previous ?? '—');
     if (next) tr.insertCell().append(assessors[index].next ?? '—');
-    if (registration) tr.insertCell().append(statuses[row.status] ?? 'Onbekend');
+    if (registration) tr.insertCell().append(statusLabel(statuses[row.status] ?? 'Onbekend', row.status === 'processed' ? 'positive' : 'neutral'));
     if (reasons) tr.insertCell().append(rowReason(row) || '—');
-    tr.insertCell().append(transferStatus(row));
+    tr.insertCell().append(resultTransfer(row));
   }
   scroll.append(table);
   return scroll;
@@ -154,7 +142,8 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
   root.setAttribute('aria-labelledby', 'result-title');
   const header = node('div', undefined, 'result-heading');
   header.setAttribute('role', 'status');
-  const icon = node('span', { success: '✓', warning: '!', failure: '!', neutral: '–' }[tone], 'result-icon');
+  const iconTone = { success: 'positive', warning: 'warning', failure: 'negative', neutral: 'neutral' }[tone];
+  const icon = node('span', { success: '✓', warning: '!', failure: '!', neutral: '–' }[tone], `result-icon tone-${iconTone}`);
   icon.setAttribute('aria-hidden', 'true');
   const heading = node('h2', title);
   heading.id = 'result-title';
@@ -174,10 +163,19 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
   error.setAttribute('role', 'alert');
 
   const selection = createRecoverySelection(result);
-  let recover, handoff, busy = false;
+  let recover, handoff, recoverActions, recoveryHint, busy = false;
   function update() {
-    if (recover) recover.disabled = busy || selection.selected.size !== 1;
-    if (handoff) handoff.disabled = busy || !selection.selected.size;
+    const count = selection.selected.size;
+    if (recover) {
+      recover.hidden = count !== 1;
+      recover.disabled = busy || count !== 1;
+    }
+    if (handoff) {
+      handoff.hidden = !count;
+      handoff.disabled = busy || !count;
+    }
+    if (recoverActions) recoverActions.hidden = !count;
+    if (recoveryHint) recoveryHint.hidden = !!count;
     back.disabled = busy;
   }
   async function run(action) {
@@ -212,7 +210,8 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
       }
       root.append(resultTable(failures, command, failedHeading.id, checkboxFor));
       if (checkboxFor) {
-        const recoverActions = node('div', undefined, 'result-actions');
+        recoveryHint = node('p', 'Selecteer een mislukte deelname om de herstelacties te zien.', 'hint result-recovery-hint');
+        recoverActions = node('div', undefined, 'result-actions');
         if (onRecover) {
           recover = node('button', 'Geselecteerde deelname opnieuw beoordelen');
           recover.type = 'button';
@@ -225,7 +224,7 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
           handoff.onclick = () => run(() => onHandoff([...selection.selected]));
           recoverActions.append(handoff);
         }
-        root.append(recoverActions);
+        root.append(recoveryHint, recoverActions);
       }
     }
     const remaining = result.results.filter(row => row.status !== 'failed');

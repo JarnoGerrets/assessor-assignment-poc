@@ -1,13 +1,14 @@
 import { renderResults } from './results.js';
 import { openAssignment } from './assign.js';
 import { changeAvailability, openAssignmentChange, openParticipationChange } from './change.js';
-import { emptyState, errorState, loadingState } from './components.js';
+import { backButton, emptyState, errorState, loadingState } from './components.js';
 import { filterParticipations } from './client.js';
 import { readinessLabels, sessionTime } from './moments.js';
 import { loadDetails } from './details.js';
+import { enrollmentStatus, statusLabel, validityStatus } from './assignment-status.js';
 
 const actionLabels = { assign: 'Toewijzen', replace: 'Beoordelaar wijzigen', terminate: 'Beëindigen' };
-const validityLabels = { valid: 'Geldig', invalid: 'Ongeldig', unavailable: 'Geldigheid onbekend' };
+const readinessTones = { fullyAssigned: 'positive', partiallyAssigned: 'warning', unavailable: 'warning' };
 const node = (tag, text, className) => {
   const result = document.createElement(tag);
   if (text !== undefined) result.textContent = text;
@@ -50,7 +51,7 @@ function sessionSummary(session, items) {
   const meta = node('section', undefined, 'panel participant-meta');
   meta.dataset.sessionId = session.sessionId;
   const identity = node('div');
-  const back = node('a', 'Terug naar toetsmomenten', 'session-open'); back.href = '#toetsmomenten';
+  const back = backButton('Terug naar toetsmomenten', '#toetsmomenten');
   identity.append(back, node('h2', `${session.assessment?.code ?? 'Toetscode onbekend'} – ${session.assessment?.name ?? 'Naam onbekend'}`),
     node('p', `${sessionTime(session)} · ${session.domain?.name ?? 'Domein onbekend'}`, 'hint'));
   const progress = node('div', undefined, 'participant-progress');
@@ -62,7 +63,9 @@ function sessionSummary(session, items) {
     meter.setAttribute('aria-label', text);
     progress.append(node('p', text), meter);
   }
-  progress.append(node('span', readinessLabels[readiness] ?? readinessLabels.unavailable, `session-status ${readiness}`));
+  const readinessStatus = statusLabel(readinessLabels[readiness] ?? readinessLabels.unavailable, readinessTones[readiness]);
+  if (Object.hasOwn(readinessLabels, readiness)) readinessStatus.classList.add(readiness);
+  progress.append(readinessStatus);
   meta.append(identity, progress);
   if (session.sourceInformation !== 'complete' || items.some(row => !row.student || row.assignmentValidity === 'unavailable')) {
     meta.append(node('p', 'Broninformatie onvolledig. Een deel van de gegevens ontbreekt.', 'hint participant-source'));
@@ -215,8 +218,11 @@ export async function loadParticipants({ client, context, signal, exampleTools =
     filters = { q: search.value, assignmentFilter: status.value, assessorId: assessor.value };
     const rows = filterParticipations(items, filters);
     const hidden = selection.hidden(rows);
-    count.textContent = `${selection.selected.size} geselecteerd${hidden ? ` · ${hidden} geselecteerde deelnemer(s) buiten het huidige filter` : ''}`;
-    clear.disabled = !selection.selected.size;
+    const selectedCount = selection.selected.size;
+    count.textContent = selectedCount ? `${selectedCount} geselecteerd${hidden ? ` · ${hidden} buiten het huidige filter` : ''}`
+      : 'Selecteer deelnemers om een actie uit te voeren.';
+    clear.hidden = clear.disabled = !selectedCount;
+    buttons.hidden = !selectedCount;
     buttons.replaceChildren();
     const selected = selection.rows();
     const reasons = new Set();
@@ -238,7 +244,7 @@ export async function loadParticipants({ client, context, signal, exampleTools =
       };
       buttons.append(button);
     }
-    explanation.textContent = [...reasons].join(' ');
+    explanation.textContent = selected.length ? [...reasons].join(' ') : '';
     if (!rows.length) { results.replaceChildren(emptyState('Geen deelnemers gevonden', 'Pas de zoekopdracht of filters aan, of kies Wissen.')); return; }
     const scroll = node('div', undefined, 'session-scroll'); scroll.tabIndex = 0; scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', 'Deelnemers; horizontaal scrollbaar');
     const table = node('table'); table.append(node('caption', 'Deelnemers en actuele toewijzingen', 'sr'));
@@ -249,7 +255,7 @@ export async function loadParticipants({ client, context, signal, exampleTools =
     all.disabled = !eligible.length; all.checked = !!eligible.length && checked === eligible.length; all.indeterminate = checked > 0 && checked < eligible.length;
     all.onchange = () => { scope.assertCurrent(); selection.visible(rows, all.checked); render(); document.querySelector('#participant-select-all')?.focus(); };
     const selectHead = node('th'); selectHead.scope = 'col'; selectHead.append(all); headers.append(selectHead);
-    for (const label of ['Studentnummer', 'Naam', 'Herkansing', 'Huidige beoordelaar', 'Status / geldigheid', 'Actie']) { const th = node('th', label); th.scope = 'col'; headers.append(th); }
+    for (const label of ['Studentnummer', 'Naam', 'Herkansing', 'Huidige beoordelaar', 'Inschrijving', 'Toewijzing', 'Geldigheid', 'Actie']) { const th = node('th', label); th.scope = 'col'; headers.append(th); }
     head.append(headers); const body = node('tbody');
     for (const row of rows) {
       const tr = node('tr'); tr.dataset.participationId = row.participationId;
@@ -260,11 +266,9 @@ export async function loadParticipants({ client, context, signal, exampleTools =
         [...results.querySelectorAll('tbody tr')].find(element => element.dataset.participationId === row.participationId)?.querySelector('input').focus(); };
       cell(checkbox); cell(row.student?.studentNumber ?? 'Onbekend'); cell(row.student?.displayName ?? 'Brongegevens ontbreken'); cell(row.isResit ? 'Herkansing' : 'Nee');
       cell(row.activeAssignment ? row.activeAssignment.assessor?.displayName ?? 'Beoordelaar onbekend' : 'Geen');
-      const state = node('div');
-      state.append(node('span', row.enrollmentStatus === 'withdrawn' ? 'Uitgetekend' : row.activeAssignment ? 'Toegewezen' : 'Zonder toewijzing',
-        `session-status ${row.enrollmentStatus === 'withdrawn' ? '' : row.activeAssignment ? 'partiallyAssigned' : 'notAssigned'}`));
-      if (row.assignmentValidity !== 'notAssigned') state.append(node('small', validityLabels[row.assignmentValidity] ?? 'Geldigheid onbekend'));
-      cell(state);
+      cell(enrollmentStatus(row.enrollmentStatus));
+      cell(statusLabel(row.activeAssignment ? 'Toegewezen' : 'Zonder toewijzing'));
+      cell(validityStatus(row.assignmentValidity));
       const details = node('button', 'Details'); details.type = 'button';
       details.onclick = () => showDetails(row.participationId);
       cell(details); body.append(tr);

@@ -40,8 +40,3 @@ button:disabled,select:disabled{opacity:.6;cursor:not-allowed}
 svg{width:23px;height:23px;flex:none;vertical-align:middle}
 @media(max-width:1250px){aside,.brand{width:195px}main{margin-left:195px;padding:25px 22px}.headtitle{margin-left:22px}.user{margin-right:20px}.user select{max-width:370px}}
 @media(max-width:900px){aside,.brand{width:170px}main{margin-left:170px}.brand img{width:145px}.headtitle{font-size:18px}.user{gap:4px;padding-left:8px;margin-right:12px}.user label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.user select{max-width:300px}}
-.assignment-dialog { width: min(620px, calc(100vw - 48px)); border: 1px solid var(--line); border-radius: 11px; padding: 28px; color: var(--ink); box-shadow: 0 16px 70px #14132640; }
-.assignment-dialog::backdrop { background: #14132680; }
-.assignment-dialog label, .assignment-dialog select { display: block; width: 100%; margin-bottom: 12px; }
-.assignment-dialog button { margin-right: 12px; }
-.assignment-dialog .primary { background: var(--purple); color: white; }

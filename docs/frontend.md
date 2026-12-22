@@ -245,3 +245,35 @@ The browser comparison uses baseline `9ea1e6b`. S06 and S08 share a purple back 
 | S05 change form, 1920×1080 | [Before](images/poc20-before-s05-1920.png) | [After](images/poc20-after-s05-1920.png) |
 | S08 individual confirmation, 1366×768 | [Before](images/poc20-before-s08-individual-1366.png) | [After](images/poc20-after-s08-individual-1366.png) |
 | S08 mixed result, 1920×1080 | [Before](images/poc20-before-s08-mixed-1920.png) | [After](images/poc20-after-s08-mixed-1920.png) |
+
+## Assignment screen consistency (POC-35)
+
+The browser baseline at `d441faf` showed different context and button placement across the three dialogs, warning colours on valid assignments and failure colours on ordinary unassigned rows. S06 spread the assessor and transfer across a wide panel while placing the start date and validity below the assessor. S08 displayed disabled recovery actions before any failed row was selected.
+
+The assignment screens use shared spacing, back navigation and semantic status treatments. The examples below use the same student, session and action before and after each change.
+
+| Screen | Before | After |
+|---|---|---|
+| S03 participant list, 1366×768 | [Before](images/poc35-before-s03-1366.png) | [After](images/poc35-after-s03-1366.png) |
+| S04 individual assignment, 1366×768 | [Before](images/poc35-before-s04-1366.png) | [After](images/poc35-after-s04-1366.png) |
+| S05 group replacement, 1920×1080 | [Before](images/poc35-before-s05-1920.png) | [After](images/poc35-after-s05-1920.png) |
+| S06 current assignment, history and audit, 1920×1080 | [Before](images/poc35-before-s06-1920.png) | [After](images/poc35-after-s06-1920.png) |
+| S07 group termination, 1366×768 | [Before](images/poc35-before-s07-1366.png) | [After](images/poc35-after-s07-1366.png) |
+| S08 single success, 1366×768 | [Before](images/poc35-before-s08-single-1366.png) | [After](images/poc35-after-s08-single-1366.png) |
+| S08 mixed result, 1920×1080 | [Before](images/poc35-before-s08-mixed-1920.png) | [After](images/poc35-after-s08-mixed-1920.png) |
+
+### Acceptance evidence
+
+| Issue #61 acceptance criterion | Verification |
+|---|---|
+| Dialog structure, assessment session and participant details | S04, S05 and S07 share the heading, timestamp, identity display, field styles, validation area and fixed action footer. |
+| Individual and group presentation | Individual participants have a plain identity block. Groups show a scrollable selection with a count. Reviewed 25 participants with long student and assessor names, including keyboard focus on the last row. [1366×768 capture](images/poc35-large-group-1366.png) |
+| Consistent required explanation | S05 and S07 use **Toelichting**. Browser checks retain the whitespace-only validation. |
+| S06 information hierarchy | Current assessor, start date, validity and external transfer are aligned in one row at both desktop sizes. The checks span active, invalid, withdrawn, unassigned and ended relationships, plus missing source data. |
+| S06 action placement and independent disclosures | Actions sit below the current facts. History and audit remain independently expandable. Both were reviewed with three records. |
+| Status meanings, separation and contrast | S03 has separate enrolment, assignment and validity columns. S06 and S08 keep transfer separate from validity or registration. Text identifies every state. The new status colour pairs have at least 6.26:1 contrast against their corresponding tint or white. |
+| Wording and action-specific buttons | Dialogs use descriptive verbs. S05 changes the button when the selected operation changes. S07 describes its consequence in singular or plural and uses a red final confirmation. |
+| Back navigation and keyboard | The three assignment views share a back control. Browser checks cover Tab, Space, Escape, cancellation and when focus returns to the originating control. |
+| S08 context and relevant recovery | Individual assignment, replacement, correction and termination, group success, partial failure, full failure, unchanged and skipped rows remain covered. Recovery actions appear after an eligible failed row is selected. |
+| Desktop sizes, scenarios and screenshots | Chromium was inspected at 1366×768 and 1920×1080 before and after, with a second review of the revised screens. At 1366×768 the S03 example's four participant rows are visible. Scrolling the large modal selection or both expanded S06 timelines remains vertical. |
+| Regression, contract and documentation | Existing command, revision, audit, scope and selection assertions are retained, including the select-all fix. Only the presentation and browser checks changed. Bulk assignment is tracked in #34. |

@@ -1,13 +1,13 @@
 import { failureLabels } from './results.js';
-import { sessionTime } from './moments.js';
+import { assignmentDialog, assignmentPerson } from './assignment-dialog.js';
 
 const labels = {
   replace: 'Beoordelaar vervangen',
-  correct: 'Beoordelaar corrigeren',
+  correct: 'Toewijzing corrigeren',
   terminate: 'Toewijzing beëindigen',
 };
 const changeTypes = {
-  replace: ['Vervanging', 'De oorspronkelijke toewijzing was correct, maar de omstandigheden zijn gewijzigd.'],
+  replace: ['Vervanging', 'De toewijzing klopte, maar de situatie is veranderd.'],
   correct: ['Correctie', 'De oorspronkelijke toewijzing was onjuist.'],
 };
 
@@ -58,25 +58,23 @@ export function openAssignmentChange({ client, context, session, participations,
   if (changeAvailability(rows, kind) || new Set(rows.map(row => row.participationId)).size !== rows.length ||
       rows.some(row => !row.participationId || row.sessionId !== session.sessionId)) return;
   const scope = context.capture();
-  const dialog = document.createElement('dialog');
-  dialog.className = 'assignment-dialog change-dialog';
-  dialog.setAttribute('aria-labelledby', 'change-title');
-  const add = (tag, text, parent = dialog) => {
+  const terminating = kind === 'terminate';
+  const title = terminating ? labels.terminate : 'Beoordelaar wijzigen';
+  const { dialog, form, fields: content, status, cancel, confirm } = assignmentDialog({
+    title, titleId: 'change-title', session, confirmText: title, destructive: terminating,
+  });
+  dialog.classList.add('change-dialog');
+  const add = (tag, text, parent) => {
     const element = document.createElement(tag);
     if (text) element.textContent = text;
     parent.append(element);
     return element;
   };
-  const terminating = kind === 'terminate';
-  add('h2', terminating ? labels.terminate : 'Beoordelaar wijzigen').id = 'change-title';
-  add('p', `${session.assessment.code} – ${session.assessment.name} · ${sessionTime(session)}`);
-  if (terminating) {
-    add('p', 'Na beëindiging hebben de geselecteerde deelnemers geen beoordelaar meer. Ze krijgen geen vervanger.').className = 'notice warning';
-  }
-  const form = add('form');
-  const controls = add('fieldset', '', form);
+  const controls = add('fieldset', '', content);
   controls.className = 'change-controls';
   add('legend', 'Wijziging beoordelen', controls).className = 'sr';
+  const consequence = terminating ? add('p', '', controls) : null;
+  if (consequence) consequence.className = 'assignment-consequence tone-warning';
   const field = (tag, id, label, parent) => {
     add('label', label, parent).htmlFor = id;
     const input = add(tag, '', parent);
@@ -84,31 +82,36 @@ export function openAssignmentChange({ client, context, session, participations,
     return input;
   };
   const selection = rows.length > 1 ? add('fieldset', '', controls) : controls;
-  if (rows.length > 1) add('legend', 'Betrokken deelnemers en huidige beoordelaars', selection);
-  let all;
+  let all, count;
   if (rows.length > 1) {
-    const label = add('label', '', selection);
+    add('legend', 'Deelnemers', selection);
+    const toolbar = add('div', '', selection);
+    toolbar.className = 'assignment-selection';
+    const label = add('label', '', toolbar);
     all = add('input', '', label);
     all.type = 'checkbox';
     all.checked = true;
-    label.append(' Alle deelnemers in deze selectie');
+    label.append(' Iedereen in deze selectie');
+    count = add('span', '', toolbar);
+    count.setAttribute('role', 'status');
   }
   const list = add('ul', '', selection);
   list.className = 'change-participations';
+  list.setAttribute('role', 'list');
+  if (all) list.classList.add('assignment-group');
   const checked = new Set(rows.map(row => row.participationId));
   for (const row of rows) {
     const item = add('li', '', list);
     item.dataset.participationId = row.participationId;
-    const identity = `${studentLabel(row)} — Huidige beoordelaar ${row.activeAssignment.assessor?.displayName ?? 'onbekend'}`;
     if (!all) {
-      item.textContent = identity;
+      item.append(assignmentPerson(row));
       continue;
     }
     const label = add('label', '', item);
     const checkbox = add('input', '', label);
     checkbox.type = 'checkbox';
     checkbox.checked = true;
-    label.append(` ${identity}`);
+    label.append(assignmentPerson(row));
     checkbox.onchange = () => {
       if (checkbox.checked) checked.add(row.participationId);
       else checked.delete(row.participationId);
@@ -121,8 +124,6 @@ export function openAssignmentChange({ client, context, session, participations,
     for (const checkbox of list.querySelectorAll('input')) checkbox.checked = all.checked;
     updateSelection();
   };
-  const count = add('p', '', controls);
-  count.setAttribute('role', 'status');
   const typeChoices = [];
   let assessor;
   if (!terminating) {
@@ -150,18 +151,10 @@ export function openAssignmentChange({ client, context, session, participations,
     assessor.required = true;
     assessor.onchange = updateConfirm;
   }
-  const reason = field('textarea', 'change-reason', terminating ? 'Reden' : 'Toelichting', fields);
-  reason.rows = 3;
+  const reason = field('textarea', 'change-reason', 'Toelichting', fields);
+  reason.rows = 2;
   reason.required = true;
   reason.oninput = updateConfirm;
-  const status = add('p', '', form);
-  status.setAttribute('role', 'status');
-  status.tabIndex = -1;
-  const cancel = add('button', 'Annuleren', form);
-  cancel.type = 'button';
-  const confirm = add('button', 'Bevestigen', form);
-  confirm.className = 'primary';
-  confirm.type = 'submit';
   let busy = false, submitted = false, completed = false;
   let candidateRequest, candidates = [];
   const selected = () => rows.filter(row => checked.has(row.participationId));
@@ -207,6 +200,7 @@ export function openAssignmentChange({ client, context, session, participations,
   cancel.onclick = close;
 
   function updateConfirm() {
+    if (!terminating) confirm.textContent = labels[operation()] ?? title;
     confirm.disabled = submitted || !checked.size || !reason.value.trim() ||
       (!terminating && !candidates.some(candidate => candidate.assessorId === assessor.value));
   }
@@ -215,9 +209,12 @@ export function openAssignmentChange({ client, context, session, participations,
     if (all) {
       all.checked = checked.size === rows.length;
       all.indeterminate = !!checked.size && !all.checked;
+      count.textContent = `${checked.size} van ${rows.length} geselecteerd`;
     }
-    count.textContent = rows.length > 1 ? `${checked.size} geselecteerd` : '';
     if (terminating) {
+      consequence.textContent = checked.size === 1
+        ? 'Na beëindiging heeft deze deelnemer geen beoordelaar meer.'
+        : 'Na beëindiging hebben de geselecteerde deelnemers geen beoordelaar meer.';
       status.textContent = checked.size ? '' : 'Selecteer minstens één deelname.';
       updateConfirm();
     } else {

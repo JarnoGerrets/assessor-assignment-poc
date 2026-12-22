@@ -1,14 +1,11 @@
 import { changeAvailability, openParticipationChange } from './change.js';
-import { backButton, errorState } from './components.js';
+import { backButton, detailFact, errorState } from './components.js';
 import { sessionTime } from './moments.js';
-import { transferLabels } from './results.js';
+import { enrollmentStatus, statusLabel, transferStatus, validityStatus } from './assignment-status.js';
 
 const dateTime = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Europe/Amsterdam' });
 const actions = { change: 'Beoordelaar wijzigen', terminate: 'Beëindigen' };
 const auditActions = { created: 'Toegewezen', replaced: 'Vervangen', corrected: 'Gecorrigeerd', terminated: 'Beëindigd' };
-const validityLabels = { valid: 'Geldig', invalid: 'Ongeldig', unavailable: 'Geldigheid onbekend' };
-const transferStyles = { confirmed: 'fullyAssigned', failed: 'notAssigned', unconfirmed: 'unavailable',
-  pendingPublication: 'partiallyAssigned', awaitingFeedback: 'partiallyAssigned' };
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -52,7 +49,7 @@ function renderHistory(history) {
   assignments.append(node('summary', 'Toewijzingshistorie'));
   assignments.append(history.assignments.length ? timeline('Toewijzingshistorie', ['Beoordelaar', 'Begonnen', 'Geëindigd', 'Reden'], history.assignments.map(assignment => [
     assignment.assessor.displayName, timestamp(assignment.startedAt),
-    assignment.endedAt ? timestamp(assignment.endedAt) : node('span', 'Actief', 'session-status fullyAssigned'),
+    assignment.endedAt ? timestamp(assignment.endedAt) : statusLabel('Actief'),
     assignment.endReason ?? '—',
   ])) : node('p', 'Voor deze deelname zijn nog geen beoordelaars toegewezen.', 'hint'));
 
@@ -118,32 +115,23 @@ export async function loadDetails({ client, context, sessionId, participationId,
   const assessment = node('div');
   const title = node('h2', student?.displayName ?? 'Studentgegevens ontbreken');
   title.id = 'participation-title';
-  const enrollment = { enrolled: 'Ingetekend', withdrawn: 'Uitgetekend' };
-  const subtitle = [student?.studentNumber, participation.isResit ? 'Herkansing' : 'Eerste poging',
-    enrollment[participation.enrollmentStatus] ?? 'Inschrijving onbekend'];
-  person.append(title, node('p', subtitle.filter(Boolean).join(' · '), 'hint'));
+  const subtitle = [student?.studentNumber, participation.isResit ? 'Herkansing' : 'Eerste poging'];
+  const studentMeta = node('p', subtitle.filter(Boolean).join(' · '), 'hint details-student-meta');
+  studentMeta.append(enrollmentStatus(participation.enrollmentStatus));
+  person.append(title, studentMeta);
   assessment.append(node('p', `${session.assessment?.code ?? 'Toetscode onbekend'} – ${session.assessment?.name ?? 'Naam onbekend'}`, 'details-assessment'),
     node('p', sessionTime(session), 'hint'));
   identity.append(person, assessment);
   screen.append(identity);
 
   const current = node('section', undefined, 'panel details-current');
-  const assignment = node('div');
-  assignment.append(node('h3', 'Huidige beoordelaar'),
-    node('p', active ? active.assessor?.displayName ?? 'Beoordelaar onbekend' : 'Geen beoordelaar toegewezen', 'details-assessor'));
-  if (active) {
-    const since = node('p', 'Sinds ', 'hint');
-    since.append(timestamp(active.startedAt));
-    assignment.append(since);
-  }
-  if (active || participation.assignmentValidity === 'unavailable') {
-    const validity = validityLabels[participation.assignmentValidity] ?? validityLabels.unavailable;
-    assignment.append(node('p', validity, 'hint'));
-  }
-  const transmission = node('div');
-  transmission.append(node('h3', 'Overdracht'), node('span', transferLabels[transfer?.status] ?? 'Overdrachtstatus onbekend',
-    `session-status ${transferStyles[transfer?.status] ?? ''}`));
-  current.append(assignment, transmission);
+  const facts = node('dl', undefined, 'assignment-facts details-facts');
+  const assessor = active ? active.assessor?.displayName ?? 'Beoordelaar onbekend' : 'Geen beoordelaar toegewezen';
+  facts.append(detailFact('Huidige beoordelaar', node('strong', assessor, 'details-assessor')),
+    detailFact('Toegewezen sinds', active ? timestamp(active.startedAt) : 'Niet van toepassing'),
+    detailFact('Geldigheid', validityStatus(participation.assignmentValidity)),
+    detailFact('Externe overdracht', transferStatus(transfer?.status)));
+  current.append(facts);
 
   const controls = node('div', undefined, 'participant-actions details-actions');
   for (const [kind, label] of Object.entries(actions)) {

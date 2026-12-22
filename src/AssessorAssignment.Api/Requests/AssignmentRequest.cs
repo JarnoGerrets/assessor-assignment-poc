@@ -3,7 +3,7 @@
 namespace AssessorAssignment.Api.Requests;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CreateAssignmentsRequest
+public sealed record AssignmentRequest<T>
 {
-    public required IReadOnlyList<CreateAssignmentItem> Items { get; init; }
+    public required IReadOnlyList<T> Items { get; init; }
 }

@@ -29,6 +29,7 @@ public sealed class TestApi : IAsyncDisposable
         builder.Services.AddScoped<CandidateQueries>();
         builder.Services.AddScoped<AssignmentEligibilityService>();
         builder.Services.AddScoped<AssignmentWriter>();
+        builder.Services.AddScoped<AssignmentValidator>();
 
         _app = builder.Build();
 

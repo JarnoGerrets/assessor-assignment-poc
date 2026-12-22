@@ -24,25 +24,46 @@ public static class AssignmentEndpoints
 
     public static IEndpointRouteBuilder MapAssignmentEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapPost("/api/assignments", CreateAsync)
+        endpoints.MapPost("/api/assignments", ExecuteAsync<CreateAssignmentItem>)
+            .AddEndpointFilter<DemoUserFilter>();
+
+        endpoints.MapPost("/api/assignments/replace", ExecuteAsync<ReplaceAssignmentItem>)
+            .AddEndpointFilter<DemoUserFilter>();
+
+        endpoints.MapPost("/api/assignments/terminate", ExecuteAsync<TerminateAssignmentItem>)
             .AddEndpointFilter<DemoUserFilter>();
 
         return endpoints;
     }
 
-    private static async Task<IResult> CreateAsync(HttpContext context, AssignmentWriter writer, ParticipationQueries queries, CancellationToken cancellationToken)
+    private static async Task<IResult> ExecuteAsync<T>(HttpContext context, AssignmentWriter writer, ParticipationQueries queries, CancellationToken cancellationToken) where T : class
     {
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
 
         if (!TryGetRequestId(context.Request, out var requestId))
             return ApiErrors.BadRequest("invalidRequest", "A valid Idempotency-Key is required.");
 
-        var request = await ReadRequestAsync(context.Request, cancellationToken);
+        var (request, error) = await ReadRequestAsync<T>(context.Request, cancellationToken);
 
-        if (request is null || !IsValid(request))
-            return ApiErrors.BadRequest("invalidRequest", "Invalid assignment request.");
+        if (error is not null)
+            return error;
 
-        var participationIds = request.Items
+        if (request is null || request.Items is not { Count: > 0 })
+            return ApiErrors.InvalidRequest();
+
+        var commands = new List<AssignmentCommand>();
+
+        foreach (var item in request.Items)
+        {
+            var command = MapValidCommand(item, user);
+
+            if (command is null)
+                return ApiErrors.InvalidRequest();
+
+            commands.Add(command);
+        }
+
+        var participationIds = commands
             .Select(x => x.ParticipationId)
             .Distinct()
             .ToArray();
@@ -52,15 +73,15 @@ public static class AssignmentEndpoints
         var results = new List<RowResult>();
         var processed = new Dictionary<Guid, AssignmentWriteResult>();
 
-        for (var index = 0; index < request.Items.Count; index++)
+        for (var index = 0; index < commands.Count; index++)
         {
-            var item = request.Items[index];
+            var command = commands[index];
 
-            students.TryGetValue(item.ParticipationId, out var student);
+            students.TryGetValue(command.ParticipationId, out var student);
 
             var studentRef = AssignmentMapper.MapStudent(student);
 
-            if (processed.TryGetValue(item.ParticipationId, out var existing))
+            if (processed.TryGetValue(command.ParticipationId, out var existing))
             {
                 var duplicate = existing with
                 {
@@ -72,16 +93,42 @@ public static class AssignmentEndpoints
                 continue;
             }
 
-            var command = AssignmentMapper.MapCommand(item, user);
+            var result = await writer.WriteAsync(command, cancellationToken);
 
-            var result = await writer.CreateAsync(command, cancellationToken);
-
-            processed.Add(item.ParticipationId, result);
+            processed.Add(command.ParticipationId, result);
 
             results.Add(AssignmentMapper.MapRow(index, result, studentRef));
         }
 
         return Results.Ok(AssignmentMapper.MapResult(requestId, results));
+    }
+
+    private static AssignmentCommand? MapValidCommand<T>(T item, DemoUser user)
+    {
+        return item switch
+        {
+            CreateAssignmentItem create when
+                create.ParticipationId != Guid.Empty &&
+                create.AssessorId != Guid.Empty &&
+                create.ExpectedRevision >= 0
+                => AssignmentMapper.MapCommand(create, user),
+
+            ReplaceAssignmentItem replace when
+                replace.ParticipationId != Guid.Empty &&
+                replace.ReplacementAssessorId != Guid.Empty &&
+                replace.ExpectedActiveAssignmentId != Guid.Empty &&
+                replace.ExpectedRevision >= 0 &&
+                replace.Kind is "replace" or "correct"
+                => AssignmentMapper.MapCommand(replace, user),
+
+            TerminateAssignmentItem terminate when
+                terminate.ParticipationId != Guid.Empty &&
+                terminate.ExpectedActiveAssignmentId != Guid.Empty &&
+                terminate.ExpectedRevision >= 0
+                => AssignmentMapper.MapCommand(terminate, user),
+
+            _ => null
+        };
     }
 
     private static bool TryGetRequestId(HttpRequest request, out Guid requestId)
@@ -94,28 +141,50 @@ public static class AssignmentEndpoints
             && requestId != Guid.Empty;
     }
 
-    private static async Task<CreateAssignmentsRequest?> ReadRequestAsync(HttpRequest request, CancellationToken cancellationToken)
+    private static async Task<(AssignmentRequest<T>? Request, IResult? Error)> ReadRequestAsync<T>(HttpRequest request, CancellationToken cancellationToken)
     {
         if (!request.HasJsonContentType())
-            return null;
+            return (null, ApiErrors.InvalidRequest());
 
         try
         {
-            return await request.ReadFromJsonAsync<CreateAssignmentsRequest>(RequestOptions, cancellationToken);
+            var root = await request.ReadFromJsonAsync<JsonElement>(RequestOptions, cancellationToken);
+
+            if (typeof(T) == typeof(ReplaceAssignmentItem) || typeof(T) == typeof(TerminateAssignmentItem))
+            {
+                var missingReasonIndex = GetMissingReasonIndex(root);
+
+                if (missingReasonIndex.HasValue)
+                    return (null, ApiErrors.MissingTerminationReason(missingReasonIndex.Value));
+            }
+
+            var result = root.Deserialize<AssignmentRequest<T>>(RequestOptions);
+
+            return (result, null);
         }
         catch (JsonException)
         {
-            return null;
+            return (null, ApiErrors.InvalidRequest());
         }
     }
 
-    private static bool IsValid(CreateAssignmentsRequest request)
+    private static int? GetMissingReasonIndex(JsonElement root)
     {
-        return request.Items is { Count: > 0 }
-            && request.Items.All(item =>
-                item is not null &&
-                item.ParticipationId != Guid.Empty &&
-                item.AssessorId != Guid.Empty &&
-                item.ExpectedRevision >= 0);
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("items", out var items) ||
+            items.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var index = 0;
+
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object && !item.TryGetProperty("reason", out _))
+                return index;
+
+            index++;
+        }
+
+        return null;
     }
 }

@@ -104,7 +104,7 @@ Validation on 19 December 2026 for POC-09: 11/11 frontend tests, the complete br
 
 Implements [issue #23](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/23), based on S02 in [PR #52](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/52), which depends on the shell in [PR #51](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/51). Required merge order: #51, #52, then the participants PR. Until those dependencies merge, the participants PR targets `feature/poc-09-assessment-sessions`; retarget to `main` and add `Closes #23` after its parents merge.
 
-S03 shows the assessment, time or deadline, domain and the same progress component as S02 in a compact session summary. The accessible progress bar accompanies the numeric label for partial assignment. Search, filters and a compact action toolbar sit above the participant table. The toolbar shows one shared explanation for unavailable actions. Details opens from its participant row. The return link and browser Back preserve S02 search and readiness filters.
+S03 shows the assessment, time or deadline, domain and the same progress component as S02 in a compact session summary. The accessible progress bar accompanies the numeric label for partial assignment. Search, filters and a compact action toolbar sit above the participant table. The toolbar shows one shared explanation for unavailable actions. Clicking a selectable participant row toggles its checkbox, and the **Details** button in the **Actie** column opens the individual participation. The return link and browser Back preserve S02 search and readiness filters.
 
 The loader uses `client.getParticipations(SessionId)` for `GET /api/sessions/{id}/participations`, including the active `X-Demo-User-Id`. The contract supplies all unpaged rows and unfiltered session counts in one snapshot. Search/filtering runs locally over this snapshot with the contract's trimmed, case-insensitive substring/AND semantics; there are no duplicate per-filter HTTP reads or recalculated readiness counts. The client also supports the agreed `q`, `assignmentFilter` and `assessorId` HTTP queries for future callers. `assigned` means an active relationship, including invalid relationships; `notAssigned` means enrolled without an active relationship; `withdrawn` uses enrolment status. Assessor choices come from current relationships in the received snapshot.
 
@@ -274,6 +274,14 @@ The comparison uses baseline `4142145` and the same example sessions at both wid
 | 1920×1080 | [Before](images/poc35-before-s02-1920.png) | [After](images/poc35-after-s02-1920.png) |
 
 The controlled HTTP screenshots show [partial assignment](images/poc35-s02-partial-1366.png), [full assignment](images/poc35-s02-full-1920.png) and [incomplete source data](images/poc35-s02-incomplete-1366.png).
+
+### S03 participant row selection
+
+The checkbox and the selectable cells in its row update the same selection. Hover gives selectable cells a light purple background, and a darker tint and the checked checkbox keep selected rows visible after the pointer moves away. The brief hover transition respects reduced motion. The toolbar reserves room for its controls and one line of guidance to keep rows in place when a selection changes. The existing checkbox and **Details** button retain keyboard focus and operation. Clicking the space around **Details** leaves the selection and current page as they were.
+
+The browser checks cover both desktop sizes, multiple click positions, selection and deselection, more than one selected row, the visible selection state and the return from **Details** with valid selections intact. **Details** remains available for withdrawn participants even when their rows cannot be selected. A withdrawn participant with an active assignment can be selected individually for termination. The header checkbox still selects only visible enrolled participants.
+
+The screenshots show two selected rows, a third row under the pointer and a disabled checkbox for a withdrawn participant. [1366×768](images/poc35-s03-row-selection-1366.png) · [1920×1080](images/poc35-s03-row-selection-1920.png).
 
 ### Acceptance evidence
 

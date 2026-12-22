@@ -31,18 +31,27 @@
 .participant-source{width:100%}
 .participants .session-filters{margin:12px 0}
 .participant-toolbar{display:flex;align-items:start;gap:14px;flex-wrap:wrap;margin:18px 0}
-.participant-selection{align-items:center;gap:4px 12px;margin:10px 0}
+.participant-selection{align-content:start;align-items:center;gap:4px 12px;margin:10px 0;min-block-size:calc(var(--assignment-control-height) + 24px)}
 .participant-selection p{margin:0}
+.participant-selection > p:first-child{display:flex;align-items:center;min-block-size:var(--assignment-control-height)}
 .participant-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
 .participant-actions button,.clear-selection,.participant-table button,.result-actions button{padding:6px 12px;font-size:14px;min-height:var(--assignment-control-height)}
 .clear-selection{border-color:transparent;background:transparent;text-decoration:underline}
-.participant-action-hint{flex-basis:100%}
+.participant-action-hint{flex-basis:100%;line-height:20px}
 .participant-action-hint:empty,.assignment-dialog-status:empty,.result-examples p:empty{display:none}
 .participant-table{padding:0 var(--assignment-gap) var(--assignment-gap)}
 .participant-table .session-scroll table{font-size:14px}
 .participant-table .session-scroll :is(th,td){padding:8px 10px}
 .participant-table td:nth-child(3),.participant-table td:nth-child(5){overflow-wrap:anywhere}
 .participant-table .session-scroll thead th{padding-top:12px;padding-bottom:12px}
+.participant-table tbody tr:hover{background:transparent}
+.participant-table tbody tr.is-selected{background:#eee8f9}
+.participant-table tbody tr.is-selectable > td:not(.participant-action-cell){cursor:pointer}
+.participant-table tbody tr.is-selectable:has(> td:not(.participant-action-cell):hover){background:var(--session-row-hover)}
+.participant-table tbody tr.is-selected:has(> td:not(.participant-action-cell):hover){background:#e8dff7}
+@media(prefers-reduced-motion:no-preference){
+  .participant-table tbody tr.is-selectable{transition:background-color .15s ease-out}
+}
 .result-examples summary{cursor:pointer;color:var(--purple);font-weight:600}
 .result-examples select,.result-examples button{margin:10px 0 0 10px}
 .participants input[type=checkbox]{width:18px;height:18px;accent-color:var(--purple)}

@@ -16,6 +16,7 @@ const node = (tag, text, className) => {
 };
 const isEnrolled = row => row.enrollmentStatus === 'enrolled';
 const selectable = row => !!row && (isEnrolled(row) || !changeAvailability([row], 'terminate'));
+const rowControls = '.participant-action-cell, a, button, input, label, select, textarea, summary, [contenteditable], [tabindex], [role="button"], [role="link"], [role="checkbox"]';
 
 /** Shared selection boundary: IDs always refer to participations, including separate attempts. */
 export function createParticipantSelection(items, selected = new Set()) {
@@ -244,20 +245,37 @@ export async function loadParticipants({ client, context, signal, exampleTools =
     for (const label of ['Studentnummer', 'Naam', 'Herkansing', 'Huidige beoordelaar', 'Inschrijving', 'Toewijzing', 'Geldigheid', 'Actie']) { const th = node('th', label); th.scope = 'col'; headers.append(th); }
     head.append(headers); const body = node('tbody');
     for (const row of rows) {
-      const tr = node('tr'); tr.dataset.participationId = row.participationId;
-      const cell = value => { const td = node('td'); td.append(typeof value === 'string' ? document.createTextNode(value) : value); tr.append(td); };
-      const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.checked = selection.selected.has(row.participationId); checkbox.disabled = !selectable(row);
+      const { participationId } = row;
+      const canSelect = selectable(row);
+      const tr = node('tr'); tr.dataset.participationId = participationId;
+      const cell = (value, className) => { const td = node('td', undefined, className); td.append(value); tr.append(td); };
+      const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.checked = selection.selected.has(participationId); checkbox.disabled = !canSelect;
+      tr.classList.toggle('is-selectable', canSelect);
+      tr.classList.toggle('is-selected', checkbox.checked);
       checkbox.setAttribute('aria-label', `Selecteer ${row.student?.displayName ?? 'deelnemer met ontbrekende brongegevens'}`);
-      checkbox.onchange = () => { scope.assertCurrent(); selection.toggle(row.participationId, checkbox.checked); render();
-        [...results.querySelectorAll('tbody tr')].find(element => element.dataset.participationId === row.participationId)?.querySelector('input').focus(); };
+      function updateSelection(isSelected) {
+        scope.assertCurrent();
+        selection.toggle(participationId, isSelected);
+        const scrollLeft = scroll.scrollLeft;
+        render();
+        results.querySelector('.session-scroll').scrollLeft = scrollLeft;
+        [...results.querySelectorAll('tbody tr')].find(element => element.dataset.participationId === participationId)
+          ?.querySelector('input').focus({ preventScroll: true });
+      }
+      checkbox.onchange = () => updateSelection(checkbox.checked);
+      if (canSelect) {
+        tr.onclick = event => {
+          if (!tr.contains(event.target.closest(rowControls))) updateSelection(!selection.selected.has(participationId));
+        };
+      }
       cell(checkbox); cell(row.student?.studentNumber ?? 'Onbekend'); cell(row.student?.displayName ?? 'Brongegevens ontbreken'); cell(row.isResit ? 'Herkansing' : 'Nee');
       cell(row.activeAssignment ? row.activeAssignment.assessor?.displayName ?? 'Beoordelaar onbekend' : 'Geen');
       cell(enrollmentStatus(row.enrollmentStatus));
       cell(statusLabel(row.activeAssignment ? 'Toegewezen' : 'Zonder toewijzing'));
       cell(validityStatus(row.assignmentValidity));
       const details = node('button', 'Details'); details.type = 'button';
-      details.onclick = () => showDetails(row.participationId);
-      cell(details); body.append(tr);
+      details.onclick = () => showDetails(participationId);
+      cell(details, 'participant-action-cell'); body.append(tr);
     }
     table.append(head, body); scroll.append(table);
     results.replaceChildren(scroll, node('p', `${rows.length} van ${items.length} deelnemers`, 'session-footer'));

@@ -454,6 +454,107 @@ try {
     const { checked, indeterminate, disabled } = document.querySelector('#participant-select-all');
     ({ checked, indeterminate, disabled });
   }`);
+  const participantRow = index => `document.querySelectorAll('.participant-table tbody tr')[${index}]`;
+  const participantPointer = async (index, target, click = true) => {
+    const point = await evaluate(`{
+      const row = ${participantRow(index)};
+      const target = ${typeof target === 'number' ? `row.cells[${target}]` : `row.querySelector(${JSON.stringify(target)})`};
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const box = target.getBoundingClientRect();
+      const x = ${target === 8 ? 'box.left + 3' : 'box.left + box.width / 2'};
+      const y = box.top + box.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      ({ x, y, hitsTarget: target.contains(hit) && ${target === 8 ? "!hit.closest('button')" : 'true'} });
+    }`);
+    const { x, y, hitsTarget } = point;
+    assert.equal(hitsTarget, true, `pointer hits row ${index}, target ${target}`);
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    if (click) {
+      await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    }
+  };
+  const assertParticipantSelection = async (...indices) => {
+    assert.deepEqual(await evaluate(`Array.from(participantApp.context.selections)`),
+      await evaluate(`${JSON.stringify(indices)}.map(index => mixedParticipants.items[index].participationId)`));
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.participant-table tbody tr'),
+      row => [row.querySelector('input').checked, row.classList.contains('is-selected')])`),
+      Array.from({ length: 5 }, (_, index) => [indices.includes(index), indices.includes(index)]));
+    if (indices.length) {
+      assert.equal(await evaluate(`document.querySelector('.participant-selection > p').textContent`), `${indices.length} geselecteerd`);
+    }
+  };
+  const background = index => `getComputedStyle(${participantRow(index)}).backgroundColor`;
+  for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
+    await participantPointer(0, 2, false);
+    await waitFor(`${background(0)} === 'rgb(244, 241, 251)'`);
+    assert.equal(await evaluate(`getComputedStyle(${participantRow(0)}.cells[2]).cursor`), 'pointer');
+    const rowTop = await evaluate(`${participantRow(0)}.getBoundingClientRect().top`);
+    await participantPointer(0, 2);
+    await assertParticipantSelection(0);
+    assert.equal(await evaluate(`${participantRow(0)}.getBoundingClientRect().top`), rowTop);
+    await waitFor(`${background(0)} === 'rgb(232, 223, 247)'`);
+    await participantPointer(0, 7);
+    await assertParticipantSelection();
+    await participantPointer(0, 'input');
+    await assertParticipantSelection(0);
+    await participantPointer(1, 2);
+    await assertParticipantSelection(0, 1);
+    await participantPointer(2, 2, false);
+    await waitFor(`${background(2)} === 'rgb(244, 241, 251)' && ${background(0)} === 'rgb(238, 232, 249)'`);
+    await screenshot(`poc35-s03-row-selection-${width}.png`);
+    await participantPointer(0, 8);
+    await assertParticipantSelection(0, 1);
+    assert.equal(await evaluate(`getComputedStyle(${participantRow(0)}.cells[8]).cursor`), 'auto');
+    await participantPointer(3, 2);
+    await assertParticipantSelection(0, 1);
+    assert.equal(await evaluate(`${participantRow(3)}.querySelector('input').disabled`), true);
+    assert.equal(await evaluate(`getComputedStyle(${participantRow(3)}.cells[2]).cursor`), 'auto');
+    assert.equal(await evaluate(background(3)), 'rgba(0, 0, 0, 0)');
+    assert.equal(await evaluate('location.hash'), '#toetsmomenten/' + mainSessionId);
+    assert.equal(await evaluate('detailRequests.length'), 0);
+    await evaluate(`document.querySelector('.clear-selection').click()`);
+    await participantPointer(4, 2);
+    await assertParticipantSelection(4);
+    for (const [action, disabled] of [['assign', true], ['replace', true], ['terminate', false]]) {
+      assert.equal(await evaluate(`document.querySelector('[data-action=${action}]').disabled`), disabled);
+    }
+    await participantPointer(4, 2);
+    await assertParticipantSelection();
+  }
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.equal(await evaluate(`getComputedStyle(${participantRow(0)}).transitionDuration`), '0s');
+  await cdp('Emulation.setEmulatedMedia', { features: [] });
+  await evaluate(`${participantRow(0)}.querySelector('input').focus()`);
+  await key(' ', 'Space', 32);
+  await assertParticipantSelection(0);
+  assert.equal(await evaluate(`document.activeElement === ${participantRow(0)}.querySelector('input')`), true);
+  await evaluate('serveDetailReturn = true');
+  for (const index of [0, 3]) {
+    await participantPointer(index, 'button');
+    await waitFor('detailRequests.length === 1');
+    const openedId = await evaluate(`mixedParticipants.items[${index}].participationId`);
+    assert.equal(await evaluate('detailRequests[0].path'), `/api/participations/${openedId}`);
+    assert.deepEqual(await evaluate('Array.from(participantApp.context.selections)'),
+      await evaluate('[mixedParticipants.items[0].participationId]'));
+    await evaluate(`detailRequests[0].resolve(Response.json({ session: mixedParticipants.session, participation: mixedParticipants.items[${index}] }))`);
+    await waitFor('detailRequests.length === 2');
+    await evaluate(`{
+      const { participationId, revision, student } = mixedParticipants.items[${index}];
+      detailRequests[1].resolve(Response.json({ participationId, revision, student, assignments: [], audit: [] }));
+    }`);
+    await waitFor(`!!document.querySelector('.details-history')`);
+    await evaluate(`document.querySelector('.participation-details .back-button').click()`);
+    await waitFor(`document.querySelectorAll('.participant-table tbody tr').length === 5`);
+    await assertParticipantSelection(0);
+    assert.equal(await evaluate(`document.activeElement === ${participantRow(index)}.querySelector('button')`), true);
+    await evaluate('detailRequests.length = 0');
+  }
+  await evaluate(`serveDetailReturn = false; document.querySelector('.clear-selection').click()`);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  console.log('PASS: S03 row selection, checkbox and keyboard, Details isolation and return, withdrawn rows, reduced motion and both desktop sizes');
   await evaluate(`document.querySelector('tbody input').click()`);
   assert.equal(await evaluate(`participantApp.context.selections.size`), 1);
   assert.deepEqual(await selectAllState(), { checked: false, indeterminate: true, disabled: false });

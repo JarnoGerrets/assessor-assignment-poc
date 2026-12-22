@@ -405,7 +405,7 @@ try {
   assert.equal(await evaluate(`document.querySelector('[data-action=replace]').disabled`), false);
   assert.equal(await evaluate(`document.querySelector('[data-action=terminate]').disabled`), false);
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.participant-actions button'), button => button.textContent)`),
-    ['Toewijzen', 'Vervangen / corrigeren', 'Beëindigen']);
+    ['Toewijzen', 'Beoordelaar wijzigen', 'Beëindigen']);
   assert.equal(await evaluate(`document.querySelector('[data-action=assign]').getAttribute('aria-describedby')`), 'participant-action-hint');
   assert.equal(await evaluate(`document.querySelectorAll('.participant-action-hint').length`), 1);
   const assessorId = await evaluate(`mixedParticipants.items[0].activeAssignment.assessor.assessorId`);
@@ -432,7 +432,7 @@ try {
   await evaluate(`detailRequests[3].resolve(Response.json(participantSnapshots['assignment-preserved-history-response']));`);
   await waitFor(`!!document.querySelector('.details-history tbody tr')`);
   assert.equal(await evaluate(`document.querySelector('.details-audit tbody tr').cells[0].textContent`), 'Toegewezen');
-  await evaluate(`serveDetailReturn = true; document.querySelector('.details-back').click()`);
+  await evaluate(`serveDetailReturn = true; document.querySelector('.participation-details .back-button').click()`);
   await waitFor(`!!document.querySelector('.participants tbody tr')`);
   assert.equal(await evaluate(`document.activeElement.textContent`), 'Details');
   assert.equal(await evaluate(`participantApp.context.selections.size`), 1);
@@ -451,7 +451,7 @@ try {
   assert.match(await evaluate(`document.querySelector('.details-history').textContent`), /nog geen beoordelaars toegewezen/);
   assert.match(await evaluate(`document.querySelector('.details-audit').textContent`), /nog geen wijzigingen/);
   assert.equal(await evaluate(`document.querySelector('.participation-details [role=alert]:not([hidden])')`), null);
-  await evaluate(`document.querySelector('.details-back').click()`);
+  await evaluate(`document.querySelector('.participation-details .back-button').click()`);
   await waitFor(`!!document.querySelector('.participants tbody tr')`);
   await evaluate(`serveDetailReturn = false`);
   await participantSearch(' ADA ', 'notAssigned');
@@ -499,7 +499,7 @@ try {
   await key('Escape', 'Escape', 27);
   await waitFor(`!document.querySelector('.change-dialog')`);
   assert.equal(await evaluate(`document.activeElement.textContent`), 'Beëindigen');
-  await evaluate(`detailRequests[1].resolve(Response.json({}, {status: 503})); document.querySelector('.details-back').click()`);
+  await evaluate(`detailRequests[1].resolve(Response.json({}, {status: 503})); document.querySelector('.participation-details .back-button').click()`);
   await waitFor(`!!document.querySelector('.participants tbody tr')`);
   await evaluate(`serveDetailReturn = false`);
   await participantSearch();

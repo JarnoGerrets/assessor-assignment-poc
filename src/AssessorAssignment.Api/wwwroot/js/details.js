@@ -1,10 +1,10 @@
 import { changeAvailability, openParticipationChange } from './change.js';
-import { errorState } from './components.js';
+import { backButton, errorState } from './components.js';
 import { sessionTime } from './moments.js';
 import { transferLabels } from './results.js';
 
 const dateTime = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Europe/Amsterdam' });
-const actions = { replace: 'Vervangen', correct: 'Corrigeren', terminate: 'Beëindigen' };
+const actions = { change: 'Beoordelaar wijzigen', terminate: 'Beëindigen' };
 const auditActions = { created: 'Toegewezen', replaced: 'Vervangen', corrected: 'Gecorrigeerd', terminated: 'Beëindigd' };
 const validityLabels = { valid: 'Geldig', invalid: 'Ongeldig', unavailable: 'Geldigheid onbekend' };
 const transferStyles = { confirmed: 'fullyAssigned', failed: 'notAssigned', unconfirmed: 'unavailable',
@@ -85,8 +85,7 @@ export async function loadDetails({ client, context, sessionId, participationId,
 
   const screen = node('section', undefined, 'participation-details');
   screen.setAttribute('aria-labelledby', 'participation-title');
-  const back = node('button', 'Terug naar deelnemers', 'details-back');
-  back.type = 'button';
+  const back = backButton('Terug naar deelnemers');
   const backError = node('p', undefined, 'error');
   backError.setAttribute('role', 'alert');
   backError.hidden = true;

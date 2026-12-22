@@ -134,7 +134,7 @@ S03 opens S04 for exactly one enrolled participant with the API-provided `assign
 
 Confirmation locks all inputs and Escape until processing and authoritative refresh complete. Closing a modal or switching context does not imply backend rollback. Context changes close and remove the modal; late GET/POST responses cannot render in the next context. Cancel/Escape before submission restore the initiating button. After refresh, focus moves to the equivalent action when still enabled or the refreshed participant section. Failed refresh keeps confirmation locked and instructs the user to reload before retrying.
 
-The `assignment-result` bubbling event carries the unmodified CommandResult for future S08 integration (null when the command outcome is unknown). It is emitted after refreshing participants/session facts. Local result status and transfer status are worded separately. Server machine codes map to targeted messages, with the supplied human-readable reason retained. An HTTP/connection failure reports an uncertain outcome and refreshes authoritative state before another dialog can submit.
+S04 passes the original CommandResult and the confirmed candidate to the S08 result handler. An HTTP or connection failure reports an uncertain outcome and refreshes authoritative state before another dialog can submit.
 
 Example mode supports successive S04 assignments using each participant's current revision and the assessors certified and qualified for the exact assessment. Controlled HTTP browser tests exercise a qualification change during confirmation. The preview forwards POST bodies and both context and correlation headers when configured with `--api-url`.
 
@@ -158,9 +158,11 @@ Release validation for POC-13: contract validation passed (62 JSON files, 54 exc
 
 ## S08 processing results (POC-15)
 
-S04 now opens the reusable `renderResults` screen using the returned operation snapshot. It follows the original Windesheim demo S08 and Functional Design v1.3: submitted/processed/unchanged/skipped/failed counts, per-participation outcomes and reasons, separate external status, and a direct failed-row link. All counts come from the HTTP summary. Missing assessor data is explicitly unavailable; identities are never enriched from a participant cache. Redacted rows remain anonymous and cannot be selected for recovery.
+S04, S05 and S07 open the reusable S08 screen with the returned operation snapshot. A single processed row shows the action, student, available assessor names and the separate transfer status. The result table is collapsed for successful groups. A mixed or failed operation shows the failed rows and their reasons immediately, with remaining rows in a separate disclosure. Unchanged and skipped rows are labelled according to the HTTP summary and result rows.
 
-Only locally failed, visible rows can enter the recovery selection. Single-row recovery refreshes the session participation data, checks current assign availability, retrieves fresh candidates/revision through S04, and requires explicit confirmation. Multiple failed IDs can be handed to the refreshed participant overview for later bulk support; bulk execution remains disabled. Successful rows cannot enter recovery. Return refreshes via GET and restores participant filters. Screen data is held only by the current context/DOM, cleared by navigation/user switching; old responses are rejected by context version and abort checks. Reload opens the overview and never replays POST. An uncertain connection outcome still requires an authoritative read and never creates an operation snapshot.
+The HTTP `RowResult` contains an assignment ID and the transfer status. The dialogs retain the selected assessor and, where available, the assessor from the relationship targeted by the confirmed command. S08 matches the command data by `rowIndex` and `ParticipationId` and displays the names only for processed rows with a scoped student. This works with both adapters. Standalone contract examples have no confirmed command metadata, so S08 displays the available student, registration and transfer information.
+
+Only scoped failed rows can enter the recovery selection. Single-row recovery refreshes the participation, checks current actions and requires explicit confirmation. Eligible failed rows can also be taken back to S03. Returning refreshes the origin with GET, keeping the S03 filters or reopening the same participation in S06. A failed row shows any transfer state of the existing assignment under **Bestaande overdracht**. User switching clears the screen and drops delayed responses.
 
 To view read-only contract results, open a Technology Systems Design session with `?adapter=examples&tools=s08` and expand **S08-testvoorbeelden** below the participant table. The tool displays the existing canonical results and transfer examples independently of the current demo assignments. External feedback polling and delivery recovery remain #39.
 
@@ -172,7 +174,7 @@ Final POC-15 validation (19 December 2026): Release tests passed 108/108, zero f
 
 ## S05 replacement and correction, S07 termination (POC-18)
 
-In S03, select a participation or filter by current assessor and use the table checkbox to select the applicable group. The dialog starts with exactly the selected ParticipationIds, including any selections outside the current filter. Its checkboxes let the user confirm the whole selection or narrow it to a subset. Each row shows the student, the resit indicator where applicable and the current assessor. S05 labels the reason according to the chosen action. S07 asks for the reason and explains that the selected participants will have no assessor.
+In S03, select a participation or filter by current assessor and use the table checkbox to select the applicable group. The dialog starts with exactly the selected ParticipationIds, including any selections outside the current filter. Its checkboxes let the user confirm the whole selection or narrow it to a subset. Each row shows the student, the resit indicator where applicable and the current assessor. Open **Beoordelaar wijzigen** in S03 or S06 and select **Vervanging** when circumstances changed or **Correctie** when the original assignment was wrong. The available types depend on the selected rows. After choosing a type, select the new assessor and enter the required **Toelichting**. S07 keeps **Beëindigen** as a separate action and explains what happens to the current assignment.
 
 S05 reads `GET /api/participations/{id}/candidates?purpose=replace` or `purpose=correct` for every selected row. It offers the candidates eligible for all confirmed rows and excludes each row's current assessor. If any candidate snapshot has a different revision or active assignment ID, the user must review current data before confirming that row. S05 submits to `POST /api/assignments/replace` with the selected `kind`. S07 submits to `POST /api/assignments/terminate`. Both transmit `participationId`, `expectedRevision`, `expectedActiveAssignmentId` and the trimmed `reason` on every row. Each confirmation receives a fresh correlation key and locks the dialog until the outcome arrives.
 
@@ -232,3 +234,14 @@ The current relationship offers the permitted actions from S05/S07, including te
 Live detail and history reads depend on [#31](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/31). Live replacement, correction and termination depend on [#29](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/29). Transfer updates and recovery are tracked in [#39](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/39).
 
 Run the frontend, browser, contract and Release commands above. Browser captures show the [current assignment at 1366×768](images/s06-current-1366.png), [both timelines at 1920×1080](images/s06-history-audit-1920.png), [the ended assignment at 1366×768](images/s06-ended-1366.png) and [the same student's empty resit at 1366×768](images/s06-empty-resit-1366.png).
+
+### UX review screenshots (PR #60)
+
+The browser comparison uses baseline `9ea1e6b`. S06 and S08 share a purple back button with a visible keyboard focus state. The browser suites cover the explicit choice in S05, the selected assessor after an HTTP or example command, all S08 result states, recovery eligibility and the return to S03 or S06. The example lifecycle also verifies that replacement and correction remain distinct audit entries.
+
+| Screen | Before | After |
+|---|---|---|
+| S06 return and actions, 1366×768 | [Before](images/s06-current-1366.png) | [After](images/poc20-after-s06-1366.png) |
+| S05 change form, 1920×1080 | [Before](images/poc20-before-s05-1920.png) | [After](images/poc20-after-s05-1920.png) |
+| S08 individual confirmation, 1366×768 | [Before](images/poc20-before-s08-individual-1366.png) | [After](images/poc20-after-s08-individual-1366.png) |
+| S08 mixed result, 1920×1080 | [Before](images/poc20-before-s08-mixed-1920.png) | [After](images/poc20-after-s08-mixed-1920.png) |

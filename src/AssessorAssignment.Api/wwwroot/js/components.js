@@ -11,6 +11,15 @@ export function loadingState(message = 'Gegevens laden…') {
   return node;
 }
 
+export function backButton(label) {
+  const button = element('button', null, 'back-button');
+  button.type = 'button';
+  const arrow = element('span', null, 'back-arrow');
+  arrow.setAttribute('aria-hidden', 'true');
+  button.append(arrow, label);
+  return button;
+}
+
 export function emptyState(title, message) {
   const node = element('div', null, 'panel');
   node.append(element('h2', title), element('p', message, 'hint'));

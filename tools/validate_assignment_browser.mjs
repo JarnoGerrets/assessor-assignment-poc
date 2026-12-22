@@ -1,4 +1,4 @@
-﻿// Dependency-free Chrome/Edge validation using the browser's DevTools protocol.
+// Dependency-free Chrome/Edge validation using the browser's DevTools protocol.
 // Start preview_frontend.py first. Node 22+; no npm install or build step.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -98,7 +98,8 @@ try {
   await waitFor(`document.querySelector('#assignment-assessor')?.options.length === 4`);
   await evaluate(`const choice = document.querySelector('#assignment-assessor'); choice.selectedIndex = 1; choice.dispatchEvent(new Event('change')); document.querySelector('dialog .primary').click(); document.querySelector('dialog .primary').click()`);
   await waitFor(`!document.querySelector('dialog')`);
-  assert.match(await evaluate(`document.querySelector('.processing-results').textContent`), /Lokaal verwerkt/);
+  assert.match(await evaluate(`document.querySelector('.processing-results').textContent`), /Beoordelaar succesvol toegewezen.*Alex Example/);
+  assert.equal(await evaluate(`document.querySelectorAll('.processing-results table, .processing-results input').length`), 0);
   assert.match(await evaluate(`document.querySelector('.processing-results').textContent`), /Wacht op publicatie/);
   await screenshot('s04-success.png');
   await evaluate(`(async () => {
@@ -159,8 +160,9 @@ try {
 
   // Run the successive lifecycle through the real example-mode UI without resetting the page.
   const openAction = action => evaluate(`document.querySelector('[data-action=${action}]').click()`);
+  const chooseType = type => evaluate(`document.querySelector('[name=change-kind][value=${type}]').click()`);
   const backToParticipants = async () => {
-    await evaluate(`document.querySelector('.processing-results button').click()`);
+    await evaluate(`document.querySelector('.processing-results .back-button').click()`);
     await waitFor(`!!document.querySelector('.participants tbody')`);
     assert.equal(await evaluate(`document.activeElement.classList.contains('participants')`), true);
   };
@@ -184,7 +186,8 @@ try {
   };
   const detailAction = label => evaluate(`Array.from(document.querySelectorAll('.details-actions button')).find(button => button.textContent === ${JSON.stringify(label)}).click()`);
   const leaveDetails = async () => {
-    await evaluate(`document.querySelector('.details-back').click()`);
+    await evaluate(`document.querySelector('.participation-details .back-button').focus()`);
+    await key(' ', 'Space', 32);
     await waitFor(`!!document.querySelector('.participants tbody')`);
     assert.equal(await evaluate(`document.activeElement.textContent`), 'Details');
   };
@@ -212,19 +215,31 @@ try {
     assert.equal(await evaluate(`!!document.querySelector('.participant-progress .${readiness}')`), true);
     assert.deepEqual(await evaluate(`{ const meter = document.querySelector('.participant-progress progress'); [meter.value, meter.max] }`), [count, total]);
   };
-  const expectProcessed = async (count, outcome, detailsAssessor) => {
+  const expectProcessed = async (count, title, { detailsAssessor, names = [], capture } = {}) => {
     await waitFor(`!!document.querySelector('.processing-results') && !document.querySelector('dialog')`);
-    assert.equal(await evaluate(`document.querySelectorAll('.processing-results tbody tr').length`), count);
-    assert.equal(await evaluate(`Array.from(document.querySelectorAll('.processing-results tbody tr')).every(row =>
-      row.textContent.includes('Lokaal verwerkt') && row.textContent.includes('Wacht op publicatie'))`), true);
-    if (outcome) assert.match(await evaluate(`document.querySelector('.processing-results tbody').textContent`), outcome);
+    assert.equal(await evaluate(`document.querySelector('#result-title').textContent`), title);
+    assert.equal(await evaluate(`document.querySelectorAll('.processing-results button').length`), 1);
+    assert.equal(await evaluate(`document.querySelectorAll('.processing-results input, .processing-results a').length`), 0);
+    if (count === 1) {
+      assert.equal(await evaluate(`document.querySelector('.processing-results table')`), null);
+      assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.result-facts dd'), field => field.textContent).slice(1, -1)`), names);
+      assert.match(await evaluate(`document.querySelector('.result-facts').textContent`), /Student.*Externe overdracht.*Wacht op publicatie/);
+    } else {
+      assert.equal(await evaluate(`document.querySelector('.result-disclosure').open`), false);
+      await evaluate(`document.querySelector('.result-disclosure summary').click()`);
+      assert.equal(await evaluate(`document.querySelectorAll('.processing-results tbody tr').length`), count);
+      assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.processing-results tbody tr'), row => row.cells[1].textContent)`), names);
+      assert.equal(await evaluate(`Array.from(document.querySelectorAll('.processing-results tbody tr')).every(row =>
+        row.textContent.includes('Geregistreerd') && row.textContent.includes('Wacht op publicatie'))`), true);
+    }
+    if (capture) await screenshot(capture);
     assert.equal(await evaluate(`document.activeElement.classList.contains('processing-results')`), true);
     if (detailsAssessor === undefined) {
       await backToParticipants();
       return;
     }
-    assert.equal(await evaluate(`document.querySelector('.processing-results button').textContent`), 'Terug naar deelname');
-    await evaluate(`document.querySelector('.processing-results button').click()`);
+    assert.equal(await evaluate(`document.querySelector('.processing-results .back-button').textContent`), 'Terug naar deelname');
+    await evaluate(`document.querySelector('.processing-results .back-button').click()`);
     await waitFor(`!!document.querySelector('.details-history')`);
     assert.equal(await evaluate(`document.querySelector('#participation-title').textContent`), 'Ada Example');
     assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Eerste poging.*HTTP-SYS/);
@@ -232,7 +247,7 @@ try {
     assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Wacht op publicatie/);
     assert.equal(await evaluate(`document.activeElement.id`), 'participation-title');
   };
-  const assignTo = async (index, label, count, total = 3) => {
+  const assignTo = async (index, label, count, total = 3, capture) => {
     await selectRow(index);
     await openAction('assign');
     await waitFor(`document.querySelector('#assignment-assessor option:nth-child(2)')`);
@@ -243,7 +258,7 @@ try {
       select.dispatchEvent(new Event('change'));
       document.querySelector('.assignment-dialog .primary').click();
     }`);
-    await expectProcessed(1, /De beoordelaar is toegewezen/);
+    await expectProcessed(1, 'Beoordelaar succesvol toegewezen', { names: [label], capture });
     await progress(count, total);
   };
 
@@ -257,7 +272,8 @@ try {
   assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Geen beoordelaar toegewezen.*Geen overdracht/);
   assert.equal(await evaluate(`document.querySelector('.details-actions')`), null);
   await leaveDetails();
-  await assignTo(0, 'Alex Example', 1);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+  await assignTo(0, 'Alex Example', 1, 3, 'poc20-after-s08-individual-1366.png');
   await selectRow(0);
   for (const [width, height] of [[1366, 768], [1920, 1080]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
@@ -268,10 +284,14 @@ try {
     assert.ok(layout.contentWidth <= layout.width && layout.firstRowBottom < layout.height, JSON.stringify(layout));
   }
   await openAction('replace');
+  assert.equal(await evaluate(`document.querySelector('[name=change-kind]:checked')`), null);
+  assert.equal(await evaluate(`document.querySelector('.change-fields').hidden && document.querySelector('.change-dialog .primary').disabled`), true);
+  await evaluate(`document.querySelector('[name=change-kind]').focus()`);
+  await key(' ', 'Space', 32);
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 3`);
   assert.match(await evaluate(`document.querySelector('.change-participations').textContent`), /Ada Example.*Alex Example/);
-  assert.equal(await evaluate(`document.querySelector('#change-reason').labels[0].textContent`), 'Reden van vervanging');
-  await screenshot('poc18-after-s05-1920.png');
+  assert.equal(await evaluate(`document.querySelector('#change-reason').labels[0].textContent`), 'Toelichting');
+  await screenshot('poc20-after-s05-1920.png');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   assert.equal(await evaluate(`document.querySelector('.change-dialog .primary').getBoundingClientRect().bottom < innerHeight`), true);
   assert.deepEqual(await evaluate(`Array.from(document.querySelector('#change-assessor').options, option => option.text)`),
@@ -290,7 +310,8 @@ try {
   await assignTo(2, 'Alex Example', 3);
   await selectRow(1);
   await openDetails(0);
-  await detailAction('Vervangen');
+  await detailAction('Beoordelaar wijzigen');
+  await chooseType('replace');
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 3`);
   assert.match(await evaluate(`document.querySelector('.change-participations').textContent`), /Ada Example.*Alex Example/);
   assert.equal(await evaluate(`document.querySelectorAll('.change-participations li').length`), 1);
@@ -298,18 +319,19 @@ try {
   await changeReason('Deze wijziging wordt geannuleerd.');
   await key('Escape', 'Escape', 27);
   await waitFor(`!document.querySelector('dialog')`);
-  assert.equal(await evaluate(`document.activeElement.textContent`), 'Vervangen');
+  assert.equal(await evaluate(`document.activeElement.textContent`), 'Beoordelaar wijzigen');
   assert.equal(await evaluate(`document.querySelector('.details-assessor').textContent`), 'Alex Example');
   assert.equal(await evaluate(`document.querySelectorAll('.details-audit tbody tr').length`), 1);
-  await detailAction('Vervangen');
+  await detailAction('Beoordelaar wijzigen');
+  await chooseType('replace');
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 3`);
   await chooseCandidate();
   await changeReason('De huidige beoordelaar is verhinderd.');
   await screenshot('s05-replacement.png');
   await confirmChange();
-  await expectProcessed(1, /De beoordelaar is vervangen/, 'Blair Example');
+  await expectProcessed(1, 'Beoordelaar succesvol vervangen', { detailsAssessor: 'Blair Example', names: ['Alex Example', 'Blair Example'] });
   assert.match(await evaluate(`document.querySelector('.details-history tbody').textContent`), /Alex Example.*De huidige beoordelaar is verhinderd.*Blair Example.*Actief/s);
-  await captureDetails('s06-current-1366.png', 1366, 768, false, false);
+  await captureDetails('poc20-after-s06-1366.png', 1366, 768, false, false);
   await leaveDetails();
   await progress(3);
   await evaluate(`document.querySelector('.clear-selection').click()`);
@@ -328,13 +350,14 @@ try {
   assert.match(await evaluate(`document.querySelector('.participants tbody tr').textContent`), /Blair Example/);
   await progress(3);
   await openDetails(0);
-  await detailAction('Corrigeren');
+  await detailAction('Beoordelaar wijzigen');
+  await chooseType('correct');
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 3`);
-  assert.equal(await evaluate(`document.querySelector('#change-reason').labels[0].textContent`), 'Reden van correctie');
+  assert.equal(await evaluate(`document.querySelector('#change-reason').labels[0].textContent`), 'Toelichting');
   await chooseCandidate('Casey Example');
   await changeReason('De eerste keuze was onjuist.');
   await confirmChange();
-  await expectProcessed(1, /De toewijzing is gecorrigeerd/, 'Casey Example');
+  await expectProcessed(1, 'Toewijzing succesvol gecorrigeerd', { detailsAssessor: 'Casey Example', names: ['Blair Example', 'Casey Example'] });
   await evaluate(`document.querySelector('.details-audit summary').focus()`);
   await key(' ', 'Space', 32);
   await waitFor(`document.querySelector('.details-audit').open`);
@@ -353,7 +376,7 @@ try {
   await changeReason('De opdracht is vervallen.');
   await screenshot('s07-termination.png');
   await confirmChange();
-  await expectProcessed(1, /De toewijzing is beëindigd/, 'Geen beoordelaar toegewezen');
+  await expectProcessed(1, 'Toewijzing succesvol beëindigd', { detailsAssessor: 'Geen beoordelaar toegewezen', names: ['Casey Example'] });
   assert.equal(await evaluate(`document.querySelectorAll('.details-history tbody tr').length`), 3);
   assert.equal(await evaluate(`document.querySelectorAll('.details-history td:nth-child(3) time').length`), 3);
   assert.equal(await evaluate(`document.querySelectorAll('.details-actions button').length`), 0);
@@ -381,6 +404,7 @@ try {
 
   await evaluate(`document.querySelector('#participant-select-all').click()`);
   await openAction('replace');
+  await chooseType('replace');
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 3`);
   assert.equal(await evaluate(`document.querySelectorAll('.change-participations input:checked').length`), 3);
   await evaluate(`document.querySelectorAll('.change-participations input')[2].click()`);
@@ -388,7 +412,7 @@ try {
   await chooseCandidate('Blair Example');
   await changeReason('Rooster gewijzigd.');
   await confirmChange();
-  await expectProcessed(2, /De beoordelaar is vervangen/);
+  await expectProcessed(2, '2 van de 2 toewijzingen verwerkt', { names: ['Alex Example', 'Alex Example'] });
   await progress(3);
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.participants tbody tr'), row => row.cells[4].textContent)`),
     ['Blair Example', 'Blair Example', 'Alex Example', 'Geen']);
@@ -398,7 +422,7 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('.change-participations input:checked').length`), 3);
   await changeReason('Het toetsmoment vervalt.');
   await confirmChange();
-  await expectProcessed(3, /De toewijzing is beëindigd/);
+  await expectProcessed(3, '3 van de 3 toewijzingen verwerkt', { names: ['Blair Example', 'Blair Example', 'Alex Example'] });
   await progress(0);
   await assignTo(0, 'Alex Example', 1);
 
@@ -434,7 +458,8 @@ try {
     const { openParticipationChange } = await import('/js/change.js');
     window.changeFixtures = {};
     for (const name of ['users-response', 'sessions-response', 'bulk-interrupted-participations-response',
-      'candidates-response', 'replacement-result', 'replacement-failed-result', 'correction-result']) {
+      'candidates-response', 'replacement-result', 'replacement-failed-result', 'correction-result',
+      'participations-response', 'assignment-result']) {
       changeFixtures[name] = await (await fetch('/examples/' + name + '.json')).json();
     }
     window.group = structuredClone(changeFixtures['bulk-interrupted-participations-response']);
@@ -454,15 +479,15 @@ try {
       if (path === '/api/users') return Response.json(changeFixtures['users-response']);
       if (path === '/api/sessions') return Response.json(changeFixtures['sessions-response']);
       if (options.method === 'POST') return new Promise(resolve => httpChanges.push({ path, options, body: JSON.parse(options.body), resolve }));
-      if (!path.includes('/candidates?')) return window.failParticipantRead ?
+      if (!path.includes('/candidates')) return window.failParticipantRead ?
         Response.json({ message: 'Deelnemers tijdelijk niet bereikbaar.' }, { status: 503 }) : Response.json(group);
       const url = new URL(path, location.origin);
       const id = url.pathname.split('/')[3];
       const row = group.items.find(item => item.participationId === id);
       const optionsList = changeFixtures['candidates-response'].items.slice(0, id === group.items[1].participationId ? 2 : 3);
-      const candidate = { participationId: id, purpose: url.searchParams.get('purpose'), items: optionsList,
+      const candidate = { participationId: id, purpose: url.searchParams.get('purpose') ?? 'assign', items: optionsList,
         totalCount: optionsList.length, unavailableReason: null, currentRevision: row.revision,
-        activeAssignmentId: candidateMode === 'changed' ? crypto.randomUUID() : row.activeAssignment.assignmentId };
+        activeAssignmentId: candidateMode === 'changed' ? crypto.randomUUID() : row.activeAssignment?.assignmentId ?? null };
       candidateReads.push({ path, signal: options.signal });
       if (candidateMode === 'delayed') return new Promise(resolve => { window.finishCandidates = () => resolve(Response.json(candidate)); });
       return Response.json(candidate);
@@ -487,6 +512,7 @@ try {
     document.querySelector('#participant-select-all').click();
   }`);
   await openAction('replace');
+  await chooseType('replace');
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 2`);
   assert.equal(await evaluate(`document.querySelectorAll('.change-participations input:checked').length`), 3);
   await evaluate(`document.querySelectorAll('.change-participations input')[2].click()`);
@@ -521,14 +547,21 @@ try {
   }`);
   await waitFor(`!!document.querySelector('.processing-results') && !document.querySelector('dialog')`);
   assert.match(await evaluate(`document.querySelector('.processing-results').textContent`),
-    /Ingediend: 2.*Verwerkt: 1.*Mislukt: 1.*Lokaal verwerkt.*Wacht op publicatie.*eerdere relatie blijft actief/s);
+    /Een deel kon niet worden verwerkt.*1 van de 2 verwerkt.*1 mislukt.*niet meer bevoegd.*Geregistreerd.*Wacht op publicatie/s);
   assert.equal(await evaluate(`document.querySelectorAll('.processing-results tbody input:not(:disabled)').length`), 1);
+  assert.equal(await evaluate(`document.querySelector('.result-disclosure').open`), false);
+  assert.doesNotMatch(await evaluate(`document.querySelector('[data-failed]').textContent`), /Blair Example/);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  await screenshot('poc20-after-s08-mixed-1920.png');
+  await evaluate(`document.querySelector('.result-disclosure summary').click()`);
+  assert.match(await evaluate(`document.querySelector('.result-disclosure tbody').textContent`), /Ada Example.*Alex Example.*Blair Example/);
   await screenshot('s08-mixed-assignment-change.png');
   await evaluate(`{
     const screen = document.querySelector('.processing-results');
     screen.querySelector('tbody input:not(:disabled)').click();
-    screen.querySelectorAll('button')[1].click();
+    screen.querySelector('.result-actions button').click();
   }`);
+  await chooseType('replace');
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 2`);
   assert.equal(await evaluate(`document.querySelector('.change-participations li').dataset.participationId`),
     await evaluate(`group.items[1].participationId`));
@@ -543,6 +576,7 @@ try {
   // A preselected subset must never absorb the other two matching visible rows.
   await evaluate(`document.querySelectorAll('.participants tbody input')[1].click(); candidateMode = 'changed'`);
   await openAction('replace');
+  await chooseType('replace');
   await waitFor(`document.querySelector('.change-dialog').textContent.includes('toewijzing is gewijzigd')`);
   assert.equal(await evaluate(`document.querySelectorAll('.change-participations li').length`), 1);
   await changeReason('Wijziging beoordelen.');
@@ -562,10 +596,12 @@ try {
       errorCode: 'revisionConflict', message: 'Revisie gewijzigd.', currentRevision: 5, assignmentId: row.activeAssignment.assignmentId, transfer: row.transfer };
     httpChanges[1].resolve(Response.json(result));
   }`);
-  await waitFor(`document.querySelector('.processing-results')?.textContent.includes('Revisie gewijzigd') && !document.querySelector('dialog')`);
+  await waitFor(`document.querySelector('.processing-results')?.textContent.includes('De deelname is gewijzigd') && !document.querySelector('dialog')`);
+  assert.equal(await evaluate(`document.querySelector('#result-title').textContent`), 'Verwerking mislukt');
   await backToParticipants();
 
   await evaluate(`candidateMode = 'normal'; clickChangeFromDetails()`);
+  await chooseType('correct');
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 2`);
   assert.match(await evaluate(`candidateReads.at(-1).path`), /\?purpose=correct$/);
   await chooseCandidate();
@@ -591,6 +627,7 @@ try {
   assert.equal(await evaluate(`httpChanges.length`), 4, 'unknown outcome is refreshed without resubmitting');
 
   await evaluate(`candidateMode = 'delayed'; clickChangeFromDetails()`);
+  await chooseType('correct');
   await waitFor(`typeof window.finishCandidates === 'function'`);
   const switchUser = index => evaluate(`{
     const selector = document.querySelector('#user');
@@ -615,8 +652,27 @@ try {
   await evaluate(`httpChanges[4].resolve(Response.json(changeFixtures['replacement-result']))`);
   await waitFor(`!document.querySelector('dialog') && !!document.querySelector('#session-search')`);
   assert.equal(await evaluate(`document.querySelector('.processing-results') === null && groupApp.context.selections.size === 0`), true);
+
+  await switchUser(0);
+  await evaluate(`candidateMode = 'normal'; group.items[0] = structuredClone(changeFixtures['participations-response'].items[0]);
+    groupApp.context.navigate('toetsmomenten', group.session.sessionId)`);
+  await waitFor(`!!document.querySelector('.participants tbody tr')`);
+  await selectRow(0);
+  await openAction('assign');
+  await waitFor(`document.querySelector('#assignment-assessor option:nth-child(2)')`);
+  await evaluate(`{
+    const select = document.querySelector('#assignment-assessor');
+    select.selectedIndex = 1;
+    select.dispatchEvent(new Event('change'));
+    document.querySelector('.assignment-dialog .primary').click();
+  }`);
+  await waitFor(`httpChanges.length === 6`);
+  assert.equal(await evaluate(`httpChanges[5].path`), '/api/assignments');
+  assert.equal(await evaluate(`httpChanges[5].body.items[0].assessorId`), await evaluate(`changeFixtures['candidates-response'].items[0].assessorId`));
+  await evaluate(`httpChanges[5].resolve(Response.json(changeFixtures['assignment-result']))`);
+  await expectProcessed(1, 'Beoordelaar succesvol toegewezen', { names: ['Alex Example'] });
   assert.deepEqual(runtimeErrors, []);
-  console.log('PASS: S05/S07 example lifecycle, explicit group/subset, candidate intersection/current assessor exclusion, required reason, cancel/focus, optimistic conflicts, duplicate prevention, mixed S08, details correction and domain isolation');
+  console.log('PASS: S05/S07 explicit group/subset, candidate intersection/current assessor exclusion, required reason, cancel/focus, optimistic conflicts, duplicate prevention, mixed S08, details correction, domain isolation and selected assessor after HTTP assignment');
 } finally {
   socket?.close();
   browser.kill();

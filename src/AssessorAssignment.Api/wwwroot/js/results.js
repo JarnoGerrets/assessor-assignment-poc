@@ -1,71 +1,244 @@
+import { backButton } from './components.js';
+
 export const transferLabels = Object.freeze({
   pendingPublication: 'Wacht op publicatie', awaitingFeedback: 'Wacht op terugmelding',
   confirmed: 'Externe verwerking bevestigd', failed: 'Externe verwerking mislukt',
   unconfirmed: 'Externe verwerking onbevestigd', notApplicable: 'Geen overdracht van toepassing',
 });
-const statuses = { processed: 'Lokaal verwerkt', unchanged: 'Ongewijzigd', skipped: 'Overgeslagen', failed: 'Mislukt' };
-export const summaryFields = Object.freeze({ totalSubmitted: 'Ingediend', processedCount: 'Verwerkt',
-  unchangedCount: 'Ongewijzigd', skippedCount: 'Overgeslagen', failedCount: 'Mislukt' });
-export function createRecoverySelection(result) {
-  const allowed = new Set(result.results.filter(row => row.status === 'failed' && row.student && row.participationId).map(row => row.participationId));
-  const selected = new Set();
-  return { selected, toggle(id, checked) { if (checked && allowed.has(id)) selected.add(id); else selected.delete(id); } };
-}
-const node = (tag, text, cls) => {
-  const el = document.createElement(tag); if (text !== undefined) el.textContent = text;
-  if (cls) el.className = cls; return el;
+export const failureLabels = Object.freeze({
+  revisionConflict: 'De deelname is gewijzigd. Controleer de actuele gegevens en bevestig opnieuw.',
+  assessorNotQualified: 'Deze beoordelaar is niet meer bevoegd voor deze toets.',
+  assessorNotCertified: 'Deze beoordelaar is niet meer gecertificeerd.',
+  participationNotEnrolled: 'De student is niet meer ingetekend.',
+  assignmentAlreadyExists: 'Er bestaat al een actieve toewijzing.',
+  resourceNotFound: 'De deelname is niet beschikbaar.',
+  missingSourceData: 'Benodigde brongegevens ontbreken.',
+  sessionCancelled: 'Dit toetsmoment is geannuleerd.',
+  sessionCompleted: 'Dit toetsmoment is afgerond.',
+  assessorNotFound: 'Deze beoordelaar is niet beschikbaar.',
+  noActiveAssignment: 'De deelname heeft geen actieve toewijzing meer.',
+  invalidReplacementCandidate: 'Kies een andere beoordelaar.',
+  missingTerminationReason: 'Vul een reden in.',
+  duplicateParticipation: 'Deze deelname stond al in de opdracht.',
+});
+const statuses = { processed: 'Geregistreerd', unchanged: 'Ongewijzigd', skipped: 'Overgeslagen', failed: 'Mislukt' };
+const successTitles = {
+  assign: 'Beoordelaar succesvol toegewezen',
+  replace: 'Beoordelaar succesvol vervangen',
+  correct: 'Toewijzing succesvol gecorrigeerd',
+  terminate: 'Toewijzing succesvol beëindigd',
 };
-/** Read-only operation snapshot; never reconstruct redacted identities from participant data. */
-export function renderResults({ result, context, onReturn, onRecover, returnLabel = 'Terug naar deelnemers', onHandoff = onReturn }) {
+
+export function createRecoverySelection(result) {
+  const completed = new Set(result.results.filter(row => row.status === 'processed' || row.status === 'unchanged')
+    .map(row => row.participationId));
+  const allowed = new Set(result.results.filter(row => row.status === 'failed' && row.student &&
+    row.participationId && !completed.has(row.participationId)).map(row => row.participationId));
+  const selected = new Set();
+  return { allowed, selected, toggle(id, checked) {
+    if (checked && allowed.has(id)) selected.add(id);
+    else selected.delete(id);
+  } };
+}
+
+function matchesCommand(row, command) {
+  return Number.isInteger(row.rowIndex) && command?.items[row.rowIndex]?.participationId === row.participationId;
+}
+
+export function confirmedAssessors(row, command) {
+  if (row.status !== 'processed' || !row.student || !matchesCommand(row, command)) return {};
+  return command.assessors?.[row.rowIndex] ?? {};
+}
+
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function transferStatus(row) {
+  if (!row.student || !row.transfer) return 'Niet beschikbaar';
+  const { status, errorMessage } = row.transfer;
+  const container = node('span', undefined, 'result-transfer');
+  container.append(node('span', transferLabels[status] ?? 'Overdrachtstatus onbekend', 'transfer-label'),
+    ...(errorMessage ? [node('small', errorMessage)] : []));
+  return container;
+}
+
+function individualResult(row, command) {
+  const facts = node('dl', undefined, 'result-facts');
+  const fact = (label, value) => {
+    const field = node('div');
+    field.append(node('dt', label));
+    const description = node('dd');
+    description.append(value);
+    field.append(description);
+    facts.append(field);
+  };
+  if (row.student) fact('Student', row.student.displayName);
+  const { previous, next } = confirmedAssessors(row, command);
+  if (previous) fact(command.kind === 'terminate' ? 'Beoordelaar' : 'Vorige beoordelaar', previous);
+  if (next) fact(command.kind === 'assign' ? 'Beoordelaar' : 'Nieuwe beoordelaar', next);
+  fact('Externe overdracht', transferStatus(row));
+  return facts;
+}
+
+function rowReason(row) {
+  if (!row.student) return 'De deelname is niet beschikbaar.';
+  if (row.status === 'unchanged') return 'De bestaande toewijzing is behouden.';
+  if (row.status === 'processed') return '';
+  return failureLabels[row.errorCode] ?? (row.message || 'Geen aanvullende reden beschikbaar.');
+}
+
+function resultTable(rows, command, labelledBy, checkboxFor) {
+  const scroll = node('div', undefined, 'session-scroll result-table');
+  scroll.tabIndex = 0;
+  scroll.setAttribute('role', 'region');
+  scroll.setAttribute('aria-labelledby', labelledBy);
+  const table = node('table');
+  const head = table.createTHead().insertRow();
+  const assessors = rows.map(row => confirmedAssessors(row, command));
+  const previous = assessors.some(row => row.previous);
+  const next = assessors.some(row => row.next);
+  const registration = rows.some(row => row.status !== 'failed');
+  const reasons = rows.some(row => row.status !== 'processed');
+  for (const label of [
+    ...(checkboxFor ? ['Selecteren'] : []), 'Student',
+    ...(previous ? [command.kind === 'terminate' ? 'Beoordelaar' : 'Vorige beoordelaar'] : []),
+    ...(next ? [command.kind === 'assign' ? 'Beoordelaar' : 'Nieuwe beoordelaar'] : []),
+    ...(registration ? ['Registratie'] : []), ...(reasons ? ['Reden'] : []),
+    registration ? 'Externe overdracht' : 'Bestaande overdracht',
+  ]) {
+    const th = node('th', label);
+    th.scope = 'col';
+    head.append(th);
+  }
+  const body = table.createTBody();
+  for (const [index, row] of rows.entries()) {
+    const tr = body.insertRow();
+    tr.dataset.participationId = row.participationId;
+    if (row.status === 'failed') tr.dataset.failed = '';
+    if (checkboxFor) {
+      const cell = tr.insertCell();
+      const checkbox = checkboxFor(row);
+      if (checkbox) cell.append(checkbox);
+    }
+    const student = tr.insertCell();
+    student.append(node('span', row.student?.displayName ?? 'Afgeschermd'));
+    if (row.student?.studentNumber) student.append(node('small', row.student.studentNumber));
+    if (previous) tr.insertCell().append(assessors[index].previous ?? '—');
+    if (next) tr.insertCell().append(assessors[index].next ?? '—');
+    if (registration) tr.insertCell().append(statuses[row.status] ?? 'Onbekend');
+    if (reasons) tr.insertCell().append(rowReason(row) || '—');
+    tr.insertCell().append(transferStatus(row));
+  }
+  scroll.append(table);
+  return scroll;
+}
+
+/** Render the acknowledged result, with names from the matching confirmed rows. */
+export function renderResults({ result, command, context, onReturn, onRecover, returnLabel = 'Terug naar deelnemers', onHandoff = onReturn }) {
   const scope = context.capture();
-  const root = node('section', undefined, 'processing-results panel');
-  root.append(node('h2', 'Verwerkingsresultaat'));
-  const announcement = node('p', Object.entries(summaryFields).map(([key, label]) => `${label}: ${result.summary[key]}`).join(' | '));
-  announcement.setAttribute('role', 'status'); announcement.setAttribute('aria-live', 'polite'); root.append(announcement);
-  root.append(node('p', 'Lokale registratie en externe overdracht worden afzonderlijk getoond. Een registratie betekent niet dat de toets is vrijgegeven.'));
+  const { totalSubmitted, processedCount, failedCount, unchangedCount, skippedCount } = result.summary;
+  const singleSuccess = totalSubmitted === 1 && processedCount === 1;
+  const [first] = result.results;
+  const allFailed = failedCount === totalSubmitted;
+  const tone = allFailed ? 'failure' : failedCount ? 'warning' : processedCount ? 'success' : 'neutral';
+  const title = singleSuccess ? (matchesCommand(first, command) && successTitles[command.kind] || 'Toewijzing verwerkt')
+    : allFailed ? 'Verwerking mislukt'
+    : failedCount ? 'Een deel kon niet worden verwerkt'
+    : processedCount ? processedCount + ' van de ' + totalSubmitted + ' toewijzingen verwerkt'
+    : 'Geen nieuwe toewijzingen geregistreerd';
+  const root = node('section', undefined, 'processing-results panel result-' + tone);
+  root.setAttribute('aria-labelledby', 'result-title');
+  const header = node('div', undefined, 'result-heading');
+  header.setAttribute('role', 'status');
+  const icon = node('span', { success: '✓', warning: '!', failure: '!', neutral: '–' }[tone], 'result-icon');
+  icon.setAttribute('aria-hidden', 'true');
+  const heading = node('h2', title);
+  heading.id = 'result-title';
+  const headingText = node('div');
+  headingText.append(heading);
+  const counts = [
+    failedCount && processedCount && processedCount + ' van de ' + totalSubmitted + ' verwerkt',
+    failedCount && failedCount + ' mislukt', unchangedCount && unchangedCount + ' ongewijzigd',
+    skippedCount && skippedCount + ' overgeslagen',
+  ].filter(Boolean);
+  if (counts.length) headingText.append(node('p', counts.join(' · ')));
+  header.append(icon, headingText);
+  root.append(header);
+
+  const back = backButton(returnLabel);
+  const error = node('p', undefined, 'error');
+  error.setAttribute('role', 'alert');
+
   const selection = createRecoverySelection(result);
-  const error = node('p'); error.setAttribute('role', 'alert');
-  const controls = node('div', undefined, 'participant-toolbar');
-  const back = node('button', returnLabel); back.type = 'button';
-  const recover = node('button', 'Geselecteerde deelname opnieuw beoordelen'); recover.type = 'button'; recover.disabled = true;
-  const handoff = node('button', 'Selectie meenemen naar deelnemers'); handoff.type = 'button'; handoff.disabled = true;
-  let busy = false;
+  let recover, handoff, busy = false;
+  function update() {
+    if (recover) recover.disabled = busy || selection.selected.size !== 1;
+    if (handoff) handoff.disabled = busy || !selection.selected.size;
+    back.disabled = busy;
+  }
   async function run(action) {
-    if (busy) return; scope.assertCurrent(); busy = true; back.disabled = recover.disabled = handoff.disabled = true;
+    if (busy) return;
+    scope.assertCurrent();
+    busy = true;
+    update();
+    error.textContent = '';
     try { await action(); scope.assertCurrent(); }
-    catch (e) { if (!scope.signal.aborted) error.textContent = `Actuele gegevens ophalen: ${e.message}`; }
-    finally { if (!scope.signal.aborted) { busy = false; back.disabled = false; update(); } }
+    catch (e) { if (!scope.signal.aborted) error.textContent = 'Actuele gegevens ophalen: ' + e.message; }
+    finally { if (!scope.signal.aborted) { busy = false; update(); } }
   }
-  function update() { recover.disabled = selection.selected.size !== 1; handoff.disabled = !selection.selected.size; }
   back.onclick = () => run(() => onReturn([]));
-  recover.onclick = () => run(() => onRecover([...selection.selected], recover));
-  handoff.onclick = () => run(() => onHandoff([...selection.selected]));
-  controls.append(back, recover);
-  if (onHandoff) controls.append(handoff);
-  root.append(controls, error);
-  root.append(node('p', 'Selecteer uitsluitend mislukte regels. Voor herstel worden actuele gegevens en bevoegdheden opgehaald en is opnieuw bevestigen verplicht.'));
-  const failures = node('a', `Mislukte regels bekijken (${result.summary.failedCount})`); failures.href = '#';
-  failures.onclick = event => { event.preventDefault(); const first = root.querySelector('[data-failed]'); first?.focus(); first?.scrollIntoView({ block: 'center' }); }; root.append(failures);
-  const scroll = node('div', undefined, 'session-scroll'); scroll.tabIndex = 0; scroll.setAttribute('aria-label', 'Verwerkingsresultaten'); scroll.setAttribute('role', 'region');
-  const table = node('table'); table.append(node('caption', 'Resultaat per ingediende deelname'));
-  const head = node('thead'), headers = node('tr');
-  for (const label of ['Herstel', 'Studentnummer', 'Naam', 'Beoordelaar', 'Lokale uitkomst', 'Reden', 'Externe overdracht']) {
-    const th = node('th', label); th.scope = 'col'; headers.append(th);
+  if (singleSuccess) {
+    root.append(individualResult(first, command));
+  } else {
+    const failures = result.results.filter(row => row.status === 'failed');
+    if (failures.length) {
+      const failedHeading = node('h3', 'Mislukte deelnames');
+      failedHeading.id = 'result-failures';
+      root.append(failedHeading);
+      let checkboxFor;
+      if (selection.allowed.size && (onRecover || onHandoff)) {
+        checkboxFor = row => {
+          if (!selection.allowed.has(row.participationId) || !row.student) return null;
+          const checkbox = node('input');
+          checkbox.type = 'checkbox';
+          checkbox.setAttribute('aria-label', 'Selecteer mislukte deelname ' + row.student.displayName);
+          checkbox.onchange = () => { scope.assertCurrent(); selection.toggle(row.participationId, checkbox.checked); update(); };
+          return checkbox;
+        };
+      }
+      root.append(resultTable(failures, command, failedHeading.id, checkboxFor));
+      if (checkboxFor) {
+        const recoverActions = node('div', undefined, 'result-actions');
+        if (onRecover) {
+          recover = node('button', 'Geselecteerde deelname opnieuw beoordelen');
+          recover.type = 'button';
+          recover.onclick = () => run(() => onRecover([...selection.selected], recover));
+          recoverActions.append(recover);
+        }
+        if (onHandoff) {
+          handoff = node('button', 'Selectie meenemen naar deelnemers');
+          handoff.type = 'button';
+          handoff.onclick = () => run(() => onHandoff([...selection.selected]));
+          recoverActions.append(handoff);
+        }
+        root.append(recoverActions);
+      }
+    }
+    const remaining = result.results.filter(row => row.status !== 'failed');
+    if (remaining.length) {
+      const disclosure = node('details', undefined, 'result-disclosure');
+      const summary = node('summary', failures.length ? 'Overige resultaten' : 'Resultaten per deelnemer');
+      summary.id = 'result-remaining';
+      disclosure.append(summary, resultTable(remaining, command, summary.id));
+      disclosure.open = !processedCount && !failedCount;
+      root.append(disclosure);
+    }
   }
-  head.append(headers); const body = node('tbody');
-  for (const row of result.results) {
-    const tr = node('tr'); tr.dataset.participationId = row.participationId;
-    if (row.status === 'failed') { tr.dataset.failed = ''; tr.tabIndex = -1; }
-    const cell = content => { const td = node('td'); td.append(content); tr.append(td); };
-    const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.disabled = row.status !== 'failed' || !row.student;
-    checkbox.setAttribute('aria-label', `Selecteer mislukte deelname ${row.student?.displayName || 'niet beschikbaar'}`);
-    checkbox.onchange = () => { scope.assertCurrent(); selection.toggle(row.participationId, checkbox.checked); update(); }; cell(checkbox);
-    cell(row.student?.studentNumber || 'Niet beschikbaar'); cell(row.student?.displayName || 'Afgeschermd');
-    cell(row.student ? row.assessor?.displayName || 'Niet meegeleverd' : 'Niet beschikbaar');
-    cell(statuses[row.status] || 'Onbekend');
-    cell(row.student ? row.message || row.errorCode || 'Geen aanvullende reden' : 'De deelname is niet beschikbaar.');
-    cell(row.student && row.transfer ? `${transferLabels[row.transfer.status] || 'Overdrachtstatus onbekend'}${row.transfer.errorMessage ? ': ' + row.transfer.errorMessage : ''}` : 'Niet beschikbaar');
-    body.append(tr);
-  }
-  table.append(head, body); scroll.append(table); root.append(scroll); return root;
+  root.append(error, back);
+  update();
+  return root;
 }

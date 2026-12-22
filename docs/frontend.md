@@ -12,7 +12,7 @@ python tools/preview_frontend.py
 
 Open <http://127.0.0.1:8765/> for the default **HTTP** mode. Without an API connection, this intentionally displays a loading error with a retry button.
 
-Open <http://127.0.0.1:8765/?adapter=examples> to explicitly enable **example mode**. A visible yellow indicator identifies it. The preview serves `/examples/` directly from `docs/examples`; fixtures are never copied into `wwwroot` or duplicated in JavaScript. User discovery returns the unmodified `users-response.json` collection, including all five names and domains. Supported example exchanges include `GET /api/users`, `GET /api/sessions` and the S03 participant reads described below. Sessions use the unmodified baseline `sessions-response.json`, scoped to the discovered fictional user, with the agreed query semantics. Only Technology has validated session-list examples; other domains fail explicitly with `exampleNotAvailable`. An unavailable example snapshot is not an empty backend result. No data is fabricated for missing domains.
+Open <http://127.0.0.1:8765/?adapter=examples> to enable **example mode**. The yellow notice identifies it. The preview serves the unchanged contract fixtures from `docs/examples`. User discovery reads `users-response.json` and the adapter initializes assignment state from the baseline source facts in `scenarios.json`. The source facts contain sessions for Technology and Business. The remaining domains display a message that example data is unavailable.
 
 When a real API is available, the preview can proxy GET requests on the same origin:
 
@@ -38,6 +38,8 @@ The dropdown simulates identity. Discovery's `domainId` is display metadata; it 
 | `js/app.js` | Navigation, user discovery, selector and page lifecycle; inject/extend `loadPage` for later screens |
 | `js/context.js` | Single active user/page, transient selections/data and request lifetime |
 | `js/client.js` | HTTP/example adapters, common error handling, header injection and stale-response protection |
+| `js/example-assignments.js` | In-memory session and assignment state for example mode |
+| `js/details.js` | Individual participation, current assessment responsibility, assignment history and audit |
 | `js/components.js` | Loading, error/retry, empty and heading components; dialog cleanup |
 | `tools/preview_frontend.py` | Isolated preview and optional GET proxy |
 
@@ -102,17 +104,17 @@ Validation on 19 December 2026 for POC-09: 11/11 frontend tests, the complete br
 
 Implements [issue #23](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/23), based on S02 in [PR #52](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/52), which depends on the shell in [PR #51](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/51). Required merge order: #51, #52, then the participants PR. Until those dependencies merge, the participants PR targets `feature/poc-09-assessment-sessions`; retarget to `main` and add `Closes #23` after its parents merge.
 
-`js/participants.js` and `css/participants.css` follow the supplied `Windesheim_demo_v2.html` S03 and Functional Design v1.3 §6.3: session facts, search/status/assessor fields, selection counter and actions above a white participant table. Unsupported programme data and bulk distribution are omitted. S03 retains the existing SessionId hash route and highlights Toewijzingen in the shell. The return link and browser Back preserve S02 search/readiness state. An inaccessible or failed session also offers a return link and retry.
+S03 shows the assessment, time or deadline, domain, progress and current readiness in a compact session summary. The progress bar uses the server's known enrolled and valid-assignment counts. Empty and incomplete sessions display their readiness without a progress bar. Search, filters and a compact action toolbar sit above the participant table. The toolbar shows one shared explanation for unavailable actions. Details opens from its participant row. The return link and browser Back preserve S02 search and readiness filters.
 
 The loader uses `client.getParticipations(SessionId)` for `GET /api/sessions/{id}/participations`, including the active `X-Demo-User-Id`. The contract supplies all unpaged rows and unfiltered session counts in one snapshot. Search/filtering runs locally over this snapshot with the contract's trimmed, case-insensitive substring/AND semantics; there are no duplicate per-filter HTTP reads or recalculated readiness counts. The client also supports the agreed `q`, `assignmentFilter` and `assessorId` HTTP queries for future callers. `assigned` means an active relationship, including invalid relationships; `notAssigned` means enrolled without an active relationship; `withdrawn` uses enrolment status. Assessor choices come from current relationships in the received snapshot.
 
-HTTP remains the default with no fixture fallback. Explicit `?adapter=examples` additionally supports participant reads using the unmodified `participations-response.json`, `resit-participations-response.json` and `business-participations-response.json` snapshots, matched by session and fictional user's domain. No participant snapshot exists for Portfolio; that example returns `exampleNotAvailable`, rather than fabricating an empty session. Unknown domain/session examples also fail explicitly. The Business participant fixture is supported for direct scoped reads, while S02 still has no Business session-list fixture.
+Example-mode reads project current state for the requested session and fictional user's domain. At startup these reads match the canonical main session, resit and Business participant snapshots. Portfolio is present in the source facts and has zero participants. The HTTP adapter continues to use the configured API.
 
 Rows and the reusable `createParticipantSelection` model use ParticipationId. StudentId, revision, active assignment identifiers and source fields remain in the internal snapshot for later commands, without visible technical columns. Nullable source identity, counts and time have explicit unknown labels; incomplete source information is announced. Session readiness is authoritative and distinct from release permission. Empty sessions, empty filtered results, loading and HTTP errors are separate states. The shell clears content and shared selection on navigation/user switch and rejects late responses even from a transport that ignores cancellation.
 
-Select-all changes only visible enrolled rows. Hidden explicit selections remain selected, are counted visibly and participate in action validation. Resetting filters preserves selection; Selectie wissen clears the complete selection. Withdrawn rows cannot be selected, but their Details action remains available. No concept assignment is persisted.
+Select-all selects or clears only visible enrolled participants. Explicit selections outside that group remain selected, are counted and participate in action validation. Resetting filters preserves selection. Selectie wissen clears the complete selection. Withdrawn rows remain available for Details and are individually selectable for termination when the API permits closing an active assignment.
 
-`actionAvailability` requires exclusively open participations for assignment and exclusively active relationships for replacement/termination, plus the corresponding backend `availableActions` on every selected row. Details accepts one participation. Disabled buttons have visible, accessible explanations. Enabled actions only display an explicit preparation message and emit a bubbling `participant-action` CustomEvent with `{ action, sessionId, participations }`; the participations are cloned explicit rows, including current revisions and active assignment IDs. Row Details passes only that row, regardless of bulk selection. The next tickets can consume this boundary for #25, #30 and #32. There are no command requests, dialogs, history workflows or success claims. Consumers must still refresh authoritative data/candidates and confirm the exact intended selection before any later mutation.
+`actionAvailability` checks the backend `availableActions` and the current relationship on every selected row. Disabled buttons have visible, accessible explanations. Assignment opens S04. Replacement, correction and termination open S05/S07 as described below. Details opens S06 for the clicked participation independently of the bulk selection.
 
 ### S03 validation and evidence
 
@@ -132,9 +134,9 @@ S03 opens S04 for exactly one enrolled participant with the API-provided `assign
 
 Confirmation locks all inputs and Escape until processing and authoritative refresh complete. Closing a modal or switching context does not imply backend rollback. Context changes close and remove the modal; late GET/POST responses cannot render in the next context. Cancel/Escape before submission restore the initiating button. After refresh, focus moves to the equivalent action when still enabled or the refreshed participant section. Failed refresh keeps confirmation locked and instructs the user to reload before retrying.
 
-The `assignment-result` bubbling event carries the unmodified CommandResult for future S08 integration (null when the command outcome is unknown). It is emitted after refreshing participants/session facts. Local result status and transfer status are worded separately. Server machine codes map to targeted messages, with the supplied human-readable reason retained. An HTTP/connection failure reports an uncertain outcome and refreshes authoritative state before another dialog can submit.
+S04 passes the original CommandResult and the confirmed candidate to the S08 result handler. An HTTP or connection failure reports an uncertain outcome and refreshes authoritative state before another dialog can submit.
 
-Example mode supports the exact validated individual request, a subsequent documented stale-revision request, and the documented redacted request. Unsupported rows/candidates return an explicit error. Temporary state lives only inside the adapter: successful assignment reads the validated interrupted-bulk snapshot (only the identical individual A assignment has committed), including its session counts. Reload resets example state; source fixtures are untouched. Other example candidates are intentionally unsupported rather than fabricated. Revoked qualification and other failure paths are exercised through controlled HTTP adapters in browser tests. The preview now forwards POST bodies and both context/correlation headers when configured with `--api-url`.
+Example mode supports successive S04 assignments using each participant's current revision and the assessors certified and qualified for the exact assessment. Controlled HTTP browser tests exercise a qualification change during confirmation. The preview forwards POST bodies and both context and correlation headers when configured with `--api-url`.
 
 Validation commands:
 
@@ -156,14 +158,90 @@ Release validation for POC-13: contract validation passed (62 JSON files, 54 exc
 
 ## S08 processing results (POC-15)
 
-S04 now opens the reusable `renderResults` screen using the returned operation snapshot. It follows the original Windesheim demo S08 and Functional Design v1.3: submitted/processed/unchanged/skipped/failed counts, per-participation outcomes and reasons, separate external status, and a direct failed-row link. All counts come from the HTTP summary. Missing assessor data is explicitly unavailable; identities are never enriched from a participant cache. Redacted rows remain anonymous and cannot be selected for recovery.
+S04, S05 and S07 open the reusable S08 screen with the returned operation snapshot. A single processed row shows the action, student, available assessor names and the separate transfer status. The result table is collapsed for successful groups. A mixed or failed operation shows the failed rows and their reasons immediately, with remaining rows in a separate disclosure. Unchanged and skipped rows are labelled according to the HTTP summary and result rows.
 
-Only locally failed, visible rows can enter the recovery selection. Single-row recovery refreshes the session participation data, checks current assign availability, retrieves fresh candidates/revision through S04, and requires explicit confirmation. Multiple failed IDs can be handed to the refreshed participant overview for later bulk support; bulk execution remains disabled. Successful rows cannot enter recovery. Return refreshes via GET and restores participant filters. Screen data is held only by the current context/DOM, cleared by navigation/user switching; old responses are rejected by context version and abort checks. Reload opens the overview and never replays POST. An uncertain connection outcome still requires an authoritative read and never creates an operation snapshot.
+The HTTP `RowResult` contains an assignment ID and the transfer status. The dialogs retain the selected assessor and, where available, the assessor from the relationship targeted by the confirmed command. S08 matches the command data by `rowIndex` and `ParticipationId` and displays the names only for processed rows with a scoped student. This works with both adapters. Standalone contract examples have no confirmed command metadata, so S08 displays the available student, registration and transfer information.
 
-Example mode exposes a read-only S08 selector on S03 using the existing canonical assignment, stale, bulk and redacted results. Awaiting/failed transfer examples compose the canonical individual result with its matching canonical transfer snapshot (same participation and revision). No command is executed by viewing an example. HTTP mode has no example selector or fallback. External feedback polling and delivery recovery remain #39; actual backend processing and read endpoints remain dependencies.
+Only scoped failed rows can enter the recovery selection. Single-row recovery refreshes the participation, checks current actions and requires explicit confirmation. Eligible failed rows can also be taken back to S03. Returning refreshes the origin with GET, keeping the S03 filters or reopening the same participation in S06. A failed row shows any transfer state of the existing assignment under **Bestaande overdracht**. User switching clears the screen and drops delayed responses.
+
+To view read-only contract results, open a Technology Systems Design session with `?adapter=examples&tools=s08` and expand **S08-testvoorbeelden** below the participant table. The tool displays the existing canonical results and transfer examples independently of the current demo assignments. External feedback polling and delivery recovery remain #39.
 
 Validation: `node --test tests/frontend/*.test.mjs` (22 tests); `node tools/validate_results_browser.mjs`, `node tools/validate_assignment_browser.mjs`, and `node tools/validate_frontend_browser.mjs` with the preview server and FRONTEND_URL set. Contract validator checks 62 JSON files and 54 exchanges. Release build succeeds with the existing xUnit2031 warning. Retained S08 captures: [mixed](images/s08-bulk-result.png), [redacted](images/s08-redacted-result.png), [awaiting feedback](images/s08-awaiting.png), [failed external delivery](images/s08-transfer-failed.png). Browser validation covers summary rendering, failed reasons/selection, redaction, external/local separation, keyboard access, live announcement markup and return reads without POST; existing S04 checks cover confirmation, connection uncertainty, duplicate clicks and stale user responses.
 
 PR dependency: parent `feature/poc-13-individual-assignment` (PR #54), itself dependent on POC-11. Merge ancestors in dependency order, then POC-13, then POC-15; retarget to main after dependencies merge and add `Closes #27` at that point.
 
 Final POC-15 validation (19 December 2026): Release tests passed 108/108, zero failed/skipped. Release build passed; all 22 frontend tests, three browser suites and contract validation passed.
+
+## S05 replacement and correction, S07 termination (POC-18)
+
+In S03, select a participation or filter by current assessor and use the table checkbox to select the applicable group. The dialog starts with exactly the selected ParticipationIds, including any selections outside the current filter. Its checkboxes let the user confirm the whole selection or narrow it to a subset. Each row shows the student, the resit indicator where applicable and the current assessor. Open **Beoordelaar wijzigen** in S03 or S06 and select **Vervanging** when circumstances changed or **Correctie** when the original assignment was wrong. The available types depend on the selected rows. After choosing a type, select the new assessor and enter the required **Toelichting**. S07 keeps **Beëindigen** as a separate action and explains what happens to the current assignment.
+
+S05 reads `GET /api/participations/{id}/candidates?purpose=replace` or `purpose=correct` for every selected row. It offers the candidates eligible for all confirmed rows and excludes each row's current assessor. If any candidate snapshot has a different revision or active assignment ID, the user must review current data before confirming that row. S05 submits to `POST /api/assignments/replace` with the selected `kind`. S07 submits to `POST /api/assignments/terminate`. Both transmit `participationId`, `expectedRevision`, `expectedActiveAssignmentId` and the trimmed `reason` on every row. Each confirmation receives a fresh correlation key and locks the dialog until the outcome arrives.
+
+Cancellation restores focus to the initiating control. With a command result, focus moves to S08, which displays local results and external transfer separately. Returning refreshes participants and restores the list filters. Recovery reads the current participation and is limited to the failed rows selected in S08. If its active assignment has changed, return to the list to review the new relationship. An unknown command outcome triggers a fresh read before further confirmation. Domain changes close the dialog, clear selection and disregard earlier responses.
+
+S06 calls `openParticipationChange({ client, context, session, participation, kind, onResult, trigger })` from `js/change.js` with its exact participation. It supplies the S08 handoff and a focusable return destination. Live replacement, correction and termination depend on #29.
+
+### Example walkthrough
+
+Start the preview and open `/?adapter=examples`. In Technology, open the 21 December HTTP-SYS session and assign Alex Example to Ada, Ben and Cato one at a time. Return from S08 after each assignment to see the progress update. Select Ada again to replace Alex with Blair, then correct the assignment to Casey. Terminate Ada's assignment and assign a new assessor. Select all three current assignments to change them together, or clear a checkbox in the dialog to exclude a participant. Switching to Business shows an independent session and assignment state. Reloading resets the demo.
+
+The original adapter switched from a global assignment flag to a single predefined lifecycle and accepted only predefined command bodies. This left other participants and subsequent actions without a matching fixture. The example adapter now computes reads and results from state keyed by ParticipationId. It checks scope, enrolment and assessment policy, certification, exact qualification, revision and active relationship before changing a row. A successful change closes any prior relationship, creates a new relationship ID when needed and increments the participation's revision once. S08 reports a separate simulated pending transfer event per success. Simulated external feedback is available through the read-only S08 examples.
+
+Browser captures from the canonical example and controlled HTTP runs are available for [S05 individual replacement](images/s05-replacement.png), [S05 explicit subset](images/s05-explicit-subset.png), [S07 termination](images/s07-termination.png) and [S08 mixed change result](images/s08-mixed-assignment-change.png).
+
+### Validation
+
+Run the frontend and Release commands above. Run `./tools/Validate-HttpContract.ps1` for both fixture consistency and typed HTTP validation. With the preview running, run all three browser suites.
+
+```powershell
+node tools/validate_frontend_browser.mjs
+node tools/validate_assignment_browser.mjs
+node tools/validate_results_browser.mjs
+```
+
+Validation on 21 December 2026 passed 26 Node tests and all three browser suites. The HTTP validator passed 62 JSON files, 54 exchanges and four typed contract tests. The Release build succeeded and the complete Release .NET suite passed 118 tests with zero failures or skips. The S04/S05/S07 browser suite covers both dialogs, current-assessor exclusion, candidate intersection, blank reasons, cancellation and focus, duplicate confirmation, stale active relationships and revisions, S08 mixed and failed-row recovery, correction from a details trigger, uncertain outcomes with a failed read, and domain switching during candidate and command requests.
+
+### Acceptance screenshots
+
+The browser comparison uses the original draft at `015d50a` and the revised screens. At 1366×768 the revised S03 shows the toolbar and the first participant rows without scrolling. Both dialogs fit at 1366×768 and 1920×1080.
+
+| Screen | Before | After |
+|---|---|---|
+| S03 and action toolbar, 1366×768 | [Before](images/poc18-before-s03-1366.png) | [After](images/poc18-after-s03-1366.png) |
+| S03 and action toolbar, 1920×1080 | [Before](images/poc18-before-s03-1920.png) | [After](images/poc18-after-s03-1920.png) |
+| S05 replacement, 1920×1080 | [Before](images/poc18-before-s05-1920.png) | [After](images/poc18-after-s05-1920.png) |
+| S07 termination, 1920×1080 | [Before](images/poc18-before-s07-1920.png) | [After](images/poc18-after-s07-1920.png) |
+
+Acceptance validation passed 28 frontend tests, all three browser suites, the Release build and all 145 Release .NET tests after incorporating the read endpoints from #24. HTTP validation passed all 62 JSON files, 54 exchanges and four typed tests. The browser suite ran three successive assignments, replacement, correction, termination, reassignment, explicit groups and subsets, cancellation, progress updates, S08 and independent Technology and Business sessions without reloading the application.
+
+## S06 — Deelname, toewijzingshistorie en wijzigingsoverzicht (POC-20)
+
+Open **Details** on a participant row to see the student, assessment, session, attempt and enrolment status. The current assessor, validity, transfer status and permitted actions appear together. **Toewijzingshistorie** expands to show active and ended periods of responsibility, with start time, end time and any closure reason. **Wijzigingsoverzicht** expands independently to show the action, actor, time and recorded reason. Both sections can be empty. Times use Europe/Amsterdam.
+
+The client uses `GET /api/participations/{id}` and `GET /api/participations/{id}/history` with the active demo user header. The current assignment is available while history loads. Before rendering the timelines, the screen checks that the responses belong to the requested participation and share a revision. It uses the contract order (start time then AssignmentId, and occurrence time then AuditId). Either read can be retried. A user switch closes the open participation, cancels in-flight reads and discards delayed responses. [HTTP contract, chapter 8](http-api.md#8-history-and-audit)
+
+Example mode supplies both reads from the same in-memory state as S03 and S08. Every successful change adds one audit entry. Replace and correct close the preceding relationship and start the next one at the same instant, with the audit entry referring to the new relationship. Termination refers to the closed relationship. Failed and unchanged actions preserve the revision, transfer, relationships and audit. A resit has its own state even when the student number is the same. Reloading the tab resets the example session.
+
+The current relationship offers the permitted actions from S05/S07, including termination for a withdrawn participation when allowed. Cancelling restores focus to the action. **Terug naar deelname** in S08 reloads the same participation. **Terug naar deelnemers** restores S03 search, filters and still-selectable rows, and returns focus to the original **Details** button when visible.
+
+### Acceptance and D03
+
+- The example browser walkthrough covers both timelines, a closed relationship and an empty history. It also checks that the original attempt and the resit of the same student show independent data.
+- Browser checks cover permitted actions, cancellation and focus from S06, a withdrawn participant with an active relationship, and the S08 return to the same participation. Frontend tests compare S03, S06 and S08 through the full lifecycle and verify that failed and unchanged actions preserve the revision, relationships and audit.
+- Controlled HTTP browser checks cover both endpoints and the demo-user header, separate loading states, empty history, retry, domain checks and late responses. For D03, repeat the lifecycle via the live API, including a failed replacement. Open the two attempts separately, compare the live detail and history revisions after each success and confirm that the other domain receives a not-found response on both read routes.
+
+Live detail and history reads depend on [#31](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/31). Live replacement, correction and termination depend on [#29](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/29). Transfer updates and recovery are tracked in [#39](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/39).
+
+Run the frontend, browser, contract and Release commands above. Browser captures show the [current assignment at 1366×768](images/s06-current-1366.png), [both timelines at 1920×1080](images/s06-history-audit-1920.png), [the ended assignment at 1366×768](images/s06-ended-1366.png) and [the same student's empty resit at 1366×768](images/s06-empty-resit-1366.png).
+
+### UX review screenshots (PR #60)
+
+The browser comparison uses baseline `9ea1e6b`. S06 and S08 share a purple back button with a visible keyboard focus state. The browser suites cover the explicit choice in S05, the selected assessor after an HTTP or example command, all S08 result states, recovery eligibility and the return to S03 or S06. The example lifecycle also verifies that replacement and correction remain distinct audit entries.
+
+| Screen | Before | After |
+|---|---|---|
+| S06 return and actions, 1366×768 | [Before](images/s06-current-1366.png) | [After](images/poc20-after-s06-1366.png) |
+| S05 change form, 1920×1080 | [Before](images/poc20-before-s05-1920.png) | [After](images/poc20-after-s05-1920.png) |
+| S08 individual confirmation, 1366×768 | [Before](images/poc20-before-s08-individual-1366.png) | [After](images/poc20-after-s08-individual-1366.png) |
+| S08 mixed result, 1920×1080 | [Before](images/poc20-before-s08-mixed-1920.png) | [After](images/poc20-after-s08-mixed-1920.png) |

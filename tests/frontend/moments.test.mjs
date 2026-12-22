@@ -34,7 +34,9 @@ test('example adapter accepts agreed enums, rejects invalid ones, and never fabr
   }
   await assert.rejects(client.getSessions({ readiness: 'unknown' }), error => error.status === 400);
   assert.equal((await client.request('/api/sessions?type=submission&status=scheduled')).totalCount, 1);
-  for (const user of users.slice(1)) {
+  context.switchUser(users[1]);
+  assert.deepEqual((await client.getSessions()).items.map(session => session.assessment.code), ['HTTP-BUS']);
+  for (const user of users.slice(2)) {
     context.switchUser(user);
     await assert.rejects(client.getSessions(), error => error.status === 501 && error.problem.code === 'exampleNotAvailable');
   }

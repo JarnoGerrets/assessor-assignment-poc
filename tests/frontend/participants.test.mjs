@@ -41,9 +41,26 @@ test('selection uses ParticipationId, keeps hidden explicit selections and selec
   selection.clear(); assert.equal(selection.selected.size, 0);
 });
 
+test('select-all ignores withdrawn rows and preserves an individually selected termination', () => {
+  const participationId = baseline.items[3].participationId;
+  const withdrawn = { ...baseline.items[3], activeAssignment: { ...assigned.activeAssignment, participationId },
+    assignmentValidity: 'invalid', availableActions: ['terminate'] };
+  const selection = createParticipantSelection([assigned, baseline.items[1], withdrawn]);
+  const visible = filterParticipations([assigned, baseline.items[1], withdrawn], { assignmentFilter: 'assigned' });
+
+  selection.visible(visible, true);
+  assert.deepEqual(selection.rows(), [assigned]);
+  selection.toggle(participationId, true);
+  selection.visible(visible, false);
+  assert.deepEqual(selection.rows(), [withdrawn]);
+  assert.equal(actionAvailability(selection.rows(), 'terminate'), '');
+  const refreshed = createParticipantSelection(baseline.items, selection.selected);
+  assert.deepEqual(refreshed.rows(), [], 'a withdrawn row without an active assignment is no longer selectable');
+});
+
 test('action availability rejects empty, mixed, withdrawn and server-denied selections', () => {
   for (const action of ['assign', 'replace', 'terminate', 'details']) assert.ok(actionAvailability([], action));
-  assert.equal(actionAvailability([baseline.items[0], baseline.items[1]], 'assign'), '');
+  assert.ok(actionAvailability([baseline.items[0], baseline.items[1]], 'assign'));
   for (const action of ['replace', 'terminate']) {
     assert.equal(actionAvailability([assigned], action), '');
     assert.ok(actionAvailability([assigned, baseline.items[1]], action));
@@ -58,16 +75,20 @@ test('action availability rejects empty, mixed, withdrawn and server-denied sele
   assert.ok(actionAvailability([assigned, baseline.items[0]], 'details'));
 });
 
-test('canonical example reads use exact session and domain without synthesizing absent snapshots', async () => {
+test('example reads match the canonical baseline and keep empty sessions and domains separate', async () => {
   const context = createContext(); context.switchUser(users[0]);
   const client = createClient({ context, adapter: createExampleAdapter({ fetchImpl: async path => Response.json(await fixture(path.split('/').at(-1).replace('.json', ''))) }) });
   assert.deepEqual(await client.getParticipations(baseline.session.sessionId), baseline);
   const resit = await fixture('resit-participations-response');
   assert.deepEqual(await client.getParticipations(resit.session.sessionId), resit);
+  const portfolio = (await fixture('sessions-response')).items[1];
+  assert.deepEqual(await client.getParticipations(portfolio.sessionId), { session: portfolio, items: [], totalCount: 0, asOf: baseline.asOf });
   assert.equal((await client.getParticipations(baseline.session.sessionId, { assignmentFilter: 'withdrawn', q: 'dena' })).totalCount, 1);
   context.switchUser(users[1]);
-  await assert.rejects(client.getParticipations(baseline.session.sessionId), error => error.status === 501);
-  await assert.rejects(client.getParticipations('adfe2d3d-7770-5d12-9753-4876ee962264'), error => error.status === 501);
+  await assert.rejects(client.getParticipations(baseline.session.sessionId), error => error.status === 404);
+  await assert.rejects(client.getParticipations(portfolio.sessionId), error => error.status === 404);
+  const business = await fixture('business-participations-response');
+  assert.deepEqual(await client.getParticipations(business.session.sessionId), business);
 });
 
 test('HTTP participant request carries exact SessionId, encoded agreed filters and active user; failures have no fallback', async () => {

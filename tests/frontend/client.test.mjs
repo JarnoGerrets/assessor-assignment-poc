@@ -44,8 +44,9 @@ test('HTTP errors preserve status/problem and never fetch examples', async () =>
 });
 
 test('example discovery reads the canonical fixture with the HTTP DTO shape', async () => {
+  const reads = [];
   const adapter = createExampleAdapter({ fetchImpl: async (path, options) => {
-    assert.equal(path, '/examples/users-response.json');
+    reads.push(path);
     assert.equal(new Headers(options.headers).has('X-Demo-User-Id'), false);
     return Response.json(JSON.parse(await readFile(new URL(`../../docs${path}`, import.meta.url))));
   } });
@@ -53,6 +54,7 @@ test('example discovery reads the canonical fixture with the HTTP DTO shape', as
   const client = createClient({ context, adapter });
   assert.equal(client.mode, 'examples');
   assert.deepEqual((await client.getUsers()).items, users);
+  assert.deepEqual(reads, ['/examples/users-response.json']);
   context.switchUser(users[0]);
   await assert.rejects(client.request('/api/assessors'), error => error.status === 501);
 });

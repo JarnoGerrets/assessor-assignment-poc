@@ -26,7 +26,8 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
   };
   const initial = route();
   const context = createContext(initial.page, initial.sessionId);
-  const mode = new URLSearchParams(location.search).get('adapter');
+  const parameters = new URLSearchParams(location.search);
+  const mode = parameters.get('adapter');
   const client = createClient({ context, adapter: adapter ?? (mode === 'examples' ? createExampleAdapter() : createHttpAdapter()) });
   const page = document.querySelector('#page');
   const main = document.querySelector('#main');
@@ -65,7 +66,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     page.setAttribute('aria-busy', 'true');
     page.append(loadingState());
     try {
-      const content = await context.load(scope => loadPage({ ...scope, client, context }));
+      const content = await context.load(scope => loadPage({ ...scope, client, context, exampleTools: parameters.get('tools') === 's08' }));
       if (disposed) return;
       renderScope.assertCurrent();
       page.replaceChildren(...frame(), content);

@@ -343,11 +343,12 @@ try {
   assert.equal(await evaluate(`document.querySelector('#page').getAttribute('aria-busy')`), 'true');
   await screenshot('s02-loading.png');
   const snapshots = [
-    ['sessions-response', '0 van 3 toegewezen', 'neutral', null, false, 'unassigned'],
+    ['sessions-response', 'Nog niet toegewezen', 'neutral', null, false, 'unassigned', '0 van 3 toegewezen'],
     ['sessions-after-bulk-response', '2 van 3 toegewezen', 'warning', [2, 3, '2 van 3 toegewezen'], false, 'partial'],
-    ['sessions-fully-assigned-response', '3 van 3 toegewezen', 'positive', null, true, 'full'],
+    ['sessions-fully-assigned-response', 'Volledig toegewezen', 'positive', null, true, 'full', '3 van 3 toegewezen'],
     ['sessions-incomplete-response', 'Brongegevens onbeschikbaar', 'warning', null, false, 'incomplete'],
   ];
+  const progressLayouts = new Map();
   for (let i = 0; i < snapshots.length; i++) {
     if (i) {
       await evaluate(`sessionApp.context.navigate('toetsmomenten')`);
@@ -357,14 +358,21 @@ try {
     await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.session-overview tbody tr'), row => row.dataset.sessionId)`),
       await evaluate(`snapshots[${JSON.stringify(snapshots[i][0])}].items.map(session => session.sessionId)`));
-    const [, label, tone, bar, checkmark, state] = snapshots[i];
+    const [, label, tone, bar, checkmark, state, actualCount = null] = snapshots[i];
     assert.deepEqual(await evaluate(`{
       const cell = document.querySelector('tbody .assignment-progress');
       const bar = cell.querySelector('progress');
-      [cell.textContent, cell.matches('.tone-${tone}') || !!cell.querySelector('.tone-${tone}'),
+      [cell.firstElementChild.textContent, cell.matches('.tone-${tone}') || !!cell.querySelector('.tone-${tone}'),
         bar ? [bar.value, bar.max, bar.getAttribute('aria-label')] : null,
-        !!cell.querySelector('svg[aria-hidden=true]'), cell.children.length];
-    }`), [label, true, bar, checkmark, bar ? 2 : 1]);
+        !!cell.querySelector('svg[aria-hidden=true]'), cell.querySelector('.sr')?.textContent.trim() ?? null];
+    }`), [label, true, bar, checkmark, actualCount ? `(${actualCount})` : null]);
+    if (i === 0) {
+      assert.equal(await evaluate(`{
+        const [zero, empty] = document.querySelectorAll('tbody .assignment-progress');
+        getComputedStyle(zero.firstElementChild).color === getComputedStyle(document.body).color &&
+          getComputedStyle(empty.firstElementChild).color !== getComputedStyle(zero.firstElementChild).color;
+      }`), true);
+    }
     assert.equal(await evaluate(`document.querySelector('tbody tr:nth-child(2) progress') === null`), true);
     assert.equal(await evaluate(`document.querySelector('tbody tr:nth-child(2) .assignment-progress .tone-neutral').textContent`), 'Geen deelnemers');
     if (i === 1) {
@@ -372,13 +380,20 @@ try {
     }
     if (i === 2) await screenshot('s02-fully-assigned.png');
     if (i === 3) await screenshot('s02-incomplete-source.png');
-    for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    for (const [width, height] of [[1366, 600], [1366, 768], [1920, 1080]]) {
       await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       assert.equal(await evaluate(`{
         const viewport = document.querySelector('.session-results .session-scroll');
         viewport.scrollWidth <= viewport.clientWidth && viewport.getBoundingClientRect().bottom < innerHeight;
       }`), true);
-      await screenshot(`poc35-s02-${state}-${width}.png`);
+      const progressBounds = await evaluate(`{
+        const cell = document.querySelector('tbody .assignment-progress');
+        const column = cell.closest('td').getBoundingClientRect();
+        [column.left, column.width, cell.closest('tr').getBoundingClientRect().height];
+      }`);
+      if (i === 0) progressLayouts.set(`${width}x${height}`, progressBounds);
+      else assert.deepEqual(progressBounds, progressLayouts.get(`${width}x${height}`));
+      if (height !== 600) await screenshot(`poc35-s02-${state}-${width}.png`);
     }
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   }

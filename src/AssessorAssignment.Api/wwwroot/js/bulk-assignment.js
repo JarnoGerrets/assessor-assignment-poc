@@ -116,14 +116,17 @@ export function openBulkAssignment({ client, context, session, participations, s
   const signal = AbortSignal.any([controller.signal, scope.signal]);
   const count = participations.length;
   const showExisting = !snapshot.complete || snapshot.retained > 0;
-  const { dialog, form, fields, status, cancel, confirm } = assignmentDialog({
+  const { dialog, form, content: scrollArea, fields, status, cancel, confirm } = assignmentDialog({
     title: 'Beoordelaars toewijzen', titleId: 'bulk-assignment-title', session, inlineContext: true,
     confirmText: count === 1 ? '1 deelnemer toewijzen' : `${count} deelnemers toewijzen`,
   });
   dialog.classList.add('bulk-dialog');
+  scrollArea.tabIndex = 0;
+  scrollArea.setAttribute('role', 'region');
+  scrollArea.setAttribute('aria-label', 'Deelnemers en verdeling');
   const controls = node('fieldset', undefined, 'bulk-controls');
   const legend = node('legend', 'Selecteer beoordelaars', 'sr');
-  const assessorList = node('div', undefined, 'bulk-scroll bulk-assessors');
+  const assessorList = node('div', undefined, 'bulk-table bulk-assessors');
   const assessorTable = tableWithHeaders(showExisting ? ['Beoordelaar', 'Bestaand', 'Nieuw', 'Totaal'] : ['Beoordelaar', 'Verdeling']);
   const assessorBody = assessorTable.createTBody();
   assessorList.append(assessorTable);
@@ -138,7 +141,7 @@ export function openBulkAssignment({ client, context, session, participations, s
 
   const progress = node('p', undefined, 'bulk-progress');
   progress.setAttribute('role', 'status');
-  const { details, summary: distributionSummary, content: distributionContent } =
+  const { details, content: distributionContent } =
     disclosure('Verdeling bekijken en aanpassen', 'distribution', { className: 'bulk-details' });
   const tools = node('div', undefined, 'bulk-tools');
   const search = node('input');
@@ -148,11 +151,9 @@ export function openBulkAssignment({ client, context, session, participations, s
   const reset = node('button', 'Opnieuw evenredig verdelen');
   reset.type = 'button';
   tools.append(search, reset);
-  const list = node('div', undefined, 'bulk-scroll bulk-participants');
-  list.tabIndex = 0;
-  list.setAttribute('role', 'region');
-  list.setAttribute('aria-label', 'Individuele verdeling');
+  const list = node('div', undefined, 'bulk-table bulk-participants');
   const participantTable = tableWithHeaders(['Studentnummer', 'Studentnaam', 'Voorgestelde beoordelaar']);
+  participantTable.setAttribute('aria-label', 'Individuele verdeling');
   const participantBody = participantTable.createTBody();
   list.append(participantTable);
   distributionContent.append(tools, list);
@@ -245,7 +246,11 @@ export function openBulkAssignment({ client, context, session, participations, s
   function recalculate() {
     proposal = distribute(eligibility, selected, balance.checked ? snapshot.existing : undefined, manual);
     updateCounts();
-    if (details.open) renderParticipants();
+    if (details.open) {
+      const scrollTop = scrollArea.scrollTop;
+      renderParticipants();
+      scrollArea.scrollTop = scrollTop;
+    }
   }
   search.oninput = renderParticipants;
   details.ontoggle = () => { if (details.open && candidates) renderParticipants(); };
@@ -254,7 +259,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     if (!window.confirm('Handmatige keuzes wissen en opnieuw evenredig verdelen?')) return;
     manual.clear();
     recalculate();
-    distributionSummary.focus();
+    search.focus({ preventScroll: true });
   };
   document.body.append(dialog);
   dialog.showModal();

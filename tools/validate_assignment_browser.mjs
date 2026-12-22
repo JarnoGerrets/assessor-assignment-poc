@@ -220,14 +220,16 @@ try {
   };
   const progress = async (count, total = 3) => {
     const text = `${count} van ${total} toegewezen`;
+    const label = count === 0 ? 'Nog niet toegewezen' : count === total ? 'Volledig toegewezen' : text;
     const partial = count > 0 && count < total;
     const tone = count === 0 ? 'neutral' : count === total ? 'positive' : 'warning';
     assert.deepEqual(await evaluate(`{
       const summary = document.querySelector('.participant-meta .assignment-progress');
       const meter = summary.querySelector('progress');
-      [summary.textContent, meter ? [meter.getAttribute('aria-label'), meter.value, meter.max] : null,
-        summary.classList.contains('tone-${tone}'), !!summary.querySelector('svg[aria-hidden=true]'), summary.children.length];
-    }`), [text, partial ? [text, count, total] : null, true, count === total, partial ? 2 : 1]);
+      [summary.firstElementChild.textContent, meter ? [meter.getAttribute('aria-label'), meter.value, meter.max] : null,
+        summary.classList.contains('tone-${tone}'), !!summary.querySelector('svg[aria-hidden=true]'),
+        summary.querySelector('.sr')?.textContent.trim() ?? null];
+    }`), [label, partial ? [text, count, total] : null, true, count === total, partial ? null : `(${text})`]);
   };
   const captureProgress = async (count, name) => {
     for (const [width, height] of [[1366, 768], [1920, 1080]]) {
@@ -769,6 +771,10 @@ try {
   const bulkConfirm = () => evaluate(`document.querySelector('.bulk-dialog .primary').disabled`);
   const bulkProgress = () => evaluate(`document.querySelector('.bulk-progress').textContent`);
   const bulkContext = () => evaluate(`document.querySelector('.bulk-roster .disclosure-label').textContent`);
+  const bulkScrollAreas = () => evaluate(`[...document.querySelectorAll('.bulk-dialog, .bulk-dialog *')]
+    .filter(element => element.clientHeight > 0 && element.scrollHeight > element.clientHeight + 1 &&
+      ['auto', 'scroll', 'overlay'].includes(getComputedStyle(element).overflowY))
+    .map(element => element.className)`);
   assert.deepEqual(await bulkHeaders(), ['Beoordelaar', 'Verdeling']);
   assert.equal(await bulkContext(), '2 geselecteerde deelnemers');
   assert.equal(await evaluate(`document.querySelector('.bulk-roster .disclosure-note') === null &&
@@ -841,6 +847,7 @@ try {
       const { width, height, top } = document.querySelector('.bulk-dialog').getBoundingClientRect();
       width >= 700 && width <= 800 && height < 360 && Math.abs(2 * top + height - innerHeight) <= 2;
     }`), true);
+    assert.deepEqual(await bulkScrollAreas(), []);
     if (height !== 600) await screenshot(`poc22-ux-after-compact-${width}.png`);
   }
   await evaluate(`document.querySelectorAll('.bulk-assessors input')[1].click()`);
@@ -856,6 +863,7 @@ try {
     const { startApp } = await import('/js/app.js');
     const { createExampleAdapter, createHttpAdapter } = await import('/js/client.js');
     const examples = createExampleAdapter();
+    let demoCandidates;
     window.bulkPosts = [];
     window.bulkCandidates = [];
     window.manualConfirmations = [];
@@ -878,13 +886,30 @@ try {
         }
         return Response.json(await examples.request(path, { ...options, body: JSON.stringify(body) }));
       }
-      const data = await examples.request(path, options);
+      const [, , resource, id, action] = path.split('/');
+      const largeCandidate = resource === 'participations' && id?.startsWith('fc') && action === 'candidates';
+      const data = largeCandidate ? { ...structuredClone(demoCandidates), participationId: id } :
+        await examples.request(path, options);
       if (path === '/api/sessions/${demo}/participations') {
         if (window.bulkSnapshotVariant === 'unassigned') {
           data.items = data.items.filter(row => !row.activeAssignment);
           data.totalCount = data.items.length;
           Object.assign(data.session, { enrolledParticipantCount: 25, validAssignmentCount: 0,
             missingAssignmentCount: 25, readiness: 'notAssigned' });
+        } else if (window.bulkSnapshotVariant === 'large') {
+          const sample = data.items[0];
+          const existing = data.items.filter(row => row.activeAssignment);
+          data.items = [...existing,
+            ...Array.from({ length: 250 }, (_, index) => {
+              const suffix = String(index + 1).padStart(12, '0');
+              return { ...sample, participationId: 'fc000000-0000-4000-8000-' + suffix,
+                activeAssignment: null, assignmentValidity: 'notAssigned', availableActions: ['assign'], revision: 0,
+                student: { ...sample.student, studentNumber: 'TEST-' + suffix.slice(-3),
+                  displayName: 'Alexandra van den Heuvel-Schoenmakers de Vries ' + (index + 1) } };
+            })];
+          data.totalCount = data.items.length;
+          Object.assign(data.session, { enrolledParticipantCount: data.totalCount, missingAssignmentCount: 250,
+            readiness: 'partiallyAssigned' });
         } else if (window.bulkSnapshotVariant === 'incomplete') {
           Object.assign(data.session, { sourceInformation: 'incomplete', enrolledParticipantCount: null,
             validAssignmentCount: null, missingAssignmentCount: null, readiness: 'unavailable' });
@@ -892,7 +917,8 @@ try {
       }
       if (path.includes('/candidates')) {
         bulkCandidates.push({ path, signal: options.signal });
-        if (data.participationId.endsWith('207')) {
+        if (id.startsWith('fb') && data.totalCount === 4) demoCandidates = structuredClone(data);
+        if (!largeCandidate && id.endsWith('207')) {
           data.items = data.items.slice(-1);
           data.totalCount = 1;
         }
@@ -970,13 +996,15 @@ try {
     getComputedStyle(document.querySelector('.bulk-roster summary svg:last-child')).transform === 'matrix(-1, 0, 0, -1, 0, 0)'`);
   for (const [width, height] of [[1366, 768], [1920, 1080]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    assert.deepEqual(await bulkScrollAreas(), ['assignment-dialog-body']);
     assert.equal(await evaluate(`{
       const roster = document.querySelector('.bulk-roster ul');
       const confirm = document.querySelector('.bulk-dialog .primary');
-      roster.children.length === 25 && roster.scrollHeight > roster.clientHeight &&
+      roster.children.length === 25 && roster.scrollHeight === roster.clientHeight &&
         confirm.getBoundingClientRect().bottom < innerHeight && !confirm.disabled;
     }`), true);
-    await screenshot(`poc22-disclosure-s04-group-${width}.png`);
+    await evaluate(`document.querySelector('.bulk-details summary').scrollIntoView({ block: 'start' })`);
+    await screenshot(`poc22-scroll-after-s04-25-${width}.png`);
   }
   await evaluate(`document.querySelector('.bulk-roster summary').click()`);
   assert.equal(await evaluate(`document.querySelectorAll('.bulk-participants select')[2].options.length`), 2);
@@ -1017,15 +1045,16 @@ try {
       const list = document.querySelector('.bulk-participants');
       const body = document.querySelector('.assignment-dialog-body');
       const actions = document.querySelector('.assignment-dialog-actions');
-      list.scrollHeight > list.clientHeight && list.scrollWidth === list.clientWidth &&
+      list.scrollHeight === list.clientHeight && list.scrollWidth === list.clientWidth &&
         body.scrollWidth === body.clientWidth && actions.getBoundingClientRect().bottom < innerHeight;
     }`), true);
+    assert.deepEqual(await bulkScrollAreas(), ['assignment-dialog-body']);
     if (height === 600) {
       await evaluate(`document.querySelector('.bulk-participants tbody tr:last-child select').focus()`);
       await waitFor(`(() => {
         const choice = document.activeElement.getBoundingClientRect();
         const actions = document.querySelector('.assignment-dialog-actions').getBoundingClientRect();
-        return document.querySelector('.bulk-participants').scrollTop > 0 && choice.bottom <= actions.top;
+        return document.querySelector('.assignment-dialog-body').scrollTop > 0 && choice.bottom <= actions.top;
       })()`);
     }
     await screenshot(`poc22-s04-individual-${width}x${height}.png`);
@@ -1073,8 +1102,62 @@ try {
   await waitFor(`!document.querySelector('dialog') && document.querySelector('#result-title')?.textContent.includes('23 van de 23')`);
   assert.equal(await evaluate(`bulkPosts[2].body.items.length`), 23);
   await evaluate(`document.querySelector('.processing-results > .back-button').click()`);
-  await waitFor(`document.querySelector('.participant-meta')?.textContent.includes('30 van 30')`);
+  await waitFor(`document.querySelector('.participant-meta .assignment-progress-count')?.textContent === 'Volledig toegewezen'`);
+  await progress(30, 30);
   assert.equal(await evaluate(`document.querySelector('.participant-meta button') === null`), true);
+
+  // The production example remains small. The controlled adapter supplies a larger scoped snapshot for layout and keyboard checks.
+  await evaluate(`window.bulkSnapshotVariant = 'large'; bulkApp.context.navigate('toetsmomenten', '${demo}')`);
+  await waitFor(`document.querySelectorAll('.participant-table tbody tr').length === 280`);
+  const backgroundScroll = await evaluate(`window.scrollTo(0, 180); window.scrollY`);
+  assert.ok(backgroundScroll > 0);
+  await openRemaining();
+  await selectAssessors([0, 3]);
+  // The existing successful demo assignments precede the synthetic candidates in this snapshot.
+  await waitFor(`document.querySelector('.bulk-dialog .primary:enabled')`);
+  assert.equal(await bulkContext(), '250 resterende deelnemers');
+  await evaluate(`for (const summary of document.querySelectorAll('.bulk-dialog summary')) summary.click()`);
+  await waitFor(`document.querySelectorAll('.bulk-participants select').length === 250`);
+  const bulkFrame = () => evaluate(`[...document.querySelectorAll('.bulk-dialog .assignment-dialog-heading,.bulk-dialog .assignment-dialog-actions')]
+    .map(element => { const bounds = element.getBoundingClientRect(); return [bounds.top, bounds.bottom]; })`);
+  for (const [width, height] of [[1366, 600], [1366, 768], [1920, 1080]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    assert.deepEqual(await bulkScrollAreas(), ['assignment-dialog-body']);
+    await evaluate(`document.querySelector('.assignment-dialog-body').scrollTop = 0`);
+    const frame = await bulkFrame();
+    assert.ok(frame[0][0] >= 0 && frame[1][1] <= height);
+    await evaluate(`document.querySelector('.bulk-participants tbody tr:nth-last-child(2) select').focus()`);
+    await key('Tab', 'Tab', 9);
+    await waitFor(`(() => {
+      const last = document.querySelector('.bulk-participants tbody tr:last-child select');
+      const sticky = document.querySelector('.bulk-participants thead th').getBoundingClientRect();
+      const footer = document.querySelector('.bulk-dialog .assignment-dialog-actions').getBoundingClientRect();
+      const bounds = last.getBoundingClientRect();
+      return document.activeElement === last && bounds.top >= sticky.bottom && bounds.bottom <= footer.top;
+    })()`);
+    assert.deepEqual(await bulkFrame(), frame);
+    const before = await evaluate(`document.querySelector('.assignment-dialog-body').scrollTop`);
+    const candidate = await evaluate(`document.activeElement.value`);
+    const firstOption = await evaluate(`document.activeElement.selectedIndex === 1`);
+    await key(firstOption ? 'ArrowDown' : 'ArrowUp', firstOption ? 'ArrowDown' : 'ArrowUp', firstOption ? 40 : 38);
+    await waitFor(`document.activeElement.value !== ${JSON.stringify(candidate)}`);
+    const edited = await evaluate(`document.activeElement.value`);
+    assert.equal(await evaluate(`document.querySelector('.assignment-dialog-body').scrollTop`), before);
+    await evaluate(`document.querySelector('.bulk-balance input').click()`);
+    assert.deepEqual(await evaluate(`[document.querySelector('.assignment-dialog-body').scrollTop,
+      document.querySelector('.bulk-participants tbody tr:last-child select').value]`), [before, edited]);
+    await evaluate(`document.querySelector('.bulk-participants tbody tr:last-child select').focus()`);
+    await key('Tab', 'Tab', 9);
+    assert.equal(await evaluate(`document.activeElement.textContent`), 'Annuleren');
+    await key('Tab', 'Tab', 9);
+    assert.equal(await evaluate(`document.activeElement.textContent`), '250 deelnemers toewijzen');
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 10, y: height - 10, deltaX: 0, deltaY: 400 });
+    await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    assert.equal(await evaluate(`window.scrollY`), backgroundScroll);
+    await screenshot(`poc22-scroll-after-s04-250-${width}x${height}.png`);
+  }
+  await closeBulk();
+  await evaluate(`window.bulkSnapshotVariant = ''`);
 
   await evaluate(`bulkApp.context.navigate('toetsmomenten', '8d727e93-6e53-5f3a-b3c8-d17fab40a6b6')`);
   await waitFor(`document.querySelector('.participant-meta button')?.textContent === 'Alle deelnemers toewijzen'`);
@@ -1093,6 +1176,11 @@ try {
   await evaluate(`document.querySelector('.participant-meta button').click()`);
   await waitFor(`document.querySelectorAll('.bulk-assessors input').length === 3`);
   await selectAssessors([0, 1]);
+  await evaluate(`for (const summary of document.querySelectorAll('.bulk-dialog summary')) summary.click()`);
+  await waitFor(`document.querySelectorAll('.bulk-participants select').length === 3 &&
+    getComputedStyle(document.querySelector('.bulk-roster summary svg:last-child')).transform === 'matrix(-1, 0, 0, -1, 0, 0)'`);
+  assert.deepEqual(await bulkScrollAreas(), []);
+  await screenshot('poc22-scroll-after-s04-3-1920.png');
   await evaluate(`document.querySelector('.bulk-dialog .primary').click()`);
   await waitFor(`!document.querySelector('dialog') && document.querySelector('.bulk-interrupted')`);
   assert.match(await evaluate(`document.querySelector('.bulk-interrupted').textContent`), /1 volgens opdracht toegewezen.*2 open/);
@@ -1106,6 +1194,7 @@ try {
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS: POC-22 filtered remaining scope, explicit selection, eligibility, manual edits and reset, cancellation, mixed result and targeted recovery, group success, layout and domain change');
   console.log('PASS: POC-22 context-dependent tables, scope disclosure, row and checkbox selection, confirmation and compact/expanded layouts');
+  console.log('PASS: S04 single scroll region, pinned heading and footer, keyboard editing to the last of 250 participants and scroll position retention');
 } finally {
   socket?.close();
   browser.kill();

@@ -85,7 +85,7 @@ Implements [issue #21](https://github.com/JarnoGerrets/assessor-assignment-poc/i
 
 Use Toepassen or Enter in the search field to request a trimmed, case-insensitive code/name search (`q`) combined with `readiness` using AND. Wissen clears both inputs and results filters. Filtering preserves the session counts. Loading replaces previous rows immediately. Failures show an error and retry while retaining the applied filters. Empty results, missing counts (`Voortgang onbekend`), missing time (`Tijdstip onbekend`), incomplete source information and unavailable example domains have separate presentations.
 
-The filter keeps its server readiness values and existing labels. S02 and S03 use the same progress component to present valid assignments out of the known number of enrolled participants. A partially assigned session shows a labelled progress bar. Zero assignments use neutral text and full assignment uses green text with a checkmark. Empty sessions, unavailable source data and unknown progress each have a separate message.
+The filter keeps its server readiness values and existing labels. S02 and S03 share the progress component. Empty sessions show **Geen deelnemers** in muted text. Zero valid assignments show **Nog niet toegewezen** in dark text. Partial assignment keeps the amber count and labelled progress bar. Completed assignment shows **Volledig toegewezen** with a green SVG checkmark. The component includes the underlying counts for assistive technology when the visual label omits them. Unavailable source data and unknown progress retain their own messages.
 
 Opening a row navigates to `#toetsmomenten/{SessionId}`, now implemented as S03 below. The native return link and browser Back preserve the applied overview filters in memory. A reload starts with default filters. User switching clears filters, selected SessionId and old page data, replaces the current session URL, aborts pending requests and rejects late responses even if the transport ignores cancellation. Each subsequent HTTP request carries the current `X-Demo-User-Id`; frontend domain metadata does not authorize HTTP results.
 
@@ -364,15 +364,15 @@ Live gebruik vereist de bestaande gescopeerde lijst- en kandidaatroutes en de bu
 | DEMO-BULK met vijf bestaande toewijzingen, 1366 × 768 | [Vóór](images/poc22-ux-before-expanded-1366.png) | [Na](images/poc22-ux-after-expanded-1366.png) |
 | DEMO-BULK met vijf bestaande toewijzingen, 1920 × 1080 | [Vóór](images/poc22-ux-before-expanded-1920.png) | [Na](images/poc22-ux-after-expanded-1920.png) |
 
-Aanvullende situaties in Chromium zijn [twee geselecteerde deelnemers bij bestaande toewijzingen](images/poc22-ux-after-two-existing-1920.png), [alle 25 deelnemers zonder bestaande toewijzingen](images/poc22-ux-after-all-1366.png) en [een onvolledige verdeling](images/poc22-ux-after-incomplete-1366.png). Op 1366 × 600 blijven bij een uitgeklapte lijst met lange namen de bevestigingsknoppen zichtbaar terwijl de lijst scrolt.
+Aanvullende situaties in Chromium zijn [twee geselecteerde deelnemers bij bestaande toewijzingen](images/poc22-ux-after-two-existing-1920.png), [alle 25 deelnemers zonder bestaande toewijzingen](images/poc22-ux-after-all-1366.png) en [een onvolledige verdeling](images/poc22-ux-after-incomplete-1366.png). Op 1366 × 600 blijven bij een uitgeklapte lijst met lange namen de bevestigingsknoppen zichtbaar terwijl het midden van de dialoog scrolt.
 
 De UX-regressietests controleren de kolommen, verdeeloptie en aantallen bij nul, bekende en onbekende bestaande toewijzingen. Ze controleren ook beide verdeelmethoden, rijselectie, checkbox en toetsenbordbediening, de melding bij een onvolledige verdeling en de bevestigingsknop. Voor deze update zijn 38 frontendtests, alle drie Chromium-suites, 62 JSON-bestanden, 54 HTTP-uitwisselingen, vier getypeerde contracttests en de Release-build geslaagd. Bij de oorspronkelijke POC-22-implementatie slaagden ook alle 157 .NET-tests. De Release-build meldt de bestaande xUnit2031-waarschuwing in `DatasetIntegrityTests.cs`.
 
 #### Uitklapbare onderdelen
 
-Deelnemers, de individuele verdeling, beide tijdlijnen in S06 en de aanvullende verwerkingsresultaten in S08 gebruiken dezelfde lichtpaarse balk. De deelnemersbalk deelt het personenicoon met de navigatie. De inhoud sluit aan onder één scheidingslijn. In S04 toont de deelnemerslijst eerst het studentnummer en daarna de naam. Bij grotere groepen scrolt deze lijst binnen de dialoog en blijven de bevestigingsknoppen bereikbaar.
+Deelnemers, de individuele verdeling, beide tijdlijnen in S06 en de aanvullende verwerkingsresultaten in S08 gebruiken dezelfde lichtpaarse balk. De deelnemersbalk deelt het personenicoon met de navigatie. De inhoud sluit aan onder één scheidingslijn. In S04 toont de deelnemerslijst eerst het studentnummer en daarna de naam. Bij grotere groepen scrolt het middengedeelte van de dialoog en blijven de bevestigingsknoppen bereikbaar.
 
-`components.js` bouwt de native `details` en `summary` met twee decoratieve lijniconen. `app.css` verzorgt de chevron, hover, toetsenbordfocus en de instelling voor verminderde beweging. Onderdelen kunnen onafhankelijk open blijven. Chromium controleert de weergave en toetsenbordbediening op 1366 × 768 en 1920 × 1080. De browser controleert ook een scrollbare deelnemerslijst met 25 deelnemers en de actievoet bij beperkte hoogte.
+`components.js` bouwt de native `details` en `summary` met twee decoratieve lijniconen. `app.css` verzorgt de chevron, hover, toetsenbordfocus en de instelling voor verminderde beweging. Onderdelen kunnen onafhankelijk open blijven. Chromium controleert de weergave en toetsenbordbediening op 1366 × 768 en 1920 × 1080.
 
 | Onderdeel | Chromium-screenshots |
 |---|---|
@@ -380,3 +380,20 @@ Deelnemers, de individuele verdeling, beide tijdlijnen in S06 en de aanvullende 
 | S04 grotere groep | [Beide balken uitgeklapt op 1366 × 768](images/poc22-disclosure-s04-group-1366.png) · [Beide uitgeklapt op 1920 × 1080](images/poc22-disclosure-s04-group-1920.png) |
 | S06 historie en wijzigingsoverzicht | [Beide uitgeklapt op 1366 × 768](images/poc22-disclosure-s06-1366.png) · [Beide uitgeklapt op 1920 × 1080](images/s06-history-audit-1920.png) |
 | S08 verwerkingsresultaten | [Uitgeklapt op 1366 × 768](images/poc22-disclosure-s08-1366.png) · [Uitgeklapt op 1920 × 1080](images/s08-bulk-result.png) |
+
+#### Voortgang en scrollgedrag
+
+De gedeelde voortgang in S02 en S03 onderscheidt **Geen deelnemers**, **Nog niet toegewezen**, gedeeltelijke toewijzing met een amberkleurige balk en **Volledig toegewezen** met een groen SVG-vinkje. De schermen gebruiken dezelfde kleuren en maatvoering. Bij nul en bij volledige toewijzing staan de aantallen in de toegankelijke tekst. De S02-kolom reserveert dezelfde breedte bij de verschillende statussen.
+
+S04 had drie elementen met een eigen verticale hoogtelimiet en scrolgedrag. Dat waren de deelnemerslijst, de beoordelaarstabel en de tabel voor individuele verdeling. Het midden van de dialoog kon daarnaast zelf scrollen. Nu groeien de lijsten en tabellen mee met hun inhoud en scrolt uitsluitend het middengedeelte als dat nodig is. Titel, toetsmoment en actievoet blijven zichtbaar. De kop van de individuele verdelingstabel blijft binnen die tabel bovenaan het scrollgebied staan. Het scherm achter de dialoog blijft op zijn plaats. Een herberekening behoudt de positie in de geopende verdeling zolang die positie beschikbaar is.
+
+| Controle | Screenshots |
+|---|---|
+| S02 zonder toewijzing, inclusief een toetsmoment zonder deelnemers | [Vóór](images/poc22-status-before-s02-zero-1366.png) · [Na](images/poc22-status-after-s02-zero-1366.png) |
+| S02 volledig toegewezen | [Vóór](images/poc22-status-before-s02-full-1366.png) · [Na](images/poc22-status-after-s02-full-1366.png) |
+| S03 voortgang | [Nog niet toegewezen](images/poc22-status-after-s03-zero-1366.png) · [Gedeeltelijk toegewezen](images/poc22-status-after-s03-partial-1366.png) · [Volledig toegewezen](images/poc22-status-after-s03-full-1920.png) |
+| S04 met 25 deelnemers en beide secties open | [Vóór op 1366 × 768](images/poc22-scroll-before-s04-25-1366.png) · [Na op 1366 × 768](images/poc22-scroll-after-s04-25-1366.png) · [Na op 1920 × 1080](images/poc22-scroll-after-s04-25-1920.png) |
+| S04 met drie deelnemers | [Alle inhoud in beeld op 1920 × 1080](images/poc22-scroll-after-s04-3-1920.png) |
+| S04 met 250 deelnemers en lange namen | [Laatste deelnemer op 1366 × 600](images/poc22-scroll-after-s04-250-1366x600.png) · [1366 × 768](images/poc22-scroll-after-s04-250-1366x768.png) · [1920 × 1080](images/poc22-scroll-after-s04-250-1920x1080.png) |
+
+De browsersuites controleren de statuslabels, werkelijke aantallen, kleur, balk en SVG, inclusief uitzonderingen en stabiele maatvoering. Voor S04 tellen ze de elementen met daadwerkelijke verticale overflow op basis van afmetingen en computed styles. De proef met 250 deelnemers gebruikt gecontroleerde browserdata. De test wijzigt de laatste deelnemer met het toetsenbord, herberekent met behoud van keuze en scrollpositie en controleert de bereikbaarheid van de actieknoppen.

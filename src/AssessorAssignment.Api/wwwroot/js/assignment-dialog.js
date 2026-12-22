@@ -40,7 +40,7 @@ export function assignmentDialog({ title, titleId, session, confirmText, destruc
   actions.append(cancel, confirm);
   form.append(content, actions);
   dialog.append(heading, form);
-  return { dialog, form, fields, status, cancel, confirm };
+  return { dialog, form, content, fields, status, cancel, confirm };
 }
 
 export function assignmentPerson(participation) {

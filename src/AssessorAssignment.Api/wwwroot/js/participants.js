@@ -3,12 +3,11 @@ import { openAssignment } from './assign.js';
 import { changeAvailability, openAssignmentChange, openParticipationChange } from './change.js';
 import { backButton, emptyState, errorState, loadingState } from './components.js';
 import { filterParticipations } from './client.js';
-import { readinessLabels, sessionTime } from './moments.js';
+import { sessionTime } from './moments.js';
 import { loadDetails } from './details.js';
-import { enrollmentStatus, statusLabel, validityStatus } from './assignment-status.js';
+import { assignmentProgress, enrollmentStatus, statusLabel, validityStatus } from './assignment-status.js';
 
 const actionLabels = { assign: 'Toewijzen', replace: 'Beoordelaar wijzigen', terminate: 'Beëindigen' };
-const progressTones = { notAssigned: 'neutral', partiallyAssigned: 'warning', fullyAssigned: 'positive' };
 const node = (tag, text, className) => {
   const result = document.createElement(tag);
   if (text !== undefined) result.textContent = text;
@@ -53,23 +52,7 @@ function sessionSummary(session, items) {
   const identity = node('div');
   identity.append(node('h2', `${session.assessment?.code ?? 'Toetscode onbekend'} – ${session.assessment?.name ?? 'Naam onbekend'}`),
     node('p', `${sessionTime(session)} · ${session.domain?.name ?? 'Domein onbekend'}`, 'hint'));
-  const progress = node('div', undefined, 'participant-progress');
-  const { enrolledParticipantCount: total, validAssignmentCount: assigned, readiness } = session;
-  if (session.sourceInformation === 'complete' && Object.hasOwn(progressTones, readiness) &&
-      Number.isInteger(total) && total > 0 && Number.isInteger(assigned) && assigned >= 0 && assigned <= total) {
-    const text = `${assigned} van ${total} toegewezen`;
-    const meter = node('progress'); meter.max = total; meter.value = assigned;
-    meter.setAttribute('aria-label', text);
-    progress.classList.add(`tone-${progressTones[readiness]}`);
-    progress.append(node('p', text), meter);
-  } else if (readiness === 'noParticipants') {
-    progress.append(statusLabel(readinessLabels.noParticipants));
-  } else {
-    const label = session.sourceInformation !== 'complete' || readiness === 'unavailable'
-      ? readinessLabels.unavailable : 'Voortgang onbekend';
-    progress.append(statusLabel(label, 'warning'));
-  }
-  meta.append(identity, progress);
+  meta.append(identity, assignmentProgress(session));
   if (session.sourceInformation !== 'complete' || items.some(row => !row.student || row.assignmentValidity === 'unavailable')) {
     meta.append(node('p', 'Broninformatie onvolledig. Een deel van de gegevens ontbreekt.', 'hint participant-source'));
   }

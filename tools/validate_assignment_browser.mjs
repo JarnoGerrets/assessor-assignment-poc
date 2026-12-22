@@ -217,12 +217,14 @@ try {
   };
   const progress = async (count, total = 3) => {
     const text = `${count} van ${total} toegewezen`;
+    const partial = count > 0 && count < total;
     const tone = count === 0 ? 'neutral' : count === total ? 'positive' : 'warning';
     assert.deepEqual(await evaluate(`{
-      const summary = document.querySelector('.participant-progress');
+      const summary = document.querySelector('.participant-meta .assignment-progress');
       const meter = summary.querySelector('progress');
-      [summary.textContent, meter.getAttribute('aria-label'), meter.value, meter.max, summary.classList.contains('tone-${tone}')];
-    }`), [text, text, count, total, true]);
+      [summary.textContent, meter ? [meter.getAttribute('aria-label'), meter.value, meter.max] : null,
+        summary.classList.contains('tone-${tone}'), !!summary.querySelector('svg[aria-hidden=true]'), summary.children.length];
+    }`), [text, partial ? [text, count, total] : null, true, count === total, partial ? 2 : 1]);
   };
   const captureProgress = async (count, name) => {
     for (const [width, height] of [[1366, 768], [1920, 1080]]) {
@@ -473,7 +475,11 @@ try {
   await evaluate(`document.querySelector('#user').focus()`);
   await key('ArrowUp', 'ArrowUp', 38);
   await waitFor(`document.querySelectorAll('.session-results tbody tr').length === 3`);
-  assert.equal(await evaluate(`document.querySelector('.session-results tbody .partiallyAssigned')?.textContent`), 'Deels toegewezen');
+  assert.deepEqual(await evaluate(`{
+    const progress = document.querySelector('.session-overview tbody tr:first-child .assignment-progress');
+    const bar = progress.querySelector('progress');
+    [progress.textContent, bar.value, bar.max];
+  }`), ['1 van 3 toegewezen', 1, 3]);
   await evaluate(`document.querySelector('.session-results tbody a').click()`);
   await waitFor(`document.querySelectorAll('.participants tbody tr').length === 4`);
   await progress(1);

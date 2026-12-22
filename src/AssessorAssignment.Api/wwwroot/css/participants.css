@@ -28,9 +28,6 @@
 .participant-meta{display:flex;justify-content:space-between;align-items:center;gap:12px 24px;flex-wrap:wrap;padding:12px var(--assignment-inset);margin-bottom:var(--assignment-gap)}
 .participant-meta h2{margin:0 0 2px;font-size:20px}
 .participant-meta p{margin:0}
-.participant-progress{display:grid;gap:4px}
-.participant-progress p{font-size:14px;font-weight:600;color:var(--status-ink)}
-.participant-progress progress{display:block;width:100%;min-width:140px;height:7px;accent-color:var(--status-ink)}
 .participant-source{width:100%}
 .participants .session-filters{margin:12px 0}
 .participant-toolbar{display:flex;align-items:start;gap:14px;flex-wrap:wrap;margin:18px 0}

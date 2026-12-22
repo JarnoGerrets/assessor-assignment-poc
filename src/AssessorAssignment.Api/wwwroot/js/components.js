@@ -11,6 +11,22 @@ export function loadingState(message = 'Gegevens laden…') {
   return node;
 }
 
+export function lineIcon(pathData) {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(namespace, 'svg');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  icon.setAttribute('fill', 'none');
+  icon.setAttribute('stroke', 'currentColor');
+  icon.setAttribute('stroke-width', '1.7');
+  icon.setAttribute('stroke-linecap', 'round');
+  icon.setAttribute('stroke-linejoin', 'round');
+  icon.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(namespace, 'path');
+  path.setAttribute('d', pathData);
+  icon.append(path);
+  return icon;
+}
+
 export function backButton(label, href) {
   const button = element(href ? 'a' : 'button', null, 'back-button');
   if (href) button.href = href;

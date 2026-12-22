@@ -1,3 +1,13 @@
+import { lineIcon } from './components.js';
+
+export const readinessLabels = Object.freeze({
+  fullyAssigned: 'Volledig toegewezen',
+  partiallyAssigned: 'Deels toegewezen',
+  notAssigned: 'Niet toegewezen',
+  noParticipants: 'Geen deelnemers',
+  unavailable: 'Brongegevens onbeschikbaar',
+});
+
 const transferStates = {
   pendingPublication: ['Wacht op publicatie', 'warning'],
   awaitingFeedback: ['Wacht op terugmelding', 'warning'],
@@ -16,6 +26,40 @@ export function statusLabel(label, tone = 'neutral') {
   status.className = `status-label tone-${tone}`;
   status.textContent = label;
   return status;
+}
+
+export function assignmentProgress(session) {
+  const container = document.createElement('div');
+  container.className = 'assignment-progress';
+  const { enrolledParticipantCount: total, validAssignmentCount: assigned, sourceInformation, readiness } = session;
+  if (sourceInformation !== 'complete' || readiness === 'unavailable') {
+    container.append(statusLabel(readinessLabels.unavailable, 'warning'));
+  } else if (readiness === 'noParticipants') {
+    container.append(statusLabel(readinessLabels.noParticipants));
+  } else if (!Object.hasOwn(readinessLabels, readiness) || !Number.isInteger(total) || total <= 0 ||
+      !Number.isInteger(assigned) || assigned < 0 || assigned > total) {
+    container.append(statusLabel('Voortgang onbekend', 'warning'));
+  } else {
+    const text = `${assigned} van ${total} toegewezen`;
+    const count = document.createElement('span');
+    count.className = 'assignment-progress-count';
+    count.textContent = text;
+    container.append(count);
+    if (assigned === 0) {
+      container.classList.add('tone-neutral');
+    } else if (assigned === total) {
+      container.classList.add('tone-positive');
+      count.append(lineIcon('m5 12 4 4L19 6'));
+    } else {
+      container.classList.add('tone-warning');
+      const bar = document.createElement('progress');
+      bar.max = total;
+      bar.value = assigned;
+      bar.setAttribute('aria-label', text);
+      container.append(bar);
+    }
+  }
+  return container;
 }
 
 export function transferStatus(status) {

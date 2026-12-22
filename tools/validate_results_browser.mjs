@@ -101,8 +101,13 @@ try {
       assert.equal(await evaluate(`document.querySelector('.result-disclosure').open`),false);
       for (const [width, height] of [[1366, 768], [1920, 1080]]) {
         await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-        assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth &&
-          document.querySelector('.processing-results .back-button').getBoundingClientRect().bottom < innerHeight`),true);
+        assert.equal(await evaluate(`{
+          const back = document.querySelector('.processing-results > .back-button').getBoundingClientRect();
+          const panel = document.querySelector('.processing-results > .result-panel').getBoundingClientRect();
+          const gap = panel.top - back.bottom;
+          document.documentElement.scrollWidth <= innerWidth && back.bottom < innerHeight &&
+            back.left === panel.left && gap >= 16 && gap <= 20;
+        }`),true);
       }
       await screenshot('poc20-after-s08-mixed-1920.png');
       await evaluate(`document.querySelector('.result-disclosure summary').focus()`);

@@ -146,7 +146,7 @@ try {
   await screenshot('s02-filtered.png');
   await evaluate(`document.querySelector('tbody .session-open').click()`);
   await waitFor(`!!document.querySelector('.panel[data-session-id]')`);
-  await evaluate(`document.querySelector('.panel[data-session-id] a').focus()`);
+  await evaluate(`document.querySelector('.participants > .back-button').focus()`);
   await key('Enter', 'Enter', 13);
   await waitFor(`document.querySelectorAll('tbody tr').length === 2`);
   assert.equal(await evaluate(`document.querySelector('#session-search').value`), 'SYSTEMS design');
@@ -181,7 +181,7 @@ try {
   await screenshot('s02-desktop-1024.png');
   await evaluate(`Array.from(document.querySelectorAll('tbody tr')).find(row => row.textContent.includes('HTTP-PORT')).querySelector('a').click()`);
   await waitFor(`document.querySelector('.participant-meta')?.textContent.includes('Deadline')`);
-  assert.equal(await evaluate(`document.querySelector('.participant-meta .noParticipants').textContent`), 'Geen deelnemers');
+  assert.equal(await evaluate(`document.querySelector('.participant-progress .status-label').textContent`), 'Geen deelnemers');
   assert.equal(await evaluate(`document.querySelector('.participant-meta progress') === null`), true);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   console.log('PASS: S02 canonical sessions, code/name AND status search, reset, empty, SessionId, browser back, focus, user-switch cleanup');
@@ -578,8 +578,21 @@ try {
   await waitFor(`!!document.querySelector('.participants tbody')`);
   assert.match(await evaluate(`document.querySelector('.participants').textContent`), /Broninformatie onvolledig/);
   assert.equal(await evaluate(`document.querySelector('.participant-meta progress') === null`), true);
+  assert.equal(await evaluate(`document.querySelector('.participant-progress .tone-warning').textContent`), 'Brongegevens onbeschikbaar');
   assert.match(await evaluate(`document.querySelector('.participants tbody').textContent`), /Brongegevens ontbreken/);
   await screenshot('s03-incomplete-source.png');
+  for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await evaluate(`{
+      const table = document.querySelector('.participant-table .session-scroll');
+      const button = table.querySelector('tbody button');
+      document.documentElement.scrollWidth <= innerWidth && table.scrollWidth <= table.clientWidth &&
+        button.getBoundingClientRect().height <= 36 &&
+        document.querySelector('.participant-source').getBoundingClientRect().bottom < innerHeight;
+    }`), true);
+    await screenshot(`poc35-s03-incomplete-${width}.png`);
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await evaluate(`document.querySelector('tbody input').click(); participantApp.context.navigate('toetsmomenten', mixedParticipants.session.sessionId)`);
   await waitFor('participantRequests.length === 5');
   await evaluate(`{ const selector = document.querySelector('#user'); selector.selectedIndex = 1; selector.dispatchEvent(new Event('change')); }`);
@@ -637,6 +650,15 @@ try {
   await waitFor(`!!document.querySelector('#session-search')`);
   assert.equal(await evaluate(`detailRequests.length`), 1);
   assert.equal(await evaluate(`document.querySelector('.participation-details') === null && !document.querySelector('#page').textContent.includes('Ada Example')`), true);
+  await evaluate(`{
+    const selector = document.querySelector('#user');
+    selector.selectedIndex = 0;
+    selector.dispatchEvent(new Event('change'));
+    mixedParticipants.session.validAssignmentCount = null;
+    participantApp.context.navigate('toetsmomenten', mixedParticipants.session.sessionId);
+  }`);
+  await waitFor(`document.querySelector('.participant-progress')?.textContent === 'Voortgang onbekend'`);
+  assert.equal(await evaluate(`document.querySelector('.participant-meta progress')`), null);
   await evaluate(`participantApp.dispose()`);
   console.log('PASS: S06 HTTP routes and user header, unavailable history retry, focus return and delayed previous-domain details/history isolation');
   console.log('PASS: S03 SessionId HTTP reads, assigned/unassigned/withdrawn/resit rows, separate attempts, combined filters, explicit/visible/hidden selection, action boundaries, errors, incomplete/empty data and stale session/user isolation');

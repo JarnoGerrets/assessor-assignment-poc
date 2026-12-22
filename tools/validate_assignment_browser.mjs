@@ -200,9 +200,11 @@ try {
       document.querySelector('.details-history').open = ${historyOpen};
       document.querySelector('.details-audit').open = ${auditOpen};
       window.scrollTo(0, 0);
+      const back = document.querySelector('.participation-details > .back-button').getBoundingClientRect();
+      const identity = document.querySelector('.details-identity').getBoundingClientRect();
       ({ width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth,
         shellBottom: document.querySelector('body > header').getBoundingClientRect().bottom,
-        identityTop: document.querySelector('.details-identity').getBoundingClientRect().top,
+        identityTop: identity.top, gap: identity.top - back.bottom, aligned: identity.left === back.left,
         historyBottom: document.querySelector('.details-history').getBoundingClientRect().bottom,
         auditBottom: document.querySelector('.details-audit').getBoundingClientRect().bottom });
     }`);
@@ -210,13 +212,36 @@ try {
     assert.equal(layout.height, height);
     assert.ok(layout.scrollWidth <= width && layout.identityTop > layout.shellBottom &&
       layout.historyBottom < height && layout.auditBottom < height, JSON.stringify(layout));
+    assert.ok(layout.aligned && layout.gap >= 16 && layout.gap <= 20, JSON.stringify(layout));
     await screenshot(name);
   };
   const progress = async (count, total = 3) => {
-    assert.equal(await evaluate(`document.querySelector('.participant-progress p')?.textContent`), `${count} van ${total} toegewezen`);
-    const readiness = count === 0 ? 'notAssigned' : count === total ? 'fullyAssigned' : 'partiallyAssigned';
-    assert.equal(await evaluate(`!!document.querySelector('.participant-progress .${readiness}')`), true);
-    assert.deepEqual(await evaluate(`{ const meter = document.querySelector('.participant-progress progress'); [meter.value, meter.max] }`), [count, total]);
+    const text = `${count} van ${total} toegewezen`;
+    const tone = count === 0 ? 'neutral' : count === total ? 'positive' : 'warning';
+    assert.deepEqual(await evaluate(`{
+      const summary = document.querySelector('.participant-progress');
+      const meter = summary.querySelector('progress');
+      [summary.textContent, meter.getAttribute('aria-label'), meter.value, meter.max, summary.classList.contains('tone-${tone}')];
+    }`), [text, text, count, total, true]);
+  };
+  const captureProgress = async (count, name) => {
+    for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await evaluate(`window.scrollTo(0, 0)`);
+      await progress(count);
+      const layout = await evaluate(`{
+        const back = document.querySelector('.participants > .back-button').getBoundingClientRect();
+        const panel = document.querySelector('.participant-meta');
+        const identity = panel.firstElementChild.getBoundingClientRect();
+        const summary = panel.lastElementChild.getBoundingClientRect();
+        ({ gap: panel.getBoundingClientRect().top - back.bottom, aligned: back.left === panel.getBoundingClientRect().left,
+          centerOffset: Math.abs((identity.top + identity.bottom - summary.top - summary.bottom) / 2),
+          scrollWidth: document.documentElement.scrollWidth });
+      }`);
+      assert.ok(layout.aligned && layout.gap >= 16 && layout.gap <= 20 && layout.centerOffset < 1 &&
+        layout.scrollWidth <= width, JSON.stringify(layout));
+      await screenshot(`poc35-s03-${name}-${width}.png`);
+    }
   };
   const expectProcessed = async (count, title, { detailsAssessor, names = [], capture } = {}) => {
     await waitFor(`!!document.querySelector('.processing-results') && !document.querySelector('dialog')`);
@@ -268,7 +293,7 @@ try {
   await cdp('Page.reload', { ignoreCache: true });
   await waitFor(`document.querySelectorAll('.participants tbody tr').length === 4`);
   assert.equal(await evaluate(`document.querySelector('#result-example') === null`), true);
-  await progress(0);
+  await captureProgress(0, 'unassigned');
   await openDetails(0);
   assert.match(await evaluate(`document.querySelector('.details-history').textContent`), /nog geen beoordelaars toegewezen/);
   assert.match(await evaluate(`document.querySelector('.details-audit').textContent`), /nog geen wijzigingen/);
@@ -277,6 +302,7 @@ try {
   await leaveDetails();
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   await assignTo(0, 'Alex Example', 1, 3, 'poc20-after-s08-individual-1366.png');
+  await captureProgress(1, 'partial');
   await selectRow(0);
   for (const [width, height] of [[1366, 768], [1920, 1080]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
@@ -312,6 +338,7 @@ try {
   await evaluate(`document.querySelector('.clear-selection').click()`);
   await assignTo(1, 'Alex Example', 2);
   await assignTo(2, 'Alex Example', 3);
+  await captureProgress(3, 'full');
   await selectRow(1);
   await openDetails(0);
   await detailAction('Beoordelaar wijzigen');
@@ -396,7 +423,7 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('.details-history tbody tr').length`), 4);
   assert.equal(await evaluate(`document.querySelectorAll('.details-audit tbody tr').length`), 5);
   await leaveDetails();
-  await evaluate(`document.querySelector('.participant-meta a').click()`);
+  await evaluate(`document.querySelector('.participants > .back-button').click()`);
   await waitFor(`document.querySelectorAll('.session-results tbody tr').length === 3`);
   const resitSessionId = await evaluate(`fetch('/examples/resit-participations-response.json').then(response => response.json()).then(data => data.session.sessionId)`);
   await evaluate(`document.querySelector('.session-results tbody a[href="#toetsmomenten/${resitSessionId}"]').click()`);

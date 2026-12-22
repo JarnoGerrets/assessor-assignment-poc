@@ -8,7 +8,7 @@ import { loadDetails } from './details.js';
 import { enrollmentStatus, statusLabel, validityStatus } from './assignment-status.js';
 
 const actionLabels = { assign: 'Toewijzen', replace: 'Beoordelaar wijzigen', terminate: 'Beëindigen' };
-const readinessTones = { fullyAssigned: 'positive', partiallyAssigned: 'warning', unavailable: 'warning' };
+const progressTones = { notAssigned: 'neutral', partiallyAssigned: 'warning', fullyAssigned: 'positive' };
 const node = (tag, text, className) => {
   const result = document.createElement(tag);
   if (text !== undefined) result.textContent = text;
@@ -51,21 +51,24 @@ function sessionSummary(session, items) {
   const meta = node('section', undefined, 'panel participant-meta');
   meta.dataset.sessionId = session.sessionId;
   const identity = node('div');
-  const back = backButton('Terug naar toetsmomenten', '#toetsmomenten');
-  identity.append(back, node('h2', `${session.assessment?.code ?? 'Toetscode onbekend'} – ${session.assessment?.name ?? 'Naam onbekend'}`),
+  identity.append(node('h2', `${session.assessment?.code ?? 'Toetscode onbekend'} – ${session.assessment?.name ?? 'Naam onbekend'}`),
     node('p', `${sessionTime(session)} · ${session.domain?.name ?? 'Domein onbekend'}`, 'hint'));
   const progress = node('div', undefined, 'participant-progress');
   const { enrolledParticipantCount: total, validAssignmentCount: assigned, readiness } = session;
-  if (session.sourceInformation === 'complete' && ['fullyAssigned', 'partiallyAssigned', 'notAssigned'].includes(readiness) &&
+  if (session.sourceInformation === 'complete' && Object.hasOwn(progressTones, readiness) &&
       Number.isInteger(total) && total > 0 && Number.isInteger(assigned) && assigned >= 0 && assigned <= total) {
     const text = `${assigned} van ${total} toegewezen`;
     const meter = node('progress'); meter.max = total; meter.value = assigned;
     meter.setAttribute('aria-label', text);
+    progress.classList.add(`tone-${progressTones[readiness]}`);
     progress.append(node('p', text), meter);
+  } else if (readiness === 'noParticipants') {
+    progress.append(statusLabel(readinessLabels.noParticipants));
+  } else {
+    const label = session.sourceInformation !== 'complete' || readiness === 'unavailable'
+      ? readinessLabels.unavailable : 'Voortgang onbekend';
+    progress.append(statusLabel(label, 'warning'));
   }
-  const readinessStatus = statusLabel(readinessLabels[readiness] ?? readinessLabels.unavailable, readinessTones[readiness]);
-  if (Object.hasOwn(readinessLabels, readiness)) readinessStatus.classList.add(readiness);
-  progress.append(readinessStatus);
   meta.append(identity, progress);
   if (session.sourceInformation !== 'complete' || items.some(row => !row.student || row.assignmentValidity === 'unavailable')) {
     meta.append(node('p', 'Broninformatie onvolledig. Een deel van de gegevens ontbreekt.', 'hint participant-source'));
@@ -184,7 +187,7 @@ export async function loadParticipants({ client, context, signal, exampleTools =
       new Set(items.map(row => row.participationId)).size !== items.length ||
       items.some(row => !row.participationId || row.sessionId !== sessionId)) throw new Error('De deelnemerslijst heeft een ongeldig formaat.');
   let container = node('section', undefined, 'participants');
-  container.append(sessionSummary(session, items));
+  container.append(backButton('Terug naar toetsmomenten', '#toetsmomenten'), sessionSummary(session, items));
 
   if (initialSelection) context.selections.clear();
   const selection = createParticipantSelection(items, context.selections);

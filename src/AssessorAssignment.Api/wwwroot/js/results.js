@@ -138,8 +138,11 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
     : failedCount ? 'Een deel kon niet worden verwerkt'
     : processedCount ? processedCount + ' van de ' + totalSubmitted + ' toewijzingen verwerkt'
     : 'Geen nieuwe toewijzingen geregistreerd';
-  const root = node('section', undefined, 'processing-results panel result-' + tone);
+  const root = node('section', undefined, 'processing-results result-' + tone);
   root.setAttribute('aria-labelledby', 'result-title');
+  const panel = node('div', undefined, 'panel result-panel');
+  const back = backButton(returnLabel);
+  root.append(back, panel);
   const header = node('div', undefined, 'result-heading');
   header.setAttribute('role', 'status');
   const iconTone = { success: 'positive', warning: 'warning', failure: 'negative', neutral: 'neutral' }[tone];
@@ -156,11 +159,11 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
   ].filter(Boolean);
   if (counts.length) headingText.append(node('p', counts.join(' · ')));
   header.append(icon, headingText);
-  root.append(header);
+  panel.append(header);
 
-  const back = backButton(returnLabel);
   const error = node('p', undefined, 'error');
   error.setAttribute('role', 'alert');
+  panel.append(error);
 
   const selection = createRecoverySelection(result);
   let recover, handoff, recoverActions, recoveryHint, busy = false;
@@ -190,13 +193,13 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
   }
   back.onclick = () => run(() => onReturn([]));
   if (singleSuccess) {
-    root.append(individualResult(first, command));
+    panel.append(individualResult(first, command));
   } else {
     const failures = result.results.filter(row => row.status === 'failed');
     if (failures.length) {
       const failedHeading = node('h3', 'Mislukte deelnames');
       failedHeading.id = 'result-failures';
-      root.append(failedHeading);
+      panel.append(failedHeading);
       let checkboxFor;
       if (selection.allowed.size && (onRecover || onHandoff)) {
         checkboxFor = row => {
@@ -208,7 +211,7 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
           return checkbox;
         };
       }
-      root.append(resultTable(failures, command, failedHeading.id, checkboxFor));
+      panel.append(resultTable(failures, command, failedHeading.id, checkboxFor));
       if (checkboxFor) {
         recoveryHint = node('p', 'Selecteer een mislukte deelname om de herstelacties te zien.', 'hint result-recovery-hint');
         recoverActions = node('div', undefined, 'result-actions');
@@ -224,7 +227,7 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
           handoff.onclick = () => run(() => onHandoff([...selection.selected]));
           recoverActions.append(handoff);
         }
-        root.append(recoveryHint, recoverActions);
+        panel.append(recoveryHint, recoverActions);
       }
     }
     const remaining = result.results.filter(row => row.status !== 'failed');
@@ -234,10 +237,9 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
       summary.id = 'result-remaining';
       disclosure.append(summary, resultTable(remaining, command, summary.id));
       disclosure.open = !processedCount && !failedCount;
-      root.append(disclosure);
+      panel.append(disclosure);
     }
   }
-  root.append(error, back);
   update();
   return root;
 }

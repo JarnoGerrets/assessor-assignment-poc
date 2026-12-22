@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace AssessorAssignment.Infrastructure.Assignments;
 
 public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource students,
-    CandidateQueries candidateQueries, AssignmentValidator validator)
+    CandidateQueries candidateQueries, AssignmentValidator validator, AssignmentWriteGate gate)
 {
     private sealed record PreparedRow(ParticipationFacts Facts, string? SourceError);
 
@@ -61,6 +61,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         if (commands.Count == 0)
             return [];
 
+        using var lease = await gate.EnterAsync(token);
         var rows = await PrepareAsync(commands, token);
         var processed = new Dictionary<Guid, AssignmentWriteResult>();
         var results = new List<(AssignmentWriteResult, ParticipationFacts?)>(commands.Count);
@@ -103,8 +104,27 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         }
     }
 
+    // The revalidation caller holds the same gate as WriteAsync, including during source checks.
+    internal async Task EndFromSourceAsync(ParticipationFacts facts, Guid assignmentId, long revision,
+        Guid eventId, string reason, CancellationToken token)
+    {
+        var command = new TerminateAssignmentCommand
+        {
+            DomainId = facts.DomainId, ParticipationId = facts.ParticipationId,
+            UserId = Guid.Empty, ExpectedActiveAssignmentId = assignmentId, ExpectedRevision = revision,
+            Reason = reason
+        };
+        try
+        {
+            var result = await ExecuteAsync(command, facts, null, token, eventId);
+            if (result.Status != "processed")
+                throw new DbUpdateConcurrencyException("Recheck current assignment on redelivery.");
+        }
+        finally { context.ChangeTracker.Clear(); }
+    }
+
     private async Task<AssignmentWriteResult> ExecuteAsync(AssignmentCommand command, ParticipationFacts facts,
-        string? sourceError, CancellationToken cancellationToken)
+        string? sourceError, CancellationToken cancellationToken, Guid? eventId = null)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var participation = await candidateQueries.GetLocalContextAsync(facts, cancellationToken);
@@ -118,7 +138,8 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
 
         var now = DateTimeOffset.UtcNow;
 
-        var (activeAssignment, auditLog) = await ApplyChangeAsync(command, now, cancellationToken);
+        var (activeAssignment, auditLog) = await ApplyChangeAsync(command, now, cancellationToken, eventId);
+        auditLog.SourceEventId = eventId;
 
         var revision = await IncrementRevisionAsync(command.ParticipationId, cancellationToken);
 
@@ -140,9 +161,9 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         };
     }
 
-    private async Task<(Assignment? ActiveAssignment, AssignmentAuditLog AuditLog)> ApplyChangeAsync(AssignmentCommand command, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<(Assignment? ActiveAssignment, AssignmentAuditLog AuditLog)> ApplyChangeAsync(AssignmentCommand command, DateTimeOffset now, CancellationToken cancellationToken, Guid? eventId)
     {
-        var actor = command.UserId.ToString();
+        var actor = eventId.HasValue ? "system:source-revalidation" : command.UserId.ToString();
 
         switch (command)
         {

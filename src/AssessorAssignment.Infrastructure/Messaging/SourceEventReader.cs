@@ -5,8 +5,7 @@ namespace AssessorAssignment.Infrastructure.Messaging;
 
 public sealed class InvalidSourceEventException(string reason) : Exception(reason);
 
-public sealed record IncomingSourceEvent(Guid EventId, string EventType, Guid EntityId,
-    long OccurredAtTicks, string Payload, object Data);
+public sealed record IncomingSourceEvent(Guid EventId, object Data);
 
 // Shared envelope/schema handling; listeners supply their own payload validation and mapping.
 public static class SourceEventReader
@@ -25,7 +24,7 @@ public static class SourceEventReader
         }
     }
 
-    public static IncomingSourceEvent Read<T>(string json, Func<T, Guid> validate, params string[] requiredFields)
+    public static IncomingSourceEvent Read<T>(string json, Action<T> validate, params string[] requiredFields)
     {
         try
         {
@@ -40,9 +39,8 @@ public static class SourceEventReader
             Require(envelope.OccurredAt != default, "Missing occurrence timestamp.");
             Require(!string.IsNullOrWhiteSpace(envelope.Source), "Missing source.");
             Require(envelope.Data is not null, "Missing payload.");
-            var id = validate(envelope.Data!);
-            return new(envelope.EventId, envelope.EventType, id, envelope.OccurredAt.UtcTicks,
-                EventJson.Serialize(envelope), envelope.Data!);
+            validate(envelope.Data!);
+            return new(envelope.EventId, envelope.Data!);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
@@ -58,6 +56,9 @@ public static class SourceEventReader
                     return property.Value;
         throw new InvalidSourceEventException($"Missing mandatory field: {name}.");
     }
+
+    public static void Id(Guid id) => Require(id != Guid.Empty, "Missing source identifier.");
+    public static void Text(string value) => Require(!string.IsNullOrWhiteSpace(value), "Missing mandatory source text.");
 
     public static void Require(bool condition, string reason)
     {

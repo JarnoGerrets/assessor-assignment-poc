@@ -20,6 +20,7 @@ public static class DependencyInjection
 
         services.AddScoped<AssignmentEligibilityService>();
         services.AddScoped<AssignmentValidator>();
+        services.AddSingleton<AssignmentWriteGate>();
         services.AddScoped<AssignmentWriter>();
 
         return services;

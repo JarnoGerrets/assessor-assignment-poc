@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace AssessorAssignment.Tests.Api;
 
@@ -24,6 +25,7 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
     {
         var builder = WebApplication.CreateBuilder();
 
+        builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
 
         builder.Services.AddScoped(_ => _database.CreateContext());
@@ -42,6 +44,9 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         builder.Services.AddScoped<ParticipationQueries>();
         builder.Services.AddScoped<CandidateQueries>();
         builder.Services.AddScoped<AssignmentEligibilityService>();
+        builder.Services.AddSingleton<AssignmentWriteGate>();
+        builder.Services.AddSingleton(new RevalidationDomains([AssessorAssignment.Api.Access.DemoUserDirectory.GetAll()[0].Domain.DomainId]));
+        builder.Services.AddScoped<AssignmentRevalidation>();
         builder.Services.AddScoped<AssignmentWriter>();
         builder.Services.AddScoped<AssignmentValidator>();
 
@@ -68,6 +73,8 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
 
         return _app.GetTestClient();
     }
+
+    internal AsyncServiceScope Scope() => _app!.Services.CreateAsyncScope();
 
     public AssignmentDbContext CreateContext()
     {

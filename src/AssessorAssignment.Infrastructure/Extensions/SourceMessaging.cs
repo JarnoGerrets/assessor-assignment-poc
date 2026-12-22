@@ -1,6 +1,5 @@
 using Azure.Messaging.ServiceBus;
-using AssessorAssignment.Infrastructure.Messaging;
-using AssessorAssignment.Infrastructure.Persistence;
+using AssessorAssignment.Infrastructure.Assignments;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -12,12 +11,7 @@ internal static class SourceMessaging
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         services.TryAddSingleton(_ => new ServiceBusClient(connectionString));
-        services.TryAddSingleton<SourceEventProcessingGate>();
-        services.TryAddScoped<SourceEventStore>();
-        services.TryAddScoped<StudentProjection>();
-        services.TryAddScoped<AssessorProjection>();
-        services.TryAddScoped<SourceEventDispatcher>();
-        services.TryAddScoped<SourceEventProcessor>();
+        services.TryAddScoped<AssignmentRevalidation>();
         return services;
     }
 }

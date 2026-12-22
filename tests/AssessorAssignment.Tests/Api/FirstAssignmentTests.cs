@@ -3,11 +3,8 @@ using System.Net.Http.Json;
 using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Common;
-using AssessorAssignment.Contracts.Enums;
 using AssessorAssignment.Contracts.Outgoing;
 using AssessorAssignment.Domain.Enums;
-using AssessorAssignment.Infrastructure.Messaging;
-using AssessorAssignment.Tests.Import;
 using AssessorAssignment.Tests.Sources;
 using Microsoft.EntityFrameworkCore;
 using SimulationData;
@@ -21,12 +18,10 @@ public sealed class FirstAssignmentTests(SourceHosts hosts) : IClassFixture<Sour
     private static readonly string Participants = $"/api/sessions/{SessionId}/participations";
 
     [Fact]
-    public async Task FirstAssignment_ImportsSources_IgnoresStaleProjectionsAndPersistsTwoAssignments()
+    public async Task FirstAssignment_WithoutImport_PersistsTwoAssignments()
     {
         await using var api = new TestApi(hosts);
         using var client = await api.StartAsync();
-        await ImportSourcesAsync(api);
-        await MakeProjectionsStaleAsync(api);
 
         SetUser(client, "Technology");
         var sessions = await GetAsync<SessionsResponse>(client, "/api/sessions");
@@ -41,7 +36,6 @@ public sealed class FirstAssignmentTests(SourceHosts hosts) : IClassFixture<Sour
         var first = Find(list, "STU-0002");
         var second = Find(list, "STU-0003");
         var third = Find(list, "STU-0004");
-        Assert.DoesNotContain("Stale", first.Student!.DisplayName);
 
         var firstId = await AssignAsync(client, first, "EMP-0001");
         var secondId = await AssignAsync(client, second, "EMP-0002");
@@ -84,9 +78,6 @@ public sealed class FirstAssignmentTests(SourceHosts hosts) : IClassFixture<Sour
         Assert.Equal(0L, Find(current, "STU-0004").Revision);
 
         await using var db = api.CreateContext();
-        Assert.Equal(AssessmentSessionStatus.Cancelled, (await db.AssessmentSessions.SingleAsync(s => s.SessionId == SessionId)).Status);
-        Assert.False(await db.Assessors.AnyAsync(a => a.IsCertified));
-        Assert.False(await db.AssessorQualifications.AnyAsync(q => q.IsQualified));
         Assert.Equal(2, await db.Assignments.CountAsync());
         Assert.Equal(2, await db.AssignmentAuditLogs.CountAsync());
         Assert.Equal(2, await db.AssignmentRevisions.CountAsync());
@@ -166,53 +157,5 @@ public sealed class FirstAssignmentTests(SourceHosts hosts) : IClassFixture<Sour
         var outcome = Assert.Single(result.Results);
         Assert.Equal(row.ParticipationId, outcome.ParticipationId);
         return outcome;
-    }
-
-    private static async Task MakeProjectionsStaleAsync(TestApi api)
-    {
-        // Contradict all seven imported tables. The live publisher hosts still serve the original facts.
-        await using var db = api.CreateContext();
-        await db.EducationalDomains.ExecuteUpdateAsync(b => b.SetProperty(x => x.Name, "Stale"));
-        await db.Assessments.ExecuteUpdateAsync(b => b.SetProperty(x => x.Code, "Stale"));
-        await db.AssessmentSessions.ExecuteUpdateAsync(b => b.SetProperty(x => x.Status, AssessmentSessionStatus.Cancelled));
-        await db.Students.ExecuteUpdateAsync(b => b.SetProperty(x => x.FirstName, "Stale"));
-        await db.Participations.ExecuteUpdateAsync(b => b.SetProperty(x => x.Status, EnrollmentStatus.Withdrawn));
-        await db.Assessors.ExecuteUpdateAsync(b => b.SetProperty(x => x.IsCertified, false));
-        await db.AssessorQualifications.ExecuteUpdateAsync(b => b.SetProperty(x => x.IsQualified, false));
-    }
-
-    private static async Task ImportSourcesAsync(TestApi api)
-    {
-        // Use the publisher payloads and real handlers without starting a local broker.
-        using var gate = new SourceEventProcessingGate();
-        static string Student<T>(T row) => EventJson.Serialize(StudentFixtureEvents.Create(row));
-        static string Assessor<T>(T row) => EventJson.Serialize(AssessorFixtureEvents.Create(row));
-
-        var students = DomainData.All.Select(Student)
-            .Concat(StudentData.All.Select(Student))
-            .Concat(AssessmentData.All.Select(Student))
-            .Concat(AssessmentSessionData.All.Select(Student))
-            .Concat(ParticipationData.All.Select(Student));
-        var assessors = AssessorData.All.Select(Assessor).Concat(QualificationData.All.Select(Assessor));
-
-        foreach (var payload in students)
-            await DeliverAsync(payload, true);
-        foreach (var payload in assessors)
-            await DeliverAsync(payload, false);
-
-        await using var db = api.CreateContext();
-        Assert.Equal(1000, await db.SourceEvents.CountAsync(e => e.Outcome == "Applied"));
-        Assert.Equal(600, await db.Participations.CountAsync());
-
-        async Task DeliverAsync(string payload, bool student)
-        {
-            await using var context = api.CreateContext();
-            var processor = SourceMessageTestHelper.Processor(context, gate);
-            SourceMessageHandler handler = student ? new StudentMessageHandler(processor) : new AssessorMessageHandler(processor);
-            var completed = false;
-            await handler.HandleAsync(payload, _ => { completed = true; return Task.CompletedTask; },
-                (reason, _) => throw new InvalidOperationException(reason), CancellationToken.None);
-            Assert.True(completed);
-        }
     }
 }

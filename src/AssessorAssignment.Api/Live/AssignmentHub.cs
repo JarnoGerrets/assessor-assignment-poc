@@ -37,7 +37,12 @@ public sealed class AssignmentHub(LiveDomains domains) : Hub<IAssignmentClient>
         await Groups.AddToGroupAsync(Context.ConnectionId, domain.ToString(), Context.ConnectionAborted);
         domains.Add(Context.ConnectionId, domain);
         // Handshake alone does not guarantee group membership. Close the initial HTTP race here.
-        await Clients.Caller.Ready(domains.SourceEventsConfigured);
+        try { await Clients.Caller.Ready(domains.SourceEventsConfigured); }
+        catch
+        {
+            domains.Remove(Context.ConnectionId);
+            throw;
+        }
     }
 
     public override Task OnDisconnectedAsync(Exception? exception)

@@ -10,11 +10,13 @@ public sealed class LiveDispatcher(LiveDomains domains, IServiceScopeFactory sco
     private readonly Lock sync = new();
     private readonly SemaphoreSlim available = new(0, 1);
     private HashSet<ScreenChange> pending = [];
+    private long lastChange;
 
     public void Enqueue(ScreenChange change)
     {
         lock (sync)
         {
+            lastChange = Environment.TickCount64;
             if (pending.Count == 0) available.Release();
             // Fall back to an identifier-free reread during sustained overload.
             if (pending.Count >= 1024) pending = [new ScreenChange.Student()];
@@ -27,7 +29,16 @@ public sealed class LiveDispatcher(LiveDomains domains, IServiceScopeFactory sco
         while (!stoppingToken.IsCancellationRequested)
         {
             await available.WaitAsync(stoppingToken);
-            await Task.Delay(500, stoppingToken);
+            // Wait for a quiet interval but keep making progress through long fixture replays.
+            var start = Environment.TickCount64;
+            do
+            {
+                await Task.Delay(400, stoppingToken);
+                lock (sync)
+                {
+                    if (Environment.TickCount64 - lastChange >= 350) break;
+                }
+            } while (Environment.TickCount64 - start < 2400);
             HashSet<ScreenChange> batch;
             lock (sync)
             {

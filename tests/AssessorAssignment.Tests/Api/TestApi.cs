@@ -14,10 +14,22 @@ using Microsoft.Extensions.Logging;
 
 namespace AssessorAssignment.Tests.Api;
 
+internal sealed class RecordingQueue : IScreenChangeQueue
+{
+    internal readonly List<ScreenChange> Items = [];
+    internal bool Fail { get; set; }
+    public void Enqueue(ScreenChange change)
+    {
+        if (Fail) throw new IOException();
+        Items.Add(change);
+    }
+}
+
 public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
 {
     private readonly TestDatabase _database = new();
     private WebApplication? _app;
+    internal RecordingQueue Notifications { get; } = new();
     internal TestSources Sources { get; } = new();
     public Func<Task>? BeforeAssignment { get; set; }
 
@@ -47,6 +59,8 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         builder.Services.AddSingleton<AssignmentWriteGate>();
         builder.Services.AddSingleton(new RevalidationDomains([AssessorAssignment.Api.Access.DemoUserDirectory.GetAll()[0].Domain.DomainId]));
         builder.Services.AddScoped<AssignmentRevalidation>();
+        builder.Services.AddSingleton<IScreenChangeQueue>(Notifications);
+        builder.Services.AddSingleton<ScreenChanges>();
         builder.Services.AddScoped<AssignmentWriter>();
         builder.Services.AddScoped<AssignmentValidator>();
 

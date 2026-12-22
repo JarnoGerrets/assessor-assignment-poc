@@ -1,0 +1,55 @@
+using AssessorAssignment.Contracts.Incoming;
+using Microsoft.Extensions.Logging;
+
+namespace AssessorAssignment.Infrastructure.Assignments;
+
+// Internal routing keys only. Never pass incoming payloads to network clients.
+public abstract record ScreenChange
+{
+    public sealed record Assignment(Guid DomainId, Guid SessionId) : ScreenChange;
+    public sealed record Domain(Guid DomainId) : ScreenChange;
+    public sealed record Session(Guid SessionId) : ScreenChange;
+    public sealed record Participation(Guid ParticipationId) : ScreenChange;
+    public sealed record Student : ScreenChange;
+    public sealed record Assessor(Guid AssessorId) : ScreenChange;
+    public sealed record Qualification(Guid AssessorId, Guid AssessmentId) : ScreenChange;
+
+    public static ScreenChange FromSource(object data) => data switch
+    {
+        DomainUpserted d => new Domain(d.DomainId),
+        AssessmentUpserted a => new Domain(a.DomainId),
+        AssessmentSessionUpserted s => new Session(s.SessionId),
+        ParticipationUpserted p => new Participation(p.ParticipationId),
+        StudentUpserted => new Student(),
+        AssessorUpserted a => new Assessor(a.AssessorId),
+        AssessorQualificationUpserted q => new Qualification(q.AssessorId, q.AssessmentId),
+        _ => throw new ArgumentOutOfRangeException(nameof(data))
+    };
+}
+
+public interface IScreenChangeQueue
+{
+    void Enqueue(ScreenChange change);
+}
+
+// Delivery is advisory. Neither a disconnected browser nor a failed queue owns a commit or settlement.
+public sealed class ScreenChanges(IScreenChangeQueue queue, ILogger<ScreenChanges> logger)
+{
+    public void Publish(ScreenChange change)
+    {
+        try { queue.Enqueue(change); }
+        catch (Exception ex) { logger.LogWarning("Screen update skipped: {Failure}", ex.GetType().Name); }
+    }
+
+    public sealed class Batch(ScreenChanges? changes) : IDisposable
+    {
+        private readonly HashSet<ScreenChange.Assignment> committed = [];
+
+        public void Record(Guid domainId, Guid sessionId) => committed.Add(new(domainId, sessionId));
+
+        public void Dispose()
+        {
+            foreach (var change in committed) changes?.Publish(change);
+        }
+    }
+}

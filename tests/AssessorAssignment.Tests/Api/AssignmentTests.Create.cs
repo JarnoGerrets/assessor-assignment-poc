@@ -435,6 +435,7 @@ public sealed partial class AssignmentTests : IAsyncLifetime
 
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => CreateAssignmentAsync());
         Assert.Contains("Forced outbox failure", error.GetBaseException().Message);
+        Assert.Empty(_api.Notifications.Items);
         await AssertNoAssignmentChangesAsync();
     }
 

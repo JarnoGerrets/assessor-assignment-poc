@@ -12,7 +12,8 @@ using Microsoft.EntityFrameworkCore;
 namespace AssessorAssignment.Infrastructure.Assignments;
 
 public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource students,
-    CandidateQueries candidateQueries, AssignmentValidator validator, AssignmentWriteGate gate)
+    CandidateQueries candidateQueries, AssignmentValidator validator, AssignmentWriteGate gate,
+    ScreenChanges? changes = null)
 {
     private sealed record PreparedRow(ParticipationFacts Facts, string? SourceError);
 
@@ -61,6 +62,8 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         if (commands.Count == 0)
             return [];
 
+        // Dispose after the lease, including when cancellation interrupts the next row.
+        using var batch = new ScreenChanges.Batch(changes);
         using var lease = await gate.EnterAsync(token);
         var rows = await PrepareAsync(commands, token);
         var processed = new Dictionary<Guid, AssignmentWriteResult>();
@@ -79,6 +82,8 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
             var result = row is null
                 ? new AssignmentWriteResult { ParticipationId = id, Status = "failed", ErrorCode = "resourceNotFound" }
                 : await WriteRowAsync(command, row.Facts, row.SourceError, token);
+            if (result.Status == "processed" && row is not null)
+                batch.Record(row.Facts.DomainId, row.Facts.SessionId);
             processed.Add(id, result);
             results.Add((result, row?.Facts));
         }
@@ -119,6 +124,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
             var result = await ExecuteAsync(command, facts, null, token, eventId);
             if (result.Status != "processed")
                 throw new DbUpdateConcurrencyException("Recheck current assignment on redelivery.");
+            changes?.Publish(new ScreenChange.Assignment(facts.DomainId, facts.SessionId));
         }
         finally { context.ChangeTracker.Clear(); }
     }

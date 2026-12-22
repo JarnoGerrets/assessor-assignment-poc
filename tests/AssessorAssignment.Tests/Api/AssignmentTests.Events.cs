@@ -27,7 +27,8 @@ public sealed partial class AssignmentTests
     {
         await using var scope = _api.Scope();
         var check = scope.ServiceProvider.GetRequiredService<AssignmentRevalidation>();
-        SourceMessageHandler handler = assessor ? new AssessorMessageHandler(check) : new StudentMessageHandler(check);
+        var changes = scope.ServiceProvider.GetRequiredService<ScreenChanges>();
+        SourceMessageHandler handler = assessor ? new AssessorMessageHandler(check, changes) : new StudentMessageHandler(check, changes);
         var settled = 0;
         await handler.HandleAsync(json, _ =>
         {
@@ -42,6 +43,48 @@ public sealed partial class AssignmentTests
             return Task.CompletedTask;
         }, ct);
         Assert.Equal(1, settled);
+    }
+
+    [Fact]
+    public async Task Validated_event_without_assignment_still_invalidates_the_screen()
+    {
+        await Deliver("{}", invalid: true);
+        Assert.Empty(_api.Notifications.Items);
+        await Deliver(Withdrawal());
+        Assert.Equal(new ScreenChange.Participation(_participationId), Assert.Single(_api.Notifications.Items));
+        Assert.Empty(_api.Sources.Paths);
+    }
+
+    [Fact]
+    public async Task Notification_failure_cannot_fail_writes_or_settlement()
+    {
+        _api.Notifications.Fail = true;
+        await CreateActiveAssignmentAsync();
+        _api.Sources.Participations.Single().Status = EnrollmentStatus.Withdrawn;
+        await Deliver(Withdrawal());
+        await using var db = _api.CreateContext();
+        Assert.Equal(2, await db.OutboxMessages.CountAsync());
+        Assert.Equal(2, await db.AssignmentAuditLogs.CountAsync());
+        Assert.Equal(2, (await db.AssignmentRevisions.SingleAsync()).Revision);
+    }
+
+    [Fact]
+    public async Task Aborted_bulk_reports_previously_committed_session()
+    {
+        Seed();
+        SetIdempotencyKey();
+        var second = AddParticipant(2);
+        await using var db = _api.CreateContext();
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER FailSecond BEFORE INSERT ON OutboxMessages
+            WHEN (SELECT count(*) FROM OutboxMessages) = 1
+            BEGIN SELECT RAISE(ABORT, 'second row fails'); END;
+            """);
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            _client.PostAsJsonAsync("/api/assignments", Batch([_participationId, second])));
+        Assert.Equal(_participationId, (await db.Assignments.SingleAsync()).ParticipationId);
+        Assert.Equal(new ScreenChange.Assignment(_technology.Domain.DomainId, _sessionId),
+            Assert.Single(_api.Notifications.Items));
     }
 
     [Theory]

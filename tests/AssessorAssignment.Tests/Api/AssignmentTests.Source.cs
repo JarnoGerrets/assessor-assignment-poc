@@ -123,6 +123,7 @@ public sealed partial class AssignmentTests
         using var response = await _client.PostAsJsonAsync("/api/assignments", Batch(ids));
         var result = await response.Content.ReadFromJsonAsync<CommandResult>();
         Assert.Equal(300, result!.Summary.ProcessedCount);
+        Assert.Single(_api.Notifications.Items);
         Assert.Collection(_api.Sources.Paths,
             path => Assert.EndsWith("/participations/lookup", path),
             path => Assert.EndsWith("/qualifications/lookup", path));

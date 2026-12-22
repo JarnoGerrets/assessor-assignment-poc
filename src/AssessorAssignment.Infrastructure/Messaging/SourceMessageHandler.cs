@@ -2,7 +2,7 @@ using AssessorAssignment.Infrastructure.Assignments;
 
 namespace AssessorAssignment.Infrastructure.Messaging;
 
-public abstract class SourceMessageHandler(AssignmentRevalidation revalidation)
+public abstract class SourceMessageHandler(AssignmentRevalidation revalidation, ScreenChanges? changes = null)
 {
     protected abstract IncomingSourceEvent Parse(string json);
 
@@ -19,6 +19,8 @@ public abstract class SourceMessageHandler(AssignmentRevalidation revalidation)
         }
 
         await revalidation.CheckAsync(incoming.EventId, incoming.Data, ct);
+        // Even a validated event without local relationships can change an open screen.
+        changes?.Publish(ScreenChange.FromSource(incoming.Data));
         ct.ThrowIfCancellationRequested();
         await complete(ct);
     }

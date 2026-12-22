@@ -1,4 +1,5 @@
 using AssessorAssignment.Api.Access;
+using AssessorAssignment.Api.Live;
 using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Api.Endpoints;
 using AssessorAssignment.Api.Sources;
@@ -13,6 +14,13 @@ builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddSourceClients(builder.Configuration);
 // HTTP reads and assignment writes work independently of the optional event listeners.
 var serviceBusConnection = builder.Configuration["SERVICE_BUS_CONNECTION_STRING"];
+builder.Services.AddSignalR();
+builder.Services.AddSingleton(new LiveDomains(!string.IsNullOrWhiteSpace(serviceBusConnection)));
+builder.Services.AddSingleton<ScreenChanges>();
+builder.Services.AddSingleton<LiveDispatcher>();
+builder.Services.AddSingleton<IScreenChangeQueue>(sp => sp.GetRequiredService<LiveDispatcher>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<LiveDispatcher>());
+builder.Services.AddScoped<LiveImpact>();
 if (!string.IsNullOrWhiteSpace(serviceBusConnection))
 {
     builder.Services.AddSingleton(new RevalidationDomains(DemoUserDirectory.GetAll()
@@ -36,6 +44,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.MapHealthChecks("/health");
+app.MapHub<AssignmentHub>("/live/assignments");
 app.MapUserEndpoints();
 app.MapSessionEndpoints();
 app.MapParticipationEndpoints();

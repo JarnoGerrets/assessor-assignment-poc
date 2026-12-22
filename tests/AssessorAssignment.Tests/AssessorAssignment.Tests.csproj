@@ -20,6 +20,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\mocks\StudentPublisher\StudentPublisher.csproj" />
+    <ProjectReference Include="..\..\mocks\AssessorPublisher\AssessorPublisher.csproj" />
     <ProjectReference Include="..\..\mocks\AssessmentConsumer\AssessmentConsumer.csproj" />
     <ProjectReference Include="..\..\src\AssessorAssignment.Api\AssessorAssignment.Api.csproj" />
     <ProjectReference Include="..\..\src\AssessorAssignment.Contracts\AssessorAssignment.Contracts.csproj" />

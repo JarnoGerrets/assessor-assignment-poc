@@ -9,7 +9,7 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddSourceClients(builder.Configuration);
-// Without a broker connection the API can still be used by EF tooling/offline checks.
+// HTTP reads and assignment writes work independently of the optional legacy import.
 var serviceBusConnection = builder.Configuration["SERVICE_BUS_CONNECTION_STRING"];
 if (!string.IsNullOrWhiteSpace(serviceBusConnection))
     builder.Services.AddStudentMessaging(serviceBusConnection).AddAssessorMessaging(serviceBusConnection);

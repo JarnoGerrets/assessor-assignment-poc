@@ -3,32 +3,37 @@ using System.Net.Http.Json;
 using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Common;
+using AssessorAssignment.Contracts.Enums;
 using AssessorAssignment.Contracts.Outgoing;
 using AssessorAssignment.Domain.Enums;
 using AssessorAssignment.Infrastructure.Messaging;
 using AssessorAssignment.Tests.Import;
+using AssessorAssignment.Tests.Sources;
 using Microsoft.EntityFrameworkCore;
 using SimulationData;
 
 namespace AssessorAssignment.Tests.Api;
 
-public sealed class FirstAssignmentTests
+public sealed class FirstAssignmentTests(SourceHosts hosts) : IClassFixture<SourceHosts>
 {
     // Same resit and demo users as docs/demo/first-run.md.
     private static readonly Guid SessionId = Guid.Parse("a84bdec6-4d71-0327-872f-1dfbfdd0fe4e");
     private static readonly string Participants = $"/api/sessions/{SessionId}/participations";
 
     [Fact]
-    public async Task FirstAssignment_ImportsSources_EnforcesDomainAndPersistsTwoAssignments()
+    public async Task FirstAssignment_ImportsSources_IgnoresStaleProjectionsAndPersistsTwoAssignments()
     {
-        await using var api = new TestApi();
+        await using var api = new TestApi(hosts);
         using var client = await api.StartAsync();
         await ImportSourcesAsync(api);
+        await MakeProjectionsStaleAsync(api);
 
         SetUser(client, "Technology");
         var sessions = await GetAsync<SessionsResponse>(client, "/api/sessions");
         var session = Assert.Single(sessions.Items, s => s.SessionId == SessionId);
         Assert.Equal("ASM-001", session.Assessment.Code);
+        Assert.Equal("Technology", session.Domain.Name);
+        Assert.Equal("scheduled", session.Status);
         Assert.Equal(9, session.EnrolledParticipantCount);
         Assert.Equal(0, session.ValidAssignmentCount);
 
@@ -36,6 +41,7 @@ public sealed class FirstAssignmentTests
         var first = Find(list, "STU-0002");
         var second = Find(list, "STU-0003");
         var third = Find(list, "STU-0004");
+        Assert.DoesNotContain("Stale", first.Student!.DisplayName);
 
         var firstId = await AssignAsync(client, first, "EMP-0001");
         var secondId = await AssignAsync(client, second, "EMP-0002");
@@ -78,6 +84,9 @@ public sealed class FirstAssignmentTests
         Assert.Equal(0L, Find(current, "STU-0004").Revision);
 
         await using var db = api.CreateContext();
+        Assert.Equal(AssessmentSessionStatus.Cancelled, (await db.AssessmentSessions.SingleAsync(s => s.SessionId == SessionId)).Status);
+        Assert.False(await db.Assessors.AnyAsync(a => a.IsCertified));
+        Assert.False(await db.AssessorQualifications.AnyAsync(q => q.IsQualified));
         Assert.Equal(2, await db.Assignments.CountAsync());
         Assert.Equal(2, await db.AssignmentAuditLogs.CountAsync());
         Assert.Equal(2, await db.AssignmentRevisions.CountAsync());
@@ -130,12 +139,14 @@ public sealed class FirstAssignmentTests
         Assert.Null(row.ActiveAssignment);
         var options = await GetAsync<CandidatesResponse>(client, $"/api/participations/{row.ParticipationId}/candidates");
         var candidate = Assert.Single(options.Items, a => a.EmployeeNumber == employeeNumber);
-        var result = await PostAsync(client, row, candidate.AssessorId);
+        Assert.NotNull(candidate.AssessorId);
+        var id = candidate.AssessorId.Value;
+        var result = await PostAsync(client, row, id);
         Assert.Equal("processed", result.Status);
         Assert.Null(result.ErrorCode);
         Assert.Equal(1L, result.CurrentRevision);
         Assert.Equal("pendingPublication", result.Transfer?.Status);
-        return candidate.AssessorId;
+        return id;
     }
 
     private static async Task<RowResult> PostAsync(HttpClient client, ParticipationResponse row, Guid assessorId)
@@ -155,6 +166,19 @@ public sealed class FirstAssignmentTests
         var outcome = Assert.Single(result.Results);
         Assert.Equal(row.ParticipationId, outcome.ParticipationId);
         return outcome;
+    }
+
+    private static async Task MakeProjectionsStaleAsync(TestApi api)
+    {
+        // Contradict all seven imported tables. The live publisher hosts still serve the original facts.
+        await using var db = api.CreateContext();
+        await db.EducationalDomains.ExecuteUpdateAsync(b => b.SetProperty(x => x.Name, "Stale"));
+        await db.Assessments.ExecuteUpdateAsync(b => b.SetProperty(x => x.Code, "Stale"));
+        await db.AssessmentSessions.ExecuteUpdateAsync(b => b.SetProperty(x => x.Status, AssessmentSessionStatus.Cancelled));
+        await db.Students.ExecuteUpdateAsync(b => b.SetProperty(x => x.FirstName, "Stale"));
+        await db.Participations.ExecuteUpdateAsync(b => b.SetProperty(x => x.Status, EnrollmentStatus.Withdrawn));
+        await db.Assessors.ExecuteUpdateAsync(b => b.SetProperty(x => x.IsCertified, false));
+        await db.AssessorQualifications.ExecuteUpdateAsync(b => b.SetProperty(x => x.IsQualified, false));
     }
 
     private static async Task ImportSourcesAsync(TestApi api)

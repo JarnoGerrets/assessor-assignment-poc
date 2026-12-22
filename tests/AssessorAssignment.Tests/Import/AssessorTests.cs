@@ -5,6 +5,7 @@ using AssessorAssignment.Domain.Models;
 using AssessorAssignment.Infrastructure.Extensions;
 using AssessorAssignment.Infrastructure.Messaging;
 using AssessorAssignment.Infrastructure.Persistence;
+using AssessorAssignment.Infrastructure.Sources;
 using AssessorAssignment.Tests.Infrastructure;
 using Azure.Messaging.ServiceBus;
 using Microsoft.EntityFrameworkCore;
@@ -297,6 +298,9 @@ public sealed class AssessorTests : IAsyncLifetime
         var services = new ServiceCollection();
         services.AddLogging();
         await using (var db = database.CreateContext()) services.AddInfrastructure(db.Database.GetConnectionString()!);
+        // Validate the full service graph. Replay itself uses neither HTTP client.
+        services.AddHttpClient<IStudentSource, StudentSourceClient>();
+        services.AddHttpClient<IAssessorSource, AssessorSourceClient>();
         const string connection = "Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;";
         services.AddStudentMessaging(connection).AddAssessorMessaging(connection);
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });

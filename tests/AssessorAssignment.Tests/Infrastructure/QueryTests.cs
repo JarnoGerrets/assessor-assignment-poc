@@ -1,6 +1,9 @@
 ﻿using AssessorAssignment.Contracts.Enums;
+using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
 using AssessorAssignment.Infrastructure.Queries;
+using AssessorAssignment.Infrastructure.Sources;
+using AssessorAssignment.Tests.Api;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,6 +12,13 @@ namespace AssessorAssignment.Tests.Infrastructure;
 public sealed class QueryTests : IAsyncLifetime
 {
     private readonly TestDatabase _database = new();
+    private readonly TestSources _sources = new();
+    private AssignmentDbContext _context = null!;
+    private HttpClient _http = null!;
+    private SessionQueries _sessions = null!;
+    private CandidateQueries _candidates = null!;
+    private ParticipationQueries _participations = null!;
+    private readonly Guid _otherDomain = Guid.NewGuid();
 
     private readonly Guid _domainId = Guid.NewGuid();
     private readonly Guid _assessmentId = Guid.NewGuid();
@@ -19,17 +29,24 @@ public sealed class QueryTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        await using var context = _database.CreateContext();
+        _context = _database.CreateContext();
+        await _context.Database.MigrateAsync();
+        _http = _sources.CreateClient(_context);
+        var students = new StudentSourceClient(_http);
+        var assessors = new AssessorSourceClient(_http);
+        _candidates = new CandidateQueries(_context, students, assessors);
+        _sessions = new SessionQueries(_context, students, _candidates);
+        _participations = new ParticipationQueries(_context, students, assessors);
 
-        await context.Database.MigrateAsync();
+        _sources.EducationalDomains.Add(new EducationalDomain { DomainId = _otherDomain, Name = "Business" });
 
-        context.EducationalDomains.Add(new EducationalDomain
+        _sources.EducationalDomains.Add(new EducationalDomain
         {
             DomainId = _domainId,
             Name = "Technology"
         });
 
-        context.Assessments.Add(new Assessment
+        _sources.Assessments.Add(new Assessment
         {
             AssessmentId = _assessmentId,
             DomainId = _domainId,
@@ -37,7 +54,7 @@ public sealed class QueryTests : IAsyncLifetime
             Name = "Software Engineering"
         });
 
-        context.AssessmentSessions.Add(new AssessmentSession
+        _sources.AssessmentSessions.Add(new AssessmentSession
         {
             SessionId = _sessionId,
             AssessmentId = _assessmentId,
@@ -46,7 +63,7 @@ public sealed class QueryTests : IAsyncLifetime
             StartsAt = DateTimeOffset.UtcNow.AddDays(1)
         });
 
-        context.Students.Add(new Student
+        _sources.Students.Add(new Student
         {
             StudentId = _studentId,
             StudentNumber = "S001",
@@ -54,7 +71,7 @@ public sealed class QueryTests : IAsyncLifetime
             LastName = "Student"
         });
 
-        context.Participations.Add(new Participation
+        _sources.Participations.Add(new Participation
         {
             ParticipationId = _participationId,
             StudentId = _studentId,
@@ -63,7 +80,7 @@ public sealed class QueryTests : IAsyncLifetime
             IsResit = false
         });
 
-        context.Assessors.Add(new Assessor
+        _sources.Assessors.Add(new Assessor
         {
             AssessorId = _assessorId,
             EmployeeNumber = "E001",
@@ -72,30 +89,25 @@ public sealed class QueryTests : IAsyncLifetime
             IsCertified = true
         });
 
-        context.AssessorQualifications.Add(new AssessorQualification
+        _sources.AssessorQualifications.Add(new AssessorQualification
         {
             AssessorId = _assessorId,
             AssessmentId = _assessmentId,
             IsQualified = true
         });
-
-        await context.SaveChangesAsync();
     }
 
-    public Task DisposeAsync()
+    public async Task DisposeAsync()
     {
+        _http.Dispose();
+        await _context.DisposeAsync();
         _database.Dispose();
-
-        return Task.CompletedTask;
     }
 
     [Fact]
     public async Task GetSessions_ValidDomain_ReturnsCorrectCounts()
     {
-        await using var context = _database.CreateContext();
-        var queries = new SessionQueries(context);
-
-        var sessions = await queries.GetSessionsAsync(_domainId, CancellationToken.None);
+        var sessions = await _sessions.GetSessionsAsync(_domainId, CancellationToken.None);
 
         var session = Assert.Single(sessions);
 
@@ -108,9 +120,12 @@ public sealed class QueryTests : IAsyncLifetime
     [Fact]
     public async Task SaveParticipation_WithoutExistingStudent_ThrowsForeignKeyViolation()
     {
-        await using var context = _database.CreateContext();
-
-        context.Participations.Add(new Participation
+        // This legacy import constraint must still reject a missing student with a valid session.
+        _context.EducationalDomains.AddRange(_sources.EducationalDomains);
+        _context.Assessments.AddRange(_sources.Assessments);
+        _context.AssessmentSessions.AddRange(_sources.AssessmentSessions);
+        await _context.SaveChangesAsync();
+        _context.Participations.Add(new Participation
         {
             ParticipationId = Guid.NewGuid(),
             StudentId = Guid.NewGuid(),
@@ -119,7 +134,7 @@ public sealed class QueryTests : IAsyncLifetime
         });
 
         var exception = await Assert.ThrowsAsync<DbUpdateException>(
-            () => context.SaveChangesAsync());
+            () => _context.SaveChangesAsync());
 
         var sqliteException = Assert.IsType<SqliteException>(exception.InnerException);
 
@@ -129,10 +144,7 @@ public sealed class QueryTests : IAsyncLifetime
     [Fact]
     public async Task GetSessions_OtherDomain_ReturnsEmpty()
     {
-        await using var context = _database.CreateContext();
-        var queries = new SessionQueries(context);
-
-        var sessions = await queries.GetSessionsAsync(Guid.NewGuid(), CancellationToken.None);
+        var sessions = await _sessions.GetSessionsAsync(_otherDomain, CancellationToken.None);
 
         Assert.Empty(sessions);
     }
@@ -140,12 +152,9 @@ public sealed class QueryTests : IAsyncLifetime
     [Fact]
     public async Task GetParticipations_WithoutAssignment_ReturnsStudent()
     {
-        await using var context = _database.CreateContext();
-        var queries = new ParticipationQueries(context);
+        var participations = await _participations.GetParticipationsAsync(_domainId, _sessionId, CancellationToken.None);
 
-        var participations = await queries.GetParticipationsAsync(_domainId, _sessionId, CancellationToken.None);
-
-        var participation = Assert.Single(participations);
+        var participation = Assert.Single(participations.Items);
 
         Assert.Equal(_studentId, participation.StudentId);
         Assert.Equal("S001", participation.StudentNumber);
@@ -155,27 +164,22 @@ public sealed class QueryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetParticipations_OtherDomain_ReturnsEmpty()
+    public async Task GetParticipations_OtherDomain_ReturnsNotFound()
     {
-        await using var context = _database.CreateContext();
-        var queries = new ParticipationQueries(context);
+        var error = await Assert.ThrowsAsync<SourceException>(() =>
+            _participations.GetParticipationsAsync(_otherDomain, _sessionId, CancellationToken.None));
 
-        var participations = await queries.GetParticipationsAsync(Guid.NewGuid(), _sessionId, CancellationToken.None);
-
-        Assert.Empty(participations);
+        Assert.Equal(SourceFailure.NotFound, error.Failure);
     }
 
     [Fact]
     public async Task GetCandidates_QualifiedAssessor_ReturnsCandidate()
     {
-        await using var context = _database.CreateContext();
-        var queries = new CandidateQueries(context);
-
-        var participation = await queries.GetContextAsync(_domainId, _participationId, CancellationToken.None);
+        var participation = await _candidates.GetContextAsync(_domainId, _participationId, CancellationToken.None);
 
         Assert.NotNull(participation);
 
-        var candidates = await queries.GetCandidatesAsync(participation, CancellationToken.None);
+        var candidates = await _candidates.GetCandidatesAsync(participation, CancellationToken.None);
 
         var candidate = Assert.Single(candidates);
 
@@ -186,19 +190,13 @@ public sealed class QueryTests : IAsyncLifetime
     [Fact]
     public async Task GetCandidates_UncertifiedAssessor_ReturnsEmpty()
     {
-        await using var context = _database.CreateContext();
+        _sources.Assessors.Single().IsCertified = false;
 
-        var assessor = await context.Assessors.SingleAsync();
-        assessor.IsCertified = false;
-
-        await context.SaveChangesAsync();
-
-        var queries = new CandidateQueries(context);
-        var participation = await queries.GetContextAsync(_domainId, _participationId, CancellationToken.None);
+        var participation = await _candidates.GetContextAsync(_domainId, _participationId, CancellationToken.None);
 
         Assert.NotNull(participation);
 
-        var candidates = await queries.GetCandidatesAsync(participation, CancellationToken.None);
+        var candidates = await _candidates.GetCandidatesAsync(participation, CancellationToken.None);
 
         Assert.Empty(candidates);
     }
@@ -206,39 +204,29 @@ public sealed class QueryTests : IAsyncLifetime
     [Fact]
     public async Task GetCandidates_UnqualifiedAssessor_ReturnsEmpty()
     {
-        await using var context = _database.CreateContext();
+        _sources.AssessorQualifications.Single().IsQualified = false;
 
-        var qualification = await context.AssessorQualifications.SingleAsync();
-        qualification.IsQualified = false;
-
-        await context.SaveChangesAsync();
-
-        var queries = new CandidateQueries(context);
-        var participation = await queries.GetContextAsync(_domainId, _participationId, CancellationToken.None);
+        var participation = await _candidates.GetContextAsync(_domainId, _participationId, CancellationToken.None);
 
         Assert.NotNull(participation);
 
-        var candidates = await queries.GetCandidatesAsync(participation, CancellationToken.None);
+        var candidates = await _candidates.GetCandidatesAsync(participation, CancellationToken.None);
 
         Assert.Empty(candidates);
     }
 
     [Fact]
-    public async Task GetCandidateContext_OtherDomain_ReturnsNull()
+    public async Task GetCandidateContext_OtherDomain_ReturnsNotFound()
     {
-        await using var context = _database.CreateContext();
-        var queries = new CandidateQueries(context);
+        var error = await Assert.ThrowsAsync<SourceException>(() =>
+            _candidates.GetContextAsync(_otherDomain, _participationId, CancellationToken.None));
 
-        var participation = await queries.GetContextAsync(Guid.NewGuid(), _participationId, CancellationToken.None);
-
-        Assert.Null(participation);
+        Assert.Equal(SourceFailure.NotFound, error.Failure);
     }
 
     [Fact]
     public async Task GetCandidates_QualifiedForDifferentAssessment_ReturnsEmpty()
     {
-        await using var context = _database.CreateContext();
-
         var otherAssessment = new Assessment
         {
             AssessmentId = Guid.NewGuid(),
@@ -247,27 +235,14 @@ public sealed class QueryTests : IAsyncLifetime
             Name = "Database Engineering"
         };
 
-        var qualification = await context.AssessorQualifications.SingleAsync();
+        _sources.Assessments.Add(otherAssessment);
+        _sources.AssessorQualifications.Single().AssessmentId = otherAssessment.AssessmentId;
 
-        context.AssessorQualifications.Remove(qualification);
-        context.Assessments.Add(otherAssessment);
-
-        context.AssessorQualifications.Add(new AssessorQualification
-        {
-            AssessorId = _assessorId,
-            AssessmentId = otherAssessment.AssessmentId,
-            IsQualified = true
-        });
-
-        await context.SaveChangesAsync();
-
-        var queries = new CandidateQueries(context);
-
-        var participation = await queries.GetContextAsync(_domainId, _participationId, CancellationToken.None);
+        var participation = await _candidates.GetContextAsync(_domainId, _participationId, CancellationToken.None);
 
         Assert.NotNull(participation);
 
-        var candidates = await queries.GetCandidatesAsync(participation, CancellationToken.None);
+        var candidates = await _candidates.GetCandidatesAsync(participation, CancellationToken.None);
 
         Assert.Empty(candidates);
     }

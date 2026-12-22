@@ -147,7 +147,7 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Terminate_WithoutActiveAssignment_ReturnsNoActiveAssignment()
     {
-        await SeedAsync();
+        Seed();
 
         var result = await TerminateAssignmentAsync(Guid.NewGuid(), expectedRevision: 0);
 

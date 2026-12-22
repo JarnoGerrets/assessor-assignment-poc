@@ -1,14 +1,14 @@
-﻿using AssessorAssignment.Contracts.Common;
+using AssessorAssignment.Contracts.Common;
 using AssessorAssignment.Contracts.Outgoing;
 using AssessorAssignment.Domain.Models;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
-using AssessorAssignment.Infrastructure.Queries.Models;
+using AssessorAssignment.Contracts.Sources;
 
 namespace AssessorAssignment.Infrastructure.Assignments;
 
 public static class AssignmentEventFactory
 {
-    public static OutboxMessage Create(CandidateContext participation, Assignment? activeAssignment, long revision, DateTimeOffset occurredAt)
+    public static OutboxMessage Create(ParticipationFacts participation, Assignment? activeAssignment, long revision, DateTimeOffset occurredAt)
     {
         var data = new AssignmentStateChanged(participation.ParticipationId, participation.StudentId, participation.SessionId, activeAssignment?.Id, activeAssignment?.AssessorId, activeAssignment is not null, revision);
 

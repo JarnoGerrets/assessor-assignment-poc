@@ -1,69 +1,65 @@
-﻿using AssessorAssignment.Contracts.Enums;
+using AssessorAssignment.Contracts.Sources;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Queries.Models;
+using AssessorAssignment.Infrastructure.Sources;
 using Microsoft.EntityFrameworkCore;
 
 namespace AssessorAssignment.Infrastructure.Queries;
 
-public sealed class SessionQueries(AssignmentDbContext context)
+public sealed class SessionQueries(AssignmentDbContext context, IStudentSource students, CandidateQueries candidates)
 {
-    public async Task<List<SessionOverview>> GetSessionsAsync(Guid domainId, CancellationToken cancellationToken)
+    public async Task<List<SessionOverview>> GetSessionsAsync(Guid domainId, CancellationToken token)
     {
-        var enrolled = context.Participations
-            .Where(x => x.Status == EnrollmentStatus.Enrolled);
+        var sessions = await students.GetSessionsAsync(domainId, token);
+        var enrolled = sessions.SelectMany(s => s.EnrolledParticipationIds).ToArray();
+        if (enrolled.Distinct().Count() != enrolled.Length)
+            throw new SourceException(SourceFailure.InconsistentData);
 
-        var activeAssignments = context.Assignments
-            .Where(x => x.EndedAt == null);
+        var active = await context.Assignments
+            .Where(a => a.EndedAt == null && enrolled.Contains(a.ParticipationId))
+            .Select(a => new { a.ParticipationId, a.AssessorId })
+            .ToDictionaryAsync(a => a.ParticipationId, a => a.AssessorId, token);
 
-        var query =
-            from session in DomainScope.Sessions(context, domainId)
-            join assessment in context.Assessments
-                on session.AssessmentId equals assessment.AssessmentId
-            join domain in context.EducationalDomains
-                on assessment.DomainId equals domain.DomainId
-            select new SessionOverview
-            {
-                SessionId = session.SessionId,
+        var pairs = from session in sessions
+                    from id in session.EnrolledParticipationIds
+                    where active.ContainsKey(id)
+                    select new QualificationKey(active[id], session.Assessment.AssessmentId);
+        var qualifications = await candidates.GetEligibilityAsync(domainId, pairs, token);
+        return sessions.Select(s => Summarize(s, active, qualifications)).ToList();
+    }
 
-                AssessmentId = assessment.AssessmentId,
-                AssessmentCode = assessment.Code,
-                AssessmentName = assessment.Name,
+    internal static SessionOverview Summarize(SessionFacts session,
+        IReadOnlyDictionary<Guid, Guid> active, IReadOnlyDictionary<QualificationKey, QualificationFacts> qualifications)
+    {
+        var valid = 0;
+        var incomplete = false;
+        foreach (var id in session.EnrolledParticipationIds)
+        {
+            if (!active.TryGetValue(id, out var assessorId))
+                continue;
 
-                DomainId = domain.DomainId,
-                DomainName = domain.Name,
+            var key = new QualificationKey(assessorId, session.Assessment.AssessmentId);
+            if (!qualifications.TryGetValue(key, out var facts) || facts.IsQualified is null)
+                incomplete = true;
+            else if (facts.IsCertified && facts.IsQualified == true)
+                valid++;
+        }
 
-                Type = session.Type,
-                Status = session.Status,
-
-                StartsAt = session.StartsAt,
-                Deadline = session.Deadline,
-
-                EnrolledParticipantCount = enrolled.Count(p =>
-                    p.SessionId == session.SessionId),
-
-                ValidAssignmentCount = enrolled.Count(p =>
-                    p.SessionId == session.SessionId &&
-                    activeAssignments.Any(a =>
-                        a.ParticipationId == p.ParticipationId &&
-                        context.Assessors.Any(b =>
-                            b.AssessorId == a.AssessorId &&
-                            b.IsCertified) &&
-                        context.AssessorQualifications.Any(q =>
-                            q.AssessorId == a.AssessorId &&
-                            q.AssessmentId == assessment.AssessmentId &&
-                            q.IsQualified))),
-
-                HasIncompleteAssignments = enrolled.Any(p =>
-                    p.SessionId == session.SessionId &&
-                    activeAssignments.Any(a =>
-                        a.ParticipationId == p.ParticipationId &&
-                        (!context.Assessors.Any(b =>
-                            b.AssessorId == a.AssessorId) ||
-                         !context.AssessorQualifications.Any(q =>
-                            q.AssessorId == a.AssessorId &&
-                            q.AssessmentId == assessment.AssessmentId))))
-            };
-
-        return await query.ToListAsync(cancellationToken);
+        return new SessionOverview
+        {
+            SessionId = session.SessionId,
+            AssessmentId = session.Assessment.AssessmentId,
+            AssessmentCode = session.Assessment.Code,
+            AssessmentName = session.Assessment.Name,
+            DomainId = session.Domain.DomainId,
+            DomainName = session.Domain.Name,
+            Type = session.Type,
+            Status = session.Status,
+            StartsAt = session.StartsAt,
+            Deadline = session.Deadline,
+            EnrolledParticipantCount = session.EnrolledParticipationIds.Length,
+            ValidAssignmentCount = valid,
+            HasIncompleteAssignments = incomplete
+        };
     }
 }

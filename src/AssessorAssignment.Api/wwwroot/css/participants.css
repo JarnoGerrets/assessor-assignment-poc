@@ -71,7 +71,8 @@
 .assignment-dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:12px var(--assignment-inset);border-top:1px solid var(--line)}
 .assignment-dialog-actions button{min-height:40px;padding:8px 14px}
 .assignment-dialog-status{margin:var(--assignment-gap) 0 0;color:var(--muted);font-size:14px}
-.assignment-dialog-fields label{display:block}
+.assignment-dialog-fields label,.assignment-review{display:block}
+.assignment-review{margin:0 0 12px;cursor:pointer}
 .assignment-dialog-fields :is(select,textarea){display:block;width:100%;margin:4px 0 0}
 .assignment-dialog-fields textarea{padding:8px 10px;border:1px solid #9695b0;border-radius:7px;font:inherit;resize:vertical}
 .assignment-dialog fieldset{margin:0;padding:0;border:0;min-width:0}

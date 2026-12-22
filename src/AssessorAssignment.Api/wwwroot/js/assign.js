@@ -1,5 +1,5 @@
 import { failureLabels, transferLabels } from './results.js';
-import { assignmentDialog, assignmentPerson } from './assignment-dialog.js';
+import { assignmentDialog, assignmentPerson, sameCandidates } from './assignment-dialog.js';
 
 export function resultMessage(result) {
   const row = result.results?.[0];
@@ -12,7 +12,7 @@ export function resultMessage(result) {
 export function openAssignment({ client, context, session, participation, onResult, trigger = document.activeElement }) {
   if (document.querySelector('dialog[open]')) return;
   const scope = context.capture();
-  const { dialog, form, fields, status, cancel, confirm } = assignmentDialog({
+  const { dialog, form, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
     title: 'Beoordelaar toewijzen', titleId: 'assignment-title', session, confirmText: 'Beoordelaar toewijzen',
   });
   const label = document.createElement('label');
@@ -24,43 +24,89 @@ export function openAssignment({ client, context, session, participation, onResu
   fields.append(assignmentPerson(participation), label, select);
   select.append(new Option('Kies een beoordelaar', ''));
   status.textContent = 'Beoordelaars laden…';
-  let busy = false, closed = false, candidates;
+  let busy = false, closed = false, candidates, request;
   const close = () => { if (!closed) dialog.close(); };
   const blockBusyEscape = event => { if (busy && event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); } };
   document.addEventListener('keydown', blockBusyEscape, true);
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   dialog.addEventListener('close', () => {
     document.removeEventListener('keydown', blockBusyEscape, true);
+    request?.abort();
     closed = true; scope.signal.removeEventListener('abort', close); dialog.remove();
-    if (!scope.signal.aborted && trigger?.isConnected) trigger.focus();
+    if (!busy && !scope.signal.aborted) (trigger?.isConnected ? trigger : document.querySelector('[data-action="assign"]'))?.focus();
   }, { once: true });
   scope.signal.addEventListener('abort', close, { once: true });
   dialog.addEventListener('keydown', event => {
     if (event.key === 'Escape' && busy) { event.preventDefault(); event.stopPropagation(); return; }
     if (event.key !== 'Tab') return;
-    const controls = [...dialog.querySelectorAll('button:not(:disabled), select:not(:disabled)')];
+    const controls = [...dialog.querySelectorAll('button:not(:disabled), select:not(:disabled), label:not([hidden]) input')];
     const index = controls.indexOf(document.activeElement);
     if (event.shiftKey && index <= 0) { event.preventDefault(); controls.at(-1)?.focus(); }
     else if (!event.shiftKey && (index < 0 || index === controls.length - 1)) { event.preventDefault(); controls[0]?.focus(); }
   });
   cancel.onclick = close;
-  select.onchange = () => { confirm.disabled = busy || !candidates?.items.some(item => item.assessorId === select.value); };
+  accept.onchange = select.onchange = () => {
+    if (select.value && !select.disabled) status.textContent = '';
+    confirm.disabled = busy || !reviewed() || !candidates?.items.some(item => item.assessorId === select.value);
+  };
   document.body.append(dialog); dialog.showModal(); cancel.focus();
-  client.getCandidates(participation.participationId).then(response => {
-    scope.assertCurrent(); if (closed) return;
-    if (response.participationId !== participation.participationId || response.purpose !== 'assign' || !Array.isArray(response.items)) throw new Error('Ongeldige kandidatenlijst.');
-    candidates = response;
-    if (response.unavailableReason || response.activeAssignmentId) {
-      status.textContent = failureLabels[response.unavailableReason] || 'Toewijzen is niet beschikbaar. Ververs de deelnemerslijst.'; return;
+  async function loadCandidates() {
+    request?.abort();
+    request = new AbortController();
+    const { signal } = request;
+    try {
+      const response = await client.getCandidates(participation.participationId, 'assign', { signal });
+      scope.assertCurrent();
+      if (closed || signal.aborted || busy) return;
+      const previous = select.value;
+      if (response.participationId !== participation.participationId || response.purpose !== 'assign' ||
+          !Array.isArray(response.items)) throw new Error('Ongeldige kandidatenlijst.');
+      if (!response.unavailableReason && !response.activeAssignment && !select.disabled &&
+          response.currentRevision === candidates?.currentRevision && sameCandidates(candidates?.items, response.items)) return;
+      select.replaceChildren(new Option('Kies een beoordelaar', ''));
+      select.disabled = confirm.disabled = true;
+      if (response.currentRevision !== (candidates?.currentRevision ?? participation.revision))
+        conflict('De toewijzing is intussen gewijzigd.');
+      candidates = response;
+      if (response.unavailableReason || response.activeAssignmentId) {
+        status.textContent = failureLabels[response.unavailableReason] || 'Toewijzen is niet beschikbaar. Controleer de deelnemerslijst.';
+        return;
+      }
+      for (const candidate of response.items) select.append(new Option(candidate.displayName, candidate.assessorId));
+      select.disabled = !response.items.length;
+      select.value = previous;
+      status.textContent = previous && !select.value ? 'Deze beoordelaar is niet meer bevoegd of beschikbaar. Kies opnieuw.'
+        : response.items.length ? '' : 'Geen bevoegde beoordelaars beschikbaar.';
+      select.onchange();
+    } catch (error) {
+      if (signal.aborted || closed || scope.signal.aborted || busy) return;
+      candidates = null;
+      select.disabled = confirm.disabled = true;
+      status.textContent = [502, 503, 504].includes(error.status)
+        ? 'De beoordelaarsbron is tijdelijk niet beschikbaar.' : 'Beoordelaars laden mislukt. ' + error.message;
     }
-    for (const candidate of response.items) select.append(new Option(candidate.displayName, candidate.assessorId));
-    select.disabled = !response.items.length;
-    status.textContent = response.items.length ? '' : 'Geen bevoegde beoordelaars beschikbaar.';
-  }).catch(error => { if (!closed && !scope.signal.aborted) status.textContent = `Beoordelaars laden mislukt. ${error.message}`; });
+  }
+  dialog.refreshLive = async data => {
+    if (busy || closed) return;
+    dialog.updateSession(data.session);
+    const current = data.items.find(row => row.participationId === participation.participationId);
+    if (current) fields.querySelector('.assignment-person').replaceWith(assignmentPerson(current));
+    if (!current?.availableActions.includes('assign') || current.activeAssignment) {
+      request?.abort();
+      candidates = null;
+      select.disabled = confirm.disabled = true;
+      status.textContent = current?.activeAssignment ? 'Deze deelnemer is inmiddels toegewezen. Controleer de huidige beoordelaar.'
+        : 'Deze deelname is niet meer beschikbaar voor toewijzing. Controleer de inschrijving.';
+      return;
+    }
+    await loadCandidates();
+  };
+  loadCandidates();
   form.onsubmit = async event => {
     event.preventDefault();
     const candidate = candidates?.items.find(item => item.assessorId === select.value);
     if (busy || confirm.disabled || !candidate) return;
+    dialog.dataset.submitted = 'true';
     busy = true; confirm.disabled = true; cancel.disabled = true; select.disabled = true;
     status.textContent = 'Toewijzing registreren…';
     const items = [{ participationId: participation.participationId, assessorId: candidate.assessorId, expectedRevision: candidates.currentRevision }];

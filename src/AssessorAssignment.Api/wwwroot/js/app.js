@@ -1,3 +1,4 @@
+import { connectLive } from './live.js';
 import { loadMoments } from './moments.js';
 import { loadParticipants } from './participants.js';
 import { createContext } from './context.js';
@@ -33,7 +34,45 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
   const main = document.querySelector('#main');
   const selector = document.querySelector('#user');
   const announce = document.querySelector('#announce');
-  const unsubscribe = context.subscribe(refresh);
+  const notice = document.querySelector('#live-warning');
+  let stopLive, currentUser, loading;
+  const unsubscribe = context.subscribe(() => {
+    loading = refresh();
+    if (!context.user || client.mode !== 'http' || adapter || currentUser === context.user) return;
+    currentUser = context.user;
+    stopLive?.();
+    notice.hidden = true;
+    notice.textContent = '';
+    stopLive = connectLive({
+      userId: currentUser.userId,
+      sessionId: () => context.sessionId,
+      report(message) {
+        notice.textContent = message;
+        notice.hidden = !message;
+      },
+      async read() {
+        const scope = context.capture();
+        await loading;
+        scope.assertCurrent();
+        if (context.page !== 'toetsmomenten') return;
+        const screen = page.lastElementChild;
+        const dialog = document.querySelector('dialog[open]');
+        if (dialog?.dataset.submitted) return;
+        if (screen?.refreshLive) {
+          await screen.refreshLive();
+        } else if (dialog?.refreshLive) {
+          // Recovery from S08. Never rewrite historical row results.
+          const data = await client.getParticipations(context.sessionId);
+          if (dialog.open) await dialog.refreshLive(data);
+        } else if (initialFailure) {
+          loading = refresh();
+          await loading;
+          if (initialFailure) throw initialFailure;
+        }
+      },
+    });
+  });
+  let initialFailure;
   let users = [];
   let discoveryVersion = 0;
   let disposed = false;
@@ -58,6 +97,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
   }
 
   async function refresh() {
+    initialFailure = null;
     const renderScope = context.capture();
     closeDialogs();
     announce.textContent = '';
@@ -66,7 +106,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     page.setAttribute('aria-busy', 'true');
     page.append(loadingState());
     try {
-      const content = await context.load(scope => loadPage({ ...scope, client, context, exampleTools: parameters.get('tools') === 's08' }));
+      const content = await context.load(scope => loadPage({ ...scope, client, context, rosterDetails: !adapter && client.mode === 'http', exampleTools: parameters.get('tools') === 's08' }));
       if (disposed) return;
       renderScope.assertCurrent();
       page.replaceChildren(...frame(), content);
@@ -74,6 +114,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       announce.textContent = `${context.sessionId ? 'Toewijzingen' : pages[context.page].title} geladen voor ${context.user.displayName}, ${context.user.domain.name}.`;
     } catch (error) {
       if (disposed || renderScope.signal.aborted || error.name === 'AbortError') return;
+      initialFailure = error;
       page.replaceChildren(...frame(), errorState(error, refresh));
       if (context.sessionId) {
         const back = document.createElement('a');
@@ -145,6 +186,8 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       disposed = true;
       discoveryVersion++;
       unsubscribe();
+      stopLive?.();
+      closeDialogs();
       selector.removeEventListener('change', onUserChange);
       window.removeEventListener('hashchange', onHashChange);
       context.navigate(context.page); // Abort requests and release page data.

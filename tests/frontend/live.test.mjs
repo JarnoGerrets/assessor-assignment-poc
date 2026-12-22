@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import { connectLive, refreshQueue, concernsSession } from '../../src/AssessorAssignment.Api/wwwroot/js/live.js';
+import { reconcileSelection } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
+
+globalThis.document = new EventTarget();
+globalThis.window = new EventTarget();
+
+test('150 selected, one withdrawal leaves the other 149 intact, including filtered rows', () => {
+  const rows = Array.from({ length: 150 }, (_, participationId) => ({ participationId, enrollmentStatus: 'enrolled' }));
+  const selected = new Set(rows.map(row => row.participationId));
+  const next = structuredClone(rows);
+  next[11].enrollmentStatus = 'withdrawn';
+  assert.equal(reconcileSelection(rows, next, selected).length, 1);
+  assert.deepEqual([...selected], rows.map(r => r.participationId).filter(id => id !== 11));
+  next[12].activeAssignment = {};
+  reconcileSelection(rows, next, selected);
+  assert.equal(selected.size, 148);
+  assert.ok(!selected.has(12));
+});
+
+test('session scope ignores other moments but accepts overview and identifier-free signals', () => {
+  assert.ok(!concernsSession({ sessionIds: ['other'] }, 'current'));
+  assert.ok(concernsSession({ sessionIds: ['other', 'current'] }, 'current'));
+  assert.ok(concernsSession({ sessionIds: ['other'] }, null));
+  assert.ok(concernsSession({ sessionIds: [] }, 'current'));
+});
+
+test('a burst during delayed HTTP runs exactly one trailing read and never overlaps', async () => {
+  let calls = 0, release;
+  const slow = new Promise(resolve => release = resolve);
+  const queue = refreshQueue(async () => { calls++; await slow; }, assert.fail, 1);
+  for (let i = 0; i < 300; i++) queue.request();
+  await delay(20);
+  for (let i = 0; i < 1000; i++) queue.request();
+  await delay(20);
+  assert.equal(calls, 1);
+  release();
+  await delay(20);
+  assert.equal(calls, 2);
+  queue.request();
+  queue.dispose();
+  await delay(20);
+  assert.equal(calls, 2);
+});
+
+test('Ready after group registration repairs the initial gap and only successful HTTP clears warnings', async () => {
+  const handlers = new Map(), messages = [];
+  let reads = 0, stopped = false;
+  class HubConnectionBuilder {
+    state = 'Disconnected';
+    withUrl(url) { assert.equal(url, '/live/assignments?userId=demo'); return this; }
+    withAutomaticReconnect() { return this; }
+    configureLogging() { return this; }
+    build() { return this; }
+    on(key, fn) { handlers.set(key, fn); }
+    off(key, fn) { assert.equal(handlers.get(key), fn); handlers.delete(key); }
+    onreconnecting(fn) { handlers.set('lost', fn); }
+    onclose(fn) { handlers.set('close', fn); }
+    start() { this.state = 'Connected'; }
+    stop() { stopped = true; handlers.get('close')(); }
+  }
+  const dispose = connectLive({ userId: 'demo', sessionId: () => 'x',
+    signalR: { HubConnectionBuilder, LogLevel: {} }, report: message => messages.push(message),
+    read: async () => { if (++reads === 2) throw { status: 503 }; } });
+  const ready = handlers.get('Ready'), changed = handlers.get('Changed');
+  ready(false);
+  await delay(200);
+  assert.match(messages.at(-1), /Service Bus/);
+  handlers.get('lost')();
+  ready(true);
+  await delay(200);
+  assert.match(messages.at(-1), /Liveverbinding.*Brongegevens/);
+  changed({ sessionIds: ['y'] });
+  await delay(200);
+  assert.equal(reads, 2);
+  changed({ sessionIds: ['x'] });
+  await delay(200);
+  assert.equal(messages.at(-1), '');
+  dispose();
+  assert.ok(stopped && !handlers.has('Changed') && !handlers.has('Ready'));
+  ready(true);
+  changed({ sessionIds: [] });
+  window.dispatchEvent(new Event('focus'));
+  await delay(200);
+  assert.equal(reads, 3);
+});

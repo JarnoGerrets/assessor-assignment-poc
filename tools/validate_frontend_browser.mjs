@@ -78,6 +78,32 @@ try {
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: value, code, windowsVirtualKeyCode: virtualKey });
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: value, code, windowsVirtualKeyCode: virtualKey });
   };
+  const assertTableCard = async (selector, footerInset, cellInset) => {
+    assert.deepEqual(await evaluate(`{
+      const card = document.querySelector(${JSON.stringify(selector)});
+      const viewport = card.querySelector('.session-scroll');
+      const footer = card.querySelector('.session-footer');
+      const bounds = card.getBoundingClientRect();
+      const inside = viewport.getBoundingClientRect();
+      const cardStyle = getComputedStyle(card);
+      const footerStyle = getComputedStyle(footer);
+      const rows = [...viewport.querySelectorAll('tr')];
+      ({
+        edgeToEdge: rows.every(row => {
+          const first = row.cells[0].getBoundingClientRect();
+          const last = row.cells[row.cells.length - 1].getBoundingClientRect();
+          return first.left === inside.left && last.right === inside.right;
+        }) && inside.left === bounds.left + card.clientLeft && inside.right === bounds.right - card.clientLeft &&
+          inside.top === bounds.top + card.clientTop,
+        rounded: cardStyle.overflow === 'hidden' && parseFloat(cardStyle.borderTopLeftRadius) > 0,
+        divider: rows.every(row => [...row.cells].every(cell => getComputedStyle(cell).borderBottomWidth === '1px')),
+        cellInsets: [getComputedStyle(rows[0].cells[0]).paddingInlineStart, getComputedStyle(rows[1].cells[rows[1].cells.length - 1]).paddingInlineEnd],
+        footerInsets: [footerStyle.paddingInlineStart, footerStyle.paddingInlineEnd, cardStyle.paddingBlockEnd],
+        fits: viewport.scrollWidth <= viewport.clientWidth && document.documentElement.scrollWidth <= innerWidth,
+      });
+    }`), { edgeToEdge: true, rounded: true, divider: true, cellInsets: [cellInset, cellInset],
+      footerInsets: Array(3).fill(footerInset), fits: true });
+  };
   await cdp('Page.enable');
   await cdp('Runtime.enable');
   await cdp('Network.enable');
@@ -162,6 +188,16 @@ try {
   await screenshot('s02-filtered.png');
   for (const [width, height] of [[1366, 768], [1920, 1080]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await assertTableCard('.session-results', '20px', '32px');
+    await evaluate(`document.querySelector('.session-results .session-scroll').focus()`);
+    assert.deepEqual(await evaluate(`{
+      const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(document.activeElement);
+      [outlineStyle, outlineWidth, outlineOffset];
+    }`), ['solid', '3px', '-3px']);
+    await key('Tab', 'Tab', 9);
+    assert.equal(await evaluate(`document.activeElement.matches('.session-row-link:focus-visible')`), true);
+    assert.equal(await evaluate(`getComputedStyle(document.activeElement, '::after').outlineOffset`), '-3px');
+    await screenshot(`table-styling-s02-${width}.png`);
     for (const position of [0.05, 0.5, 0.97]) {
       const point = await evaluate(`{
         const row = document.querySelector('.session-overview tbody tr');
@@ -485,9 +521,25 @@ try {
     }
   };
   const background = index => `getComputedStyle(${participantRow(index)}).backgroundColor`;
+  const assertAccents = async (...indices) => {
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.participant-table tbody tr > :first-child'),
+      cell => getComputedStyle(cell).boxShadow)`),
+      Array.from({ length: 5 }, (_, index) => indices.includes(index) ? 'rgb(56, 39, 142) 3px 0px 0px 0px inset' : 'none'));
+  };
+  const columnLayout = () => evaluate(`Array.from(document.querySelectorAll('.participant-table thead th'), cell => {
+    const { left, width } = cell.getBoundingClientRect();
+    return [left, width];
+  })`);
+  const parkPointer = () => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 230, y: 100 });
   for (const [width, height] of [[1366, 768], [1920, 1080]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-    assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
+    await assertTableCard('.participant-table', '12px', '22px');
+    await evaluate(`window.scrollTo(0, Math.max(0, document.querySelector('.participant-table').getBoundingClientRect().bottom + scrollY - innerHeight + 12))`);
+    const columns = await columnLayout();
+    await parkPointer();
+    await assertParticipantSelection();
+    await assertAccents();
+    await screenshot(`table-styling-s03-none-${width}.png`);
     await participantPointer(0, 2, false);
     await waitFor(`${background(0)} === 'rgb(244, 241, 251)'`);
     assert.equal(await evaluate(`getComputedStyle(${participantRow(0)}.cells[2]).cursor`), 'pointer');
@@ -495,7 +547,10 @@ try {
     await participantPointer(0, 2);
     await assertParticipantSelection(0);
     assert.equal(await evaluate(`${participantRow(0)}.getBoundingClientRect().top`), rowTop);
-    await waitFor(`${background(0)} === 'rgb(232, 223, 247)'`);
+    await waitFor(`${background(0)} === 'rgb(222, 208, 242)'`);
+    await assertAccents(0);
+    assert.deepEqual(await columnLayout(), columns);
+    await screenshot(`table-styling-s03-one-${width}.png`);
     await participantPointer(0, 7);
     await assertParticipantSelection();
     await participantPointer(0, 'input');
@@ -503,7 +558,8 @@ try {
     await participantPointer(1, 2);
     await assertParticipantSelection(0, 1);
     await participantPointer(2, 2, false);
-    await waitFor(`${background(2)} === 'rgb(244, 241, 251)' && ${background(0)} === 'rgb(238, 232, 249)'`);
+    await waitFor(`${background(2)} === 'rgb(244, 241, 251)' && ${background(0)} === 'rgb(232, 220, 247)'`);
+    await assertAccents(0, 1);
     await screenshot(`poc35-s03-row-selection-${width}.png`);
     await participantPointer(0, 8);
     await assertParticipantSelection(0, 1);
@@ -515,6 +571,28 @@ try {
     assert.equal(await evaluate(background(3)), 'rgba(0, 0, 0, 0)');
     assert.equal(await evaluate('location.hash'), '#toetsmomenten/' + mainSessionId);
     assert.equal(await evaluate('detailRequests.length'), 0);
+    await participantPointer(1, 2);
+    await participantPointer(2, 2);
+    await assertParticipantSelection(0, 2);
+    await assertAccents(0, 2);
+    await parkPointer();
+    await waitFor(`${background(2)} === 'rgb(232, 220, 247)'`);
+    await screenshot(`table-styling-s03-separated-${width}.png`);
+    await participantPointer(1, 2);
+    await participantPointer(4, 2);
+    await assertParticipantSelection(0, 2, 1, 4);
+    await assertAccents(0, 1, 2, 4);
+    await parkPointer();
+    await waitFor(`${background(4)} === 'rgb(232, 220, 247)'`);
+    assert.deepEqual(await columnLayout(), columns);
+    await evaluate(`document.querySelector('#participant-select-all').focus()`);
+    await key('Tab', 'Tab', 9);
+    assert.equal(await evaluate(`document.activeElement === ${participantRow(0)}.querySelector('input') && document.activeElement.matches(':focus-visible')`), true);
+    assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineWidth`), '3px');
+    await key('Tab', 'Tab', 9);
+    assert.equal(await evaluate(`document.activeElement === ${participantRow(0)}.querySelector('button') && document.activeElement.matches(':focus-visible')`), true);
+    assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineWidth`), '3px');
+    await screenshot(`table-styling-s03-all-${width}.png`);
     await evaluate(`document.querySelector('.clear-selection').click()`);
     await participantPointer(4, 2);
     await assertParticipantSelection(4);
@@ -554,7 +632,7 @@ try {
   }
   await evaluate(`serveDetailReturn = false; document.querySelector('.clear-selection').click()`);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  console.log('PASS: S03 row selection, checkbox and keyboard, Details isolation and return, withdrawn rows, reduced motion and both desktop sizes');
+  console.log('PASS: full-width S02 and S03 tables, all S03 selection styles, stable columns, keyboard focus, Details isolation and return, reduced motion and both desktop sizes');
   await evaluate(`document.querySelector('tbody input').click()`);
   assert.equal(await evaluate(`participantApp.context.selections.size`), 1);
   assert.deepEqual(await selectAllState(), { checked: false, indeterminate: true, disabled: false });

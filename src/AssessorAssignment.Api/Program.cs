@@ -1,4 +1,5 @@
 using AssessorAssignment.Api.Endpoints;
+using AssessorAssignment.Api.Sources;
 using AssessorAssignment.Infrastructure.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -7,6 +8,7 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? throw new InvalidOperationException("Database connection string is missing.");
 
 builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddSourceClients(builder.Configuration);
 // Without a broker connection the API can still be used by EF tooling/offline checks.
 var serviceBusConnection = builder.Configuration["SERVICE_BUS_CONNECTION_STRING"];
 if (!string.IsNullOrWhiteSpace(serviceBusConnection))

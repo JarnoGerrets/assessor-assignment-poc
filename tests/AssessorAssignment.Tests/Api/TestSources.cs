@@ -5,7 +5,6 @@ using System.Text.Json;
 using AssessorAssignment.Contracts.Enums;
 using AssessorAssignment.Contracts.Sources;
 using AssessorAssignment.Infrastructure.Persistence;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 
 namespace AssessorAssignment.Tests.Api;
 
@@ -132,4 +131,62 @@ internal sealed class TestSources
                 throw new Xunit.Sdk.XunitException($"Unexpected source request {request.RequestUri}");
         }
     }
+}
+
+// Mutable HTTP fixture rows only. These types never enter the application model.
+internal sealed class EducationalDomain
+{
+    public Guid DomainId { get; set; }
+    public required string Name { get; set; }
+}
+
+internal sealed class Assessment
+{
+    public Guid AssessmentId { get; set; }
+    public Guid DomainId { get; set; }
+    public required string Code { get; set; }
+    public required string Name { get; set; }
+}
+
+internal sealed class AssessmentSession
+{
+    public Guid SessionId { get; set; }
+    public Guid AssessmentId { get; set; }
+    public AssessmentType Type { get; set; }
+    public AssessmentSessionStatus Status { get; set; }
+    public DateTimeOffset? StartsAt { get; set; }
+    public DateTimeOffset? Deadline { get; set; }
+}
+
+internal sealed class Assessor
+{
+    public Guid AssessorId { get; set; }
+    public required string EmployeeNumber { get; set; }
+    public required string FirstName { get; set; }
+    public required string LastName { get; set; }
+    public bool IsCertified { get; set; }
+}
+
+internal sealed class AssessorQualification
+{
+    public Guid AssessorId { get; set; }
+    public Guid AssessmentId { get; set; }
+    public bool IsQualified { get; set; }
+}
+
+internal sealed class Student
+{
+    public Guid StudentId { get; set; }
+    public required string StudentNumber { get; set; }
+    public required string FirstName { get; set; }
+    public required string LastName { get; set; }
+}
+
+internal sealed class Participation
+{
+    public Guid ParticipationId { get; set; }
+    public Guid StudentId { get; set; }
+    public Guid SessionId { get; set; }
+    public EnrollmentStatus Status { get; set; }
+    public bool IsResit { get; set; }
 }

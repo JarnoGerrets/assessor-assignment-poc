@@ -1,10 +1,8 @@
 ﻿using AssessorAssignment.Contracts.Enums;
 using AssessorAssignment.Infrastructure.Persistence;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 using AssessorAssignment.Infrastructure.Queries;
 using AssessorAssignment.Infrastructure.Sources;
 using AssessorAssignment.Tests.Api;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace AssessorAssignment.Tests.Infrastructure;
@@ -115,30 +113,6 @@ public sealed class QueryTests : IAsyncLifetime
         Assert.Equal(1, session.EnrolledParticipantCount);
         Assert.Equal(0, session.ValidAssignmentCount);
         Assert.False(session.HasIncompleteAssignments);
-    }
-
-    [Fact]
-    public async Task SaveParticipation_WithoutExistingStudent_ThrowsForeignKeyViolation()
-    {
-        // This legacy import constraint must still reject a missing student with a valid session.
-        _context.EducationalDomains.AddRange(_sources.EducationalDomains);
-        _context.Assessments.AddRange(_sources.Assessments);
-        _context.AssessmentSessions.AddRange(_sources.AssessmentSessions);
-        await _context.SaveChangesAsync();
-        _context.Participations.Add(new Participation
-        {
-            ParticipationId = Guid.NewGuid(),
-            StudentId = Guid.NewGuid(),
-            SessionId = _sessionId,
-            Status = EnrollmentStatus.Enrolled
-        });
-
-        var exception = await Assert.ThrowsAsync<DbUpdateException>(
-            () => _context.SaveChangesAsync());
-
-        var sqliteException = Assert.IsType<SqliteException>(exception.InnerException);
-
-        Assert.Equal(787, sqliteException.SqliteExtendedErrorCode);
     }
 
     [Fact]

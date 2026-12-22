@@ -5,7 +5,6 @@ using System.Text.Json;
 using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Enums;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace AssessorAssignment.Tests.Api;
@@ -164,8 +163,6 @@ public sealed partial class AssignmentTests
         Assert.Equal(300, await db.AssignmentRevisions.CountAsync());
         Assert.Equal(300, await db.AssignmentAuditLogs.CountAsync());
         Assert.Equal(300, await db.OutboxMessages.CountAsync());
-        Assert.False(await db.Participations.AnyAsync());
-        Assert.False(await db.Assessors.AnyAsync());
     }
 
     [Fact]

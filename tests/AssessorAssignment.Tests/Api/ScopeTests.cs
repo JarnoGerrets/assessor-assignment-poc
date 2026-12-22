@@ -1,7 +1,6 @@
 ﻿using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Enums;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 using System.Net;
 using System.Net.Http.Json;
 

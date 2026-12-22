@@ -4,7 +4,6 @@ using AssessorAssignment.Contracts.Common;
 using AssessorAssignment.Contracts.Enums;
 using AssessorAssignment.Contracts.Outgoing;
 using AssessorAssignment.Domain.Enums;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Net.Http.Json;

@@ -1,5 +1,4 @@
-﻿using AssessorAssignment.Contracts.Enums;
-using AssessorAssignment.Domain.Enums;
+﻿using AssessorAssignment.Domain.Enums;
 using AssessorAssignment.Domain.Models;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
@@ -24,6 +23,8 @@ public class AssignmentPersistenceTests
 
         Assert.Contains(migrations, x => x.EndsWith("_InitialCreate"));
         Assert.Contains(migrations, x => x.EndsWith("_ExternalAssignmentReferences"));
+        Assert.Contains(migrations, x => x.EndsWith("_RemoveSourceProjections"));
+        await AssertSchemaAsync(context);
         Assert.Empty(pendingMigrations);
         Assert.False(context.Database.HasPendingModelChanges());
         await AssertIntegrityAsync(context);
@@ -40,9 +41,9 @@ public class AssignmentPersistenceTests
         await context.Database.OpenConnectionAsync();
         await context.Database.MigrateAsync(previousMigration);
 
-        var assignment = await CreateAssignmentAsync(context);
+        var assignment = await CreateAssignmentAsync(context, true);
         if (includeHistory)
-            await AddHistoryAsync(context, assignment);
+            await AddHistoryAsync(context, assignment, true);
 
         var rows = await ReadRowsAsync(context);
         var indexes = await ReadIndexesAsync(context);
@@ -64,6 +65,7 @@ public class AssignmentPersistenceTests
         }, keys.Except(retained));
         await AssertIntegrityAsync(context);
 
+        Assert.Equal(1, Assert.Single(await context.Database.SqlQueryRaw<int>("SELECT COUNT(*) FROM AssessorQualifications").ToArrayAsync()));
         // All referenced profiles still exist, so the old constraints can be restored.
         await context.Database.MigrateAsync("SourceEventInbox");
         Assert.Equal(rows, await ReadRowsAsync(context));
@@ -171,68 +173,90 @@ public class AssignmentPersistenceTests
         Assert.Single(assignments, x => !x.IsActive);
     }
 
-    private static async Task<Assignment> CreateAssignmentAsync(AssignmentDbContext context)
+    [Theory]
+    [InlineData("InitialCreate", true)]
+    [InlineData("SourceEventInbox", true)]
+    [InlineData("ExternalAssignmentReferences", true)]
+    [InlineData("ExternalAssignmentReferences", false)]
+    public async Task Cleanup_preserves_business_rows(string version, bool populated)
     {
-        var domain = new EducationalDomain
+        using var database = new TestDatabase();
+        await using var db = database.CreateContext();
+        await db.Database.MigrateAsync(version);
+        var original = await CreateAssignmentAsync(db, populated);
+        await AddHistoryAsync(db, original, populated);
+        if (version != "InitialCreate")
+            await AddEventAsync(db, "Applied");
+        var before = await ReadRowsAsync(db);
+        var indexes = await ReadIndexesAsync(db);
+
+        await db.Database.MigrateAsync();
+
+        Assert.Equal(before, await ReadRowsAsync(db));
+        Assert.Equal(indexes, await ReadIndexesAsync(db));
+        await AssertSchemaAsync(db);
+        await AssertIntegrityAsync(db);
+        await Assert.ThrowsAsync<NotSupportedException>(() => db.Database.MigrateAsync("ExternalAssignmentReferences"));
+        Assert.Equal(before, await ReadRowsAsync(db));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cleanup_stops_for_pending_work_or_rolls_back_partial_drop(bool pending)
+    {
+        using var database = new TestDatabase();
+        await using var db = database.CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.MigrateAsync("ExternalAssignmentReferences");
+        await CreateAssignmentAsync(db, true);
+        await AddEventAsync(db, pending ? "Pending" : "Applied");
+        if (!pending)
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE Students RENAME TO UnexpectedName");
+        var before = await ReadRowsAsync(db);
+
+        var failure = await Assert.ThrowsAsync<SqliteException>(() => db.Database.MigrateAsync());
+        Assert.Contains(pending ? "Resolve_pending" : "Students", failure.Message);
+        Assert.Equal(before, await ReadRowsAsync(db));
+        Assert.Equal(1, Assert.Single(await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) FROM Participations").ToArrayAsync()));
+        Assert.Equal("original", Assert.Single(await db.Database.SqlQueryRaw<string>("SELECT Payload FROM SourceEvents").ToArrayAsync()));
+        Assert.Single(await db.Database.GetPendingMigrationsAsync());
+        await AssertIntegrityAsync(db);
+    }
+
+    private static Task AddEventAsync(AssignmentDbContext db, string outcome) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO SourceEvents VALUES ({Guid.NewGuid()}, 'ParticipationUpserted', {Guid.NewGuid()}, 1, 'original', {outcome}, NULL);
+            """);
+
+    private static async Task AssertSchemaAsync(AssignmentDbContext db)
+    {
+        Assert.Equal(["AssignmentAuditLogs", "AssignmentRevisions", "Assignments", "OutboxMessages"],
+            await db.Database.SqlQueryRaw<string>("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB '__EF*' ORDER BY name").ToArrayAsync());
+        Assert.Equal("AssignmentAuditLogs.AssignmentId -> Assignments.Id RESTRICT", Assert.Single(await ReadForeignKeysAsync(db)));
+        Assert.True(db.Model.FindEntityType(typeof(AssignmentRevision))!.FindProperty("Revision")!.IsConcurrencyToken);
+        Assert.Equal(5, (await ReadIndexesAsync(db)).Length);
+    }
+
+    private static async Task<Assignment> CreateAssignmentAsync(AssignmentDbContext context, bool legacy = false)
+    {
+        var assignment = new Assignment(Guid.NewGuid(), Guid.NewGuid(), "TestUser", DateTimeOffset.UtcNow);
+        if (legacy)
         {
-            DomainId = Guid.NewGuid(),
-            Name = "ICT"
-        };
-
-        var student = new Student
-        {
-            StudentId = Guid.NewGuid(),
-            StudentNumber = "S001",
-            FirstName = "Test",
-            LastName = "Student"
-        };
-
-        var assessor = new Assessor
-        {
-            AssessorId = Guid.NewGuid(),
-            EmployeeNumber = "E001",
-            FirstName = "Test",
-            LastName = "Assessor",
-            IsCertified = true
-        };
-
-        var assessment = new Assessment
-        {
-            AssessmentId = Guid.NewGuid(),
-            DomainId = domain.DomainId,
-            Code = "ICT-001",
-            Name = "Software Engineering"
-        };
-
-        var session = new AssessmentSession
-        {
-            SessionId = Guid.NewGuid(),
-            AssessmentId = assessment.AssessmentId,
-            Type = AssessmentType.Scheduled,
-            Status = AssessmentSessionStatus.Scheduled,
-            StartsAt = DateTimeOffset.UtcNow.AddDays(1)
-        };
-
-        var participation = new Participation
-        {
-            ParticipationId = Guid.NewGuid(),
-            StudentId = student.StudentId,
-            SessionId = session.SessionId,
-            Status = EnrollmentStatus.Enrolled
-        };
-
-        var qualification = new AssessorQualification
-        {
-            AssessorId = assessor.AssessorId,
-            AssessmentId = assessment.AssessmentId,
-            IsQualified = true
-        };
-
-        var assignment = new Assignment(participation.ParticipationId, assessor.AssessorId, "TestUser", DateTimeOffset.UtcNow);
-
-        // A database at either pre-cutover migration still enforces the external keys.
-        context.AddRange(domain, student, assessor, assessment, session, participation, qualification);
-        await context.SaveChangesAsync();
+            var domain = Guid.NewGuid();
+            var student = Guid.NewGuid();
+            var assessment = Guid.NewGuid();
+            var session = Guid.NewGuid();
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO EducationalDomains VALUES ({domain}, 'ICT');
+                INSERT INTO Students VALUES ({student}, 'S001', 'Test', 'Student');
+                INSERT INTO Assessors VALUES ({assignment.AssessorId}, 'E001', 'Test', 'Assessor', 1);
+                INSERT INTO Assessments VALUES ({assessment}, {domain}, 'ICT-001', 'Software Engineering');
+                INSERT INTO AssessmentSessions VALUES ({session}, {assessment}, 'Scheduled', 'Scheduled', NULL, NULL);
+                INSERT INTO Participations VALUES ({assignment.ParticipationId}, {student}, {session}, 'Enrolled', 0);
+                INSERT INTO AssessorQualifications VALUES ({assignment.AssessorId}, {assessment}, 1);
+                """);
+        }
 
         context.Assignments.Add(assignment);
         await context.SaveChangesAsync();
@@ -240,19 +264,16 @@ public class AssignmentPersistenceTests
         return assignment;
     }
 
-    private static async Task AddHistoryAsync(AssignmentDbContext context, Assignment original)
+    private static async Task AddHistoryAsync(AssignmentDbContext context, Assignment original, bool legacy)
     {
         var changedAt = original.StartedAt.AddHours(1).ToOffset(TimeSpan.FromHours(2));
         original.Terminate("Replacement", "Editor", changedAt);
-        var assessor = new Assessor
-        {
-            AssessorId = Guid.NewGuid(), EmployeeNumber = "E002", FirstName = "Test",
-            LastName = "Replacement", IsCertified = true
-        };
-        context.Assessors.Add(assessor);
+        var assessor = Guid.NewGuid();
+        if (legacy)
+            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO Assessors VALUES ({assessor}, 'E002', 'Test', 'Replacement', 1)");
         await context.SaveChangesAsync();
 
-        var replacement = new Assignment(original.ParticipationId, assessor.AssessorId, "Editor", changedAt);
+        var replacement = new Assignment(original.ParticipationId, assessor, "Editor", changedAt);
         context.Assignments.Add(replacement);
         context.AssignmentRevisions.Add(new AssignmentRevision { ParticipationId = original.ParticipationId, Revision = 2 });
         foreach (var assignment in new[] { original, replacement })
@@ -279,13 +300,6 @@ public class AssignmentPersistenceTests
         context.ChangeTracker.Clear();
         return JsonSerializer.Serialize(new
         {
-            Domains = await context.EducationalDomains.SingleAsync(),
-            Students = await context.Students.SingleAsync(),
-            Assessors = await context.Assessors.OrderBy(a => a.AssessorId).ToArrayAsync(),
-            Assessments = await context.Assessments.SingleAsync(),
-            Sessions = await context.AssessmentSessions.SingleAsync(),
-            Participations = await context.Participations.SingleAsync(),
-            Qualifications = await context.AssessorQualifications.SingleAsync(),
             Assignments = await context.Assignments.OrderBy(a => a.Id).ToArrayAsync(),
             Audit = await context.AssignmentAuditLogs.OrderBy(a => a.Id).ToArrayAsync(),
             Revisions = await context.AssignmentRevisions.ToArrayAsync(),

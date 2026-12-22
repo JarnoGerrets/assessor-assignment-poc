@@ -19,7 +19,7 @@ SOURCES = {"EducationalDomains", "Students", "Assessors", "Assessments",
 
 
 @contextmanager
-def host(work, output, project, *args):
+def host(work, output, project, *args, bus=None):
     name = Path(project).name
     dll = (output or ROOT / project / "bin/Release/net10.0") / (name + ".dll")
     if not dll.is_file():
@@ -33,6 +33,8 @@ def host(work, output, project, *args):
     env = {k: v for k, v in os.environ.items() if k.upper() in {
         "PATH", "DOTNET_ROOT", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR"}}
     env.update(DOTNET_ENVIRONMENT="Development", NO_PROXY="127.0.0.1")
+    if bus:
+        env["SERVICE_BUS_CONNECTION_STRING"] = bus
     log = work / (name + ".log")
     with log.open("wb") as stream:
         process = subprocess.Popen(command, cwd=work, stdout=stream, stderr=subprocess.STDOUT, env=env)
@@ -125,8 +127,9 @@ def snapshot(work):
         tables = [t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
         db.row_factory = sqlite3.Row
         data = {t: [dict(row) for row in db.execute(f'SELECT * FROM "{t}" ORDER BY rowid')] for t in tables}
-    for table in SOURCES | {"SourceEvents", "SourceEventPositions"}:
-        assert not data[table], table
+    assert not (SOURCES | {"SourceEvents", "SourceEventPositions"}) & data.keys()
+    assert set(data) == {"Assignments", "AssignmentRevisions", "AssignmentAuditLogs", "OutboxMessages",
+                         "__EFMigrationsHistory", "__EFMigrationsLock"}
     migrations = ROOT / "src/AssessorAssignment.Infrastructure/Persistence/Migrations"
     expected = {p.stem for p in migrations.glob("[0-9]*.cs") if not p.name.endswith(".Designer.cs")}
     assert {row["MigrationId"] for row in data["__EFMigrationsHistory"]} == expected

@@ -64,7 +64,7 @@ public static class ParticipationMapper
         };
     }
 
-    private static ActorResponse MapActor(string actor)
+    public static ActorResponse MapActor(string actor)
     {
         if (Guid.TryParse(actor, out var userId))
         {

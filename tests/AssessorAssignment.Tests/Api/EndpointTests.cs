@@ -181,6 +181,8 @@ public sealed class EndpointTests : IAsyncLifetime
     [InlineData("/api/sessions/00000000-0000-0000-0000-000000000000/participations")]
     [InlineData("/api/participations/invalid/candidates")]
     [InlineData("/api/participations/00000000-0000-0000-0000-000000000000/candidates")]
+    [InlineData("/api/participations/invalid/history")]
+    [InlineData("/api/participations/00000000-0000-0000-0000-000000000000/history")]
     public async Task Get_InvalidRouteId_ReturnsInvalidRequest(string route)
     {
         SetUser(_technology);

@@ -12,7 +12,7 @@ using System.Text.Json;
 
 namespace AssessorAssignment.Tests.Api;
 
-public sealed class CreateTests : IAsyncLifetime
+public sealed partial class AssignmentTests : IAsyncLifetime
 {
     private readonly TestApi _api = new();
 

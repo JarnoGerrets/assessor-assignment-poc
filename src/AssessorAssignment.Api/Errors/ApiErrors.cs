@@ -17,7 +17,19 @@ public static class ApiErrors
         return Results.BadRequest(CreateError(code, message));
     }
 
-    private static object CreateError(string code, string message)
+    public static IResult MissingTerminationReason(int index)
+    {
+        var detail = new
+        {
+            path = $"items[{index}].reason",
+            code = "missingTerminationReason",
+            message = "A reason is required."
+        };
+
+        return Results.BadRequest(CreateError("invalidRequest", "A required property is missing.", [detail]));
+    }
+
+    private static object CreateError(string code, string message, object[]? details = null)
     {
         return new
         {
@@ -26,7 +38,7 @@ public static class ApiErrors
                 code,
                 message,
                 traceId = Guid.NewGuid(),
-                details = Array.Empty<object>()
+                details = details ?? Array.Empty<object>()
             }
         };
     }

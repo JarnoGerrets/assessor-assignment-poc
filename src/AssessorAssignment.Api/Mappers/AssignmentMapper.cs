@@ -20,6 +20,34 @@ public static class AssignmentMapper
         };
     }
 
+    public static ReplaceAssignmentCommand MapCommand(ReplaceAssignmentItem item, DemoUser user)
+    {
+        return new ReplaceAssignmentCommand
+        {
+            ParticipationId = item.ParticipationId,
+            ReplacementAssessorId = item.ReplacementAssessorId,
+            ExpectedActiveAssignmentId = item.ExpectedActiveAssignmentId,
+            ExpectedRevision = item.ExpectedRevision,
+            IsCorrection = item.Kind == "correct",
+            Reason = item.Reason,
+            DomainId = user.Domain.DomainId,
+            UserId = user.UserId
+        };
+    }
+
+    public static TerminateAssignmentCommand MapCommand(TerminateAssignmentItem item, DemoUser user)
+    {
+        return new TerminateAssignmentCommand
+        {
+            ParticipationId = item.ParticipationId,
+            ExpectedActiveAssignmentId = item.ExpectedActiveAssignmentId,
+            ExpectedRevision = item.ExpectedRevision,
+            Reason = item.Reason,
+            DomainId = user.Domain.DomainId,
+            UserId = user.UserId
+        };
+    }
+
     public static RowResult MapRow(int rowIndex, AssignmentWriteResult result, StudentRef? student)
     {
         return new RowResult
@@ -62,7 +90,7 @@ public static class AssignmentMapper
     {
         return result.Status switch
         {
-            "processed" => "Assignment registered.",
+            "processed" => "Assignment change registered.",
             "unchanged" => "Assignment already registered.",
             "skipped" => "Duplicate participation skipped.",
             _ => GetErrorMessage(result.ErrorCode)
@@ -83,6 +111,9 @@ public static class AssignmentMapper
             "assessorNotFound" => "The assessor is unavailable.",
             "assessorNotCertified" => "The assessor is no longer certified.",
             "assessorNotQualified" => "The assessor is not qualified for this assessment.",
+            "noActiveAssignment" => "There is no active assignment.",
+            "invalidReplacementCandidate" => "Select a different assessor.",
+            "missingTerminationReason" => "A reason is required.",
             _ => "The assignment could not be registered."
         };
     }

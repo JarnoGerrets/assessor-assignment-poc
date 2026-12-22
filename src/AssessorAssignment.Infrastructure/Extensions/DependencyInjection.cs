@@ -17,7 +17,9 @@ public static class DependencyInjection
         services.AddScoped<SessionQueries>();
         services.AddScoped<ParticipationQueries>();
         services.AddScoped<CandidateQueries>();
+
         services.AddScoped<AssignmentEligibilityService>();
+        services.AddScoped<AssignmentValidator>();
         services.AddScoped<AssignmentWriter>();
 
         return services;

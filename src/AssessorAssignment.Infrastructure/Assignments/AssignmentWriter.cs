@@ -1,9 +1,5 @@
-﻿using AssessorAssignment.Contracts.Common;
-using AssessorAssignment.Contracts.Enums;
-using AssessorAssignment.Contracts.Outgoing;
-using AssessorAssignment.Domain.Enums;
+﻿using AssessorAssignment.Domain.Enums;
 using AssessorAssignment.Domain.Models;
-using AssessorAssignment.Domain.Services;
 using AssessorAssignment.Infrastructure.Assignments.Models;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
@@ -13,14 +9,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AssessorAssignment.Infrastructure.Assignments;
 
-public sealed class AssignmentWriter(AssignmentDbContext context, CandidateQueries candidateQueries, AssignmentEligibilityService eligibilityService)
+public sealed class AssignmentWriter(AssignmentDbContext context, CandidateQueries candidateQueries, AssignmentValidator validator)
 {
-
-    public async Task<AssignmentWriteResult> CreateAsync(CreateAssignmentCommand command, CancellationToken cancellationToken)
+    public async Task<AssignmentWriteResult> WriteAsync(AssignmentCommand command, CancellationToken cancellationToken)
     {
         try
         {
-            return await ExecuteCreateAsync(command, cancellationToken);
+            return await ExecuteAsync(command, cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -28,31 +23,28 @@ public sealed class AssignmentWriter(AssignmentDbContext context, CandidateQueri
         }
     }
 
-    private async Task<AssignmentWriteResult> ExecuteCreateAsync(CreateAssignmentCommand command, CancellationToken cancellationToken)
+    private async Task<AssignmentWriteResult> ExecuteAsync(AssignmentCommand command, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
         var participation = await candidateQueries.GetContextAsync(command.DomainId, command.ParticipationId, cancellationToken);
 
-        var errorCode = await ValidateAsync(command, participation, cancellationToken);
+        var errorCode = await validator.ValidateAsync(command, participation, cancellationToken);
 
         if (errorCode is not null || participation is null)
             return await GetCurrentResultAsync(command.ParticipationId, participation, "failed", errorCode ?? "resourceNotFound", cancellationToken);
 
-        if (participation.ActiveAssignmentId.HasValue)
+        if (command is CreateAssignmentCommand && participation.ActiveAssignmentId.HasValue)
             return await GetCurrentResultAsync(command.ParticipationId, participation, "unchanged", null, cancellationToken);
 
         var now = DateTimeOffset.UtcNow;
-        var actor = command.UserId.ToString();
 
-        var assignment = new Assignment(command.ParticipationId, command.AssessorId, actor, now);
+        var (activeAssignment, auditLog) = await ApplyChangeAsync(command, now, cancellationToken);
 
         var revision = await IncrementRevisionAsync(command.ParticipationId, cancellationToken);
 
-        var auditLog = CreateAuditLog(assignment);
-        var outboxMessage = CreateOutboxMessage(assignment, participation, revision);
+        var outboxMessage = AssignmentEventFactory.Create(participation, activeAssignment, revision, now);
 
-        context.Assignments.Add(assignment);
         context.AssignmentAuditLogs.Add(auditLog);
         context.OutboxMessages.Add(outboxMessage);
 
@@ -61,67 +53,86 @@ public sealed class AssignmentWriter(AssignmentDbContext context, CandidateQueri
 
         return new AssignmentWriteResult
         {
-            ParticipationId = assignment.ParticipationId,
-            AssignmentId = assignment.Id,
+            ParticipationId = command.ParticipationId,
+            AssignmentId = activeAssignment?.Id,
             Revision = revision,
             Transfer = outboxMessage,
             Status = "processed"
         };
     }
 
-    private async Task<string?> ValidateAsync(CreateAssignmentCommand command, CandidateContext? participation, CancellationToken cancellationToken)
+    private async Task<(Assignment? ActiveAssignment, AssignmentAuditLog AuditLog)> ApplyChangeAsync(AssignmentCommand command, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (participation is null)
-            return "resourceNotFound";
+        var actor = command.UserId.ToString();
 
-        if (!participation.StudentExists || !Enum.IsDefined(participation.EnrollmentStatus))
-            return "missingSourceData";
-
-        var sessionStatus = participation.SessionStatus switch
+        switch (command)
         {
-            AssessmentSessionStatus.Scheduled => SessionStatus.Scheduled,
-            AssessmentSessionStatus.Completed => SessionStatus.Completed,
-            AssessmentSessionStatus.Cancelled => SessionStatus.Cancelled,
-            _ => SessionStatus.Unknown
-        };
+            case CreateAssignmentCommand create:
+                {
+                    var assignment = CreateAssignment(create.ParticipationId, create.AssessorId, actor, now);
 
-        if (sessionStatus == SessionStatus.Unknown)
-            return "missingSourceData";
+                    var audit = CreateAuditLog(assignment.Id, AssignmentAction.Created, actor, now);
 
-        if (participation.Revision != command.ExpectedRevision)
-            return "revisionConflict";
+                    return (assignment, audit);
+                }
 
-        if (participation.ActiveAssignmentId.HasValue && participation.CurrentAssessorId != command.AssessorId)
-            return "assignmentAlreadyExists";
+            case ReplaceAssignmentCommand replace:
+                {
+                    var reason = replace.Reason.Trim();
 
-        var candidate = await candidateQueries.GetEligibilityAsync(participation.AssessmentId, command.AssessorId, cancellationToken);
+                    var current = await GetActiveAssignmentAsync(replace.ParticipationId, replace.ExpectedActiveAssignmentId, cancellationToken);
 
-        if (candidate is null)
-            return "assessorNotFound";
+                    current.Terminate(reason, actor, now);
 
-        var context = new AssignmentEligibilityContext
-        {
-            IsEnrolled = participation.EnrollmentStatus == EnrollmentStatus.Enrolled,
-            SessionStatus = sessionStatus,
-            IsCertified = candidate.IsCertified,
-            IsQualifiedForAssessment = candidate.IsQualifiedForAssessment,
-            HasActiveAssignment = participation.ActiveAssignmentId.HasValue
-        };
+                    await context.SaveChangesAsync(cancellationToken);
 
-        var result = eligibilityService.Validate(context);
+                    var replacement = CreateAssignment(replace.ParticipationId, replace.ReplacementAssessorId, actor, now);
 
-        return result switch
-        {
-            AssignmentEligibilityResult.Eligible => null,
-            AssignmentEligibilityResult.NotEnrolled => "participationNotEnrolled",
-            AssignmentEligibilityResult.SessionCancelled => "sessionCancelled",
-            AssignmentEligibilityResult.SessionCompleted => "sessionCompleted",
-            AssignmentEligibilityResult.AssessorNotCertified => "assessorNotCertified",
-            AssignmentEligibilityResult.AssessorNotQualified => "assessorNotQualified",
-            AssignmentEligibilityResult.AlreadyAssigned when participation.CurrentAssessorId == command.AssessorId => null,
-            AssignmentEligibilityResult.AlreadyAssigned => "assignmentAlreadyExists",
-            _ => "missingSourceData"
-        };
+                    var action = replace.IsCorrection
+                        ? AssignmentAction.Corrected
+                        : AssignmentAction.Replaced;
+
+                    var audit = CreateAuditLog(replacement.Id, action, actor, now, reason);
+
+                    return (replacement, audit);
+                }
+
+            case TerminateAssignmentCommand terminate:
+                {
+                    var reason = terminate.Reason.Trim();
+
+                    var current = await GetActiveAssignmentAsync(terminate.ParticipationId, terminate.ExpectedActiveAssignmentId, cancellationToken);
+
+                    current.Terminate(reason, actor, now);
+
+                    var audit = CreateAuditLog(current.Id, AssignmentAction.Terminated, actor, now, reason);
+
+                    return (null, audit);
+                }
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(command));
+        }
+    }
+
+    private Assignment CreateAssignment(Guid participationId, Guid assessorId, string actor, DateTimeOffset now)
+    {
+        var assignment = new Assignment(participationId, assessorId, actor, now);
+
+        context.Assignments.Add(assignment);
+
+        return assignment;
+    }
+
+    private async Task<Assignment> GetActiveAssignmentAsync(Guid participationId, Guid assignmentId, CancellationToken cancellationToken)
+    {
+        var assignment = await context.Assignments
+            .SingleOrDefaultAsync(x =>
+                x.Id == assignmentId &&
+                x.ParticipationId == participationId &&
+                x.EndedAt == null, cancellationToken);
+
+        return assignment ?? throw new DbUpdateConcurrencyException("The active assignment has changed.");
     }
 
     private async Task<long> IncrementRevisionAsync(Guid participationId, CancellationToken cancellationToken)
@@ -147,34 +158,15 @@ public sealed class AssignmentWriter(AssignmentDbContext context, CandidateQueri
         return revision.Revision;
     }
 
-    private static AssignmentAuditLog CreateAuditLog(Assignment assignment)
+    private static AssignmentAuditLog CreateAuditLog(Guid assignmentId, AssignmentAction action, string actor, DateTimeOffset now, string? reason = null)
     {
         return new AssignmentAuditLog
         {
-            AssignmentId = assignment.Id,
-            Action = AssignmentAction.Created,
-            PerformedBy = assignment.AssignedBy,
-            PerformedAt = assignment.StartedAt
-        };
-    }
-
-    private static OutboxMessage CreateOutboxMessage(Assignment assignment, CandidateContext participation, long revision)
-    {
-        var data = new AssignmentStateChanged(
-            assignment.ParticipationId, participation.StudentId, participation.SessionId,
-            assignment.Id, assignment.AssessorId, true, revision);
-
-        var envelope = new EventEnvelope<AssignmentStateChanged>(
-            Guid.NewGuid(), nameof(AssignmentStateChanged), 1, assignment.StartedAt, "assignment-service", data);
-
-        return new OutboxMessage
-        {
-            EventId = envelope.EventId,
-            ParticipationId = assignment.ParticipationId,
-            Revision = revision,
-            EventType = envelope.EventType,
-            Payload = EventJson.Serialize(envelope),
-            CreatedAt = assignment.StartedAt
+            AssignmentId = assignmentId,
+            Action = action,
+            PerformedBy = actor,
+            PerformedAt = now,
+            Reason = reason
         };
     }
 
@@ -203,7 +195,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, CandidateQueri
         };
     }
 
-    private async Task<AssignmentWriteResult> GetConflictResultAsync(CreateAssignmentCommand command, CancellationToken cancellationToken)
+    private async Task<AssignmentWriteResult> GetConflictResultAsync(AssignmentCommand command, CancellationToken cancellationToken)
     {
         context.ChangeTracker.Clear();
 

@@ -88,6 +88,9 @@ try {
   await evaluate(`document.querySelector('tbody input').click(); document.querySelector('[data-action=assign]').focus(); document.querySelector('[data-action=assign]').click()`);
   await waitFor(`document.querySelector('#assignment-assessor')?.options.length === 4`);
   assert.equal(await evaluate(`document.querySelector('dialog .primary').disabled`), true);
+  assert.equal(await evaluate(`document.querySelector('.assignment-dialog-actions .primary').textContent`), 'Beoordelaar toewijzen');
+  assert.match(await evaluate(`document.querySelector('.assignment-dialog-heading').textContent`), /HTTP-SYS.*21 dec 2026, 10:00/);
+  assert.match(await evaluate(`document.querySelector('.assignment-person').textContent`), /Ada Example.*HTTP-001/);
   await screenshot('s04-candidates.png');
   await key('Tab', 'Tab', 9);
   assert.equal(await evaluate(`document.activeElement.closest('dialog') !== null`), true);
@@ -197,9 +200,11 @@ try {
       document.querySelector('.details-history').open = ${historyOpen};
       document.querySelector('.details-audit').open = ${auditOpen};
       window.scrollTo(0, 0);
+      const back = document.querySelector('.participation-details > .back-button').getBoundingClientRect();
+      const identity = document.querySelector('.details-identity').getBoundingClientRect();
       ({ width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth,
         shellBottom: document.querySelector('body > header').getBoundingClientRect().bottom,
-        identityTop: document.querySelector('.details-identity').getBoundingClientRect().top,
+        identityTop: identity.top, gap: identity.top - back.bottom, aligned: identity.left === back.left,
         historyBottom: document.querySelector('.details-history').getBoundingClientRect().bottom,
         auditBottom: document.querySelector('.details-audit').getBoundingClientRect().bottom });
     }`);
@@ -207,13 +212,38 @@ try {
     assert.equal(layout.height, height);
     assert.ok(layout.scrollWidth <= width && layout.identityTop > layout.shellBottom &&
       layout.historyBottom < height && layout.auditBottom < height, JSON.stringify(layout));
+    assert.ok(layout.aligned && layout.gap >= 16 && layout.gap <= 20, JSON.stringify(layout));
     await screenshot(name);
   };
   const progress = async (count, total = 3) => {
-    assert.equal(await evaluate(`document.querySelector('.participant-progress p')?.textContent`), `${count} van ${total} toegewezen`);
-    const readiness = count === 0 ? 'notAssigned' : count === total ? 'fullyAssigned' : 'partiallyAssigned';
-    assert.equal(await evaluate(`!!document.querySelector('.participant-progress .${readiness}')`), true);
-    assert.deepEqual(await evaluate(`{ const meter = document.querySelector('.participant-progress progress'); [meter.value, meter.max] }`), [count, total]);
+    const text = `${count} van ${total} toegewezen`;
+    const partial = count > 0 && count < total;
+    const tone = count === 0 ? 'neutral' : count === total ? 'positive' : 'warning';
+    assert.deepEqual(await evaluate(`{
+      const summary = document.querySelector('.participant-meta .assignment-progress');
+      const meter = summary.querySelector('progress');
+      [summary.textContent, meter ? [meter.getAttribute('aria-label'), meter.value, meter.max] : null,
+        summary.classList.contains('tone-${tone}'), !!summary.querySelector('svg[aria-hidden=true]'), summary.children.length];
+    }`), [text, partial ? [text, count, total] : null, true, count === total, partial ? 2 : 1]);
+  };
+  const captureProgress = async (count, name) => {
+    for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await evaluate(`window.scrollTo(0, 0)`);
+      await progress(count);
+      const layout = await evaluate(`{
+        const back = document.querySelector('.participants > .back-button').getBoundingClientRect();
+        const panel = document.querySelector('.participant-meta');
+        const identity = panel.firstElementChild.getBoundingClientRect();
+        const summary = panel.lastElementChild.getBoundingClientRect();
+        ({ gap: panel.getBoundingClientRect().top - back.bottom, aligned: back.left === panel.getBoundingClientRect().left,
+          centerOffset: Math.abs((identity.top + identity.bottom - summary.top - summary.bottom) / 2),
+          scrollWidth: document.documentElement.scrollWidth });
+      }`);
+      assert.ok(layout.aligned && layout.gap >= 16 && layout.gap <= 20 && layout.centerOffset < 1 &&
+        layout.scrollWidth <= width, JSON.stringify(layout));
+      await screenshot(`poc35-s03-${name}-${width}.png`);
+    }
   };
   const expectProcessed = async (count, title, { detailsAssessor, names = [], capture } = {}) => {
     await waitFor(`!!document.querySelector('.processing-results') && !document.querySelector('dialog')`);
@@ -265,7 +295,7 @@ try {
   await cdp('Page.reload', { ignoreCache: true });
   await waitFor(`document.querySelectorAll('.participants tbody tr').length === 4`);
   assert.equal(await evaluate(`document.querySelector('#result-example') === null`), true);
-  await progress(0);
+  await captureProgress(0, 'unassigned');
   await openDetails(0);
   assert.match(await evaluate(`document.querySelector('.details-history').textContent`), /nog geen beoordelaars toegewezen/);
   assert.match(await evaluate(`document.querySelector('.details-audit').textContent`), /nog geen wijzigingen/);
@@ -274,6 +304,7 @@ try {
   await leaveDetails();
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   await assignTo(0, 'Alex Example', 1, 3, 'poc20-after-s08-individual-1366.png');
+  await captureProgress(1, 'partial');
   await selectRow(0);
   for (const [width, height] of [[1366, 768], [1920, 1080]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
@@ -289,6 +320,7 @@ try {
   await evaluate(`document.querySelector('[name=change-kind]').focus()`);
   await key(' ', 'Space', 32);
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 3`);
+  assert.equal(await evaluate(`document.querySelector('.change-dialog .primary').textContent`), 'Beoordelaar vervangen');
   assert.match(await evaluate(`document.querySelector('.change-participations').textContent`), /Ada Example.*Alex Example/);
   assert.equal(await evaluate(`document.querySelector('#change-reason').labels[0].textContent`), 'Toelichting');
   await screenshot('poc20-after-s05-1920.png');
@@ -308,6 +340,7 @@ try {
   await evaluate(`document.querySelector('.clear-selection').click()`);
   await assignTo(1, 'Alex Example', 2);
   await assignTo(2, 'Alex Example', 3);
+  await captureProgress(3, 'full');
   await selectRow(1);
   await openDetails(0);
   await detailAction('Beoordelaar wijzigen');
@@ -337,8 +370,9 @@ try {
   await evaluate(`document.querySelector('.clear-selection').click()`);
   await selectRow(0);
   await openAction('terminate');
-  assert.match(await evaluate(`document.querySelector('.change-dialog').textContent`), /geen beoordelaar meer.*geen vervanger.*Ada Example.*Blair Example/s);
-  assert.equal(await evaluate(`document.querySelector('#change-reason').labels[0].textContent`), 'Reden');
+  assert.match(await evaluate(`document.querySelector('.change-dialog').textContent`), /deze deelnemer geen beoordelaar meer.*Ada Example.*Blair Example/s);
+  assert.equal(await evaluate(`document.querySelector('#change-reason').labels[0].textContent`), 'Toelichting');
+  assert.equal(await evaluate(`document.querySelector('.assignment-dialog-actions .primary.destructive').textContent`), 'Toewijzing beëindigen');
   assert.equal(await evaluate(`document.querySelector('.change-dialog .primary').getBoundingClientRect().bottom < innerHeight`), true);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
   await screenshot('poc18-after-s07-1920.png');
@@ -353,6 +387,7 @@ try {
   await detailAction('Beoordelaar wijzigen');
   await chooseType('correct');
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 3`);
+  assert.equal(await evaluate(`document.querySelector('.change-dialog .primary').textContent`), 'Toewijzing corrigeren');
   assert.equal(await evaluate(`document.querySelector('#change-reason').labels[0].textContent`), 'Toelichting');
   await chooseCandidate('Casey Example');
   await changeReason('De eerste keuze was onjuist.');
@@ -390,7 +425,7 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('.details-history tbody tr').length`), 4);
   assert.equal(await evaluate(`document.querySelectorAll('.details-audit tbody tr').length`), 5);
   await leaveDetails();
-  await evaluate(`document.querySelector('.participant-meta a').click()`);
+  await evaluate(`document.querySelector('.participants > .back-button').click()`);
   await waitFor(`document.querySelectorAll('.session-results tbody tr').length === 3`);
   const resitSessionId = await evaluate(`fetch('/examples/resit-participations-response.json').then(response => response.json()).then(data => data.session.sessionId)`);
   await evaluate(`document.querySelector('.session-results tbody a[href="#toetsmomenten/${resitSessionId}"]').click()`);
@@ -420,6 +455,7 @@ try {
   await evaluate(`document.querySelector('#participant-select-all').click()`);
   await openAction('terminate');
   assert.equal(await evaluate(`document.querySelectorAll('.change-participations input:checked').length`), 3);
+  assert.match(await evaluate(`document.querySelector('.assignment-consequence').textContent`), /de geselecteerde deelnemers geen beoordelaar meer/);
   await changeReason('Het toetsmoment vervalt.');
   await confirmChange();
   await expectProcessed(3, '3 van de 3 toewijzingen verwerkt', { names: ['Blair Example', 'Blair Example', 'Alex Example'] });
@@ -439,7 +475,11 @@ try {
   await evaluate(`document.querySelector('#user').focus()`);
   await key('ArrowUp', 'ArrowUp', 38);
   await waitFor(`document.querySelectorAll('.session-results tbody tr').length === 3`);
-  assert.equal(await evaluate(`document.querySelector('.session-results tbody .partiallyAssigned')?.textContent`), 'Deels toegewezen');
+  assert.deepEqual(await evaluate(`{
+    const progress = document.querySelector('.session-overview tbody tr:first-child .assignment-progress');
+    const bar = progress.querySelector('progress');
+    [progress.textContent, bar.value, bar.max];
+  }`), ['1 van 3 toegewezen', 1, 3]);
   await evaluate(`document.querySelector('.session-results tbody a').click()`);
   await waitFor(`document.querySelectorAll('.participants tbody tr').length === 4`);
   await progress(1);
@@ -671,6 +711,45 @@ try {
   assert.equal(await evaluate(`httpChanges[5].body.items[0].assessorId`), await evaluate(`changeFixtures['candidates-response'].items[0].assessorId`));
   await evaluate(`httpChanges[5].resolve(Response.json(changeFixtures['assignment-result']))`);
   await expectProcessed(1, 'Beoordelaar succesvol toegewezen', { names: ['Alex Example'] });
+
+  await evaluate(`(async () => {
+    const { openAssignmentChange } = await import('/js/change.js');
+    const base = group.items[1];
+    const participations = Array.from({ length: 25 }, (_, index) => {
+      const participationId = crypto.randomUUID();
+      return { ...base, participationId,
+        student: { ...base.student, displayName: 'Alexandra van der Meulen-de Vries ' + (index + 1) },
+        activeAssignment: { ...base.activeAssignment, participationId, assignmentId: crypto.randomUUID(),
+          assessor: { ...base.activeAssignment.assessor, displayName: 'Christiaan van Vollenhoven-van Leeuwen' } } };
+    });
+    const items = changeFixtures['candidates-response'].items;
+    const client = { getCandidates: async (id, purpose) => {
+      const row = participations.find(item => item.participationId === id);
+      return { participationId: id, purpose, items, totalCount: items.length, currentRevision: row.revision,
+        activeAssignmentId: row.activeAssignment.assignmentId };
+    } };
+    openAssignmentChange({ client, context: groupApp.context, session: group.session, participations, kind: 'change' });
+  })()`);
+  await chooseType('replace');
+  await waitFor(`document.querySelector('#change-assessor')?.options.length > 1`);
+  await chooseCandidate();
+  await changeReason('De taakverdeling is aangepast.');
+  for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await evaluate(`{
+      const list = document.querySelector('.assignment-group');
+      const body = document.querySelector('.assignment-dialog-body');
+      const actions = document.querySelector('.assignment-dialog-actions');
+      list.children.length === 25 && list.scrollHeight > list.clientHeight && list.scrollWidth === list.clientWidth &&
+        body.scrollWidth === body.clientWidth && actions.getBoundingClientRect().bottom < innerHeight;
+    }`), true);
+    await screenshot(`poc35-large-group-${width}.png`);
+  }
+  await evaluate(`document.querySelector('.assignment-group li:last-child input').focus()`);
+  assert.ok(await evaluate(`document.querySelector('.assignment-group').scrollTop > 0`));
+  await key('Escape', 'Escape', 27);
+  await waitFor(`!document.querySelector('dialog')`);
+  assert.equal(await evaluate(`httpChanges.length`), 6, 'checking a larger group does not submit a command');
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS: S05/S07 explicit group/subset, candidate intersection/current assessor exclusion, required reason, cancel/focus, optimistic conflicts, duplicate prevention, mixed S08, details correction, domain isolation and selected assessor after HTTP assignment');
 } finally {

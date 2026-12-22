@@ -78,6 +78,32 @@ try {
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: value, code, windowsVirtualKeyCode: virtualKey });
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: value, code, windowsVirtualKeyCode: virtualKey });
   };
+  const assertTableCard = async (selector, footerInset, cellInset) => {
+    assert.deepEqual(await evaluate(`{
+      const card = document.querySelector(${JSON.stringify(selector)});
+      const viewport = card.querySelector('.session-scroll');
+      const footer = card.querySelector('.session-footer');
+      const bounds = card.getBoundingClientRect();
+      const inside = viewport.getBoundingClientRect();
+      const cardStyle = getComputedStyle(card);
+      const footerStyle = getComputedStyle(footer);
+      const rows = [...viewport.querySelectorAll('tr')];
+      ({
+        edgeToEdge: rows.every(row => {
+          const first = row.cells[0].getBoundingClientRect();
+          const last = row.cells[row.cells.length - 1].getBoundingClientRect();
+          return first.left === inside.left && last.right === inside.right;
+        }) && inside.left === bounds.left + card.clientLeft && inside.right === bounds.right - card.clientLeft &&
+          inside.top === bounds.top + card.clientTop,
+        rounded: cardStyle.overflow === 'hidden' && parseFloat(cardStyle.borderTopLeftRadius) > 0,
+        divider: rows.every(row => [...row.cells].every(cell => getComputedStyle(cell).borderBottomWidth === '1px')),
+        cellInsets: [getComputedStyle(rows[0].cells[0]).paddingInlineStart, getComputedStyle(rows[1].cells[rows[1].cells.length - 1]).paddingInlineEnd],
+        footerInsets: [footerStyle.paddingInlineStart, footerStyle.paddingInlineEnd, cardStyle.paddingBlockEnd],
+        fits: viewport.scrollWidth <= viewport.clientWidth && document.documentElement.scrollWidth <= innerWidth,
+      });
+    }`), { edgeToEdge: true, rounded: true, divider: true, cellInsets: [cellInset, cellInset],
+      footerInsets: Array(3).fill(footerInset), fits: true });
+  };
   await cdp('Page.enable');
   await cdp('Runtime.enable');
   await cdp('Network.enable');
@@ -118,8 +144,17 @@ try {
 
   await navigate('/?adapter=examples&s02#toetsmomenten');
   await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
-  assert.equal(await evaluate(`document.querySelectorAll('.session-status.noParticipants').length`), 1);
-  assert.equal(await evaluate(`document.querySelectorAll('.session-status.fullyAssigned').length`), 0);
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('.session-overview .assignment-progress'), cell => cell.textContent)
+    .filter(text => text === 'Geen deelnemers').length`), 1);
+  assert.equal(await evaluate(`document.querySelectorAll('.session-overview :is(progress,.tone-positive)').length`), 0);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.session-overview thead th'), cell => cell.textContent)`),
+    ['Toetscode', 'Toetsnaam', 'Type', 'Domein', 'Datum / tijd of deadline', 'Voortgang', '']);
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('.session-overview tbody tr')).every(row => {
+    const [link] = row.querySelectorAll('a');
+    const id = row.dataset.sessionId;
+    return row.querySelectorAll('a').length === 1 && link.hash === '#toetsmomenten/' + id &&
+      !row.textContent.includes(id) && !link.getAttribute('aria-label').includes(id) && !!link.querySelector('svg');
+  })`), true);
   assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
   await screenshot('s02-overview.png');
   const submitFilters = async (q, readiness = '') => {
@@ -132,8 +167,15 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 2);
   await submitFilters('SYSTEMS design', 'notAssigned');
   assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`), 2);
+  const firstId = await evaluate(`document.querySelector('tbody tr').dataset.sessionId`);
   const chosenId = await evaluate(`document.querySelectorAll('tbody tr')[1].dataset.sessionId`);
-  await evaluate(`document.querySelectorAll('tbody tr .session-open')[1].focus()`);
+  assert.notEqual(firstId, chosenId);
+  assert.equal(await evaluate(`new Set(Array.from(document.querySelectorAll('tbody .session-row-link'), link => link.getAttribute('aria-label'))).size`), 2);
+  await evaluate(`document.querySelector('.session-results .session-scroll').focus()`);
+  await key('Tab', 'Tab', 9);
+  await key('Tab', 'Tab', 9);
+  assert.equal(await evaluate(`document.activeElement.hash`), '#toetsmomenten/' + chosenId);
+  assert.equal(await evaluate(`getComputedStyle(document.activeElement, '::after').outlineWidth`), '3px');
   await key('Enter', 'Enter', 13);
   await waitFor(`!!document.querySelector('.panel[data-session-id]')`);
   assert.equal(await evaluate(`document.querySelector('.panel[data-session-id]').dataset.sessionId`), chosenId);
@@ -144,13 +186,41 @@ try {
   assert.equal(await evaluate(`document.querySelector('#session-search').value`), 'SYSTEMS design');
   assert.equal(await evaluate(`document.querySelector('#session-readiness').value`), 'notAssigned');
   await screenshot('s02-filtered.png');
-  await evaluate(`document.querySelector('tbody .session-open').click()`);
-  await waitFor(`!!document.querySelector('.panel[data-session-id]')`);
-  await evaluate(`document.querySelector('.panel[data-session-id] a').focus()`);
-  await key('Enter', 'Enter', 13);
-  await waitFor(`document.querySelectorAll('tbody tr').length === 2`);
-  assert.equal(await evaluate(`document.querySelector('#session-search').value`), 'SYSTEMS design');
-  assert.equal(await evaluate(`document.querySelector('#session-readiness').value`), 'notAssigned');
+  for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await assertTableCard('.session-results', '20px', '32px');
+    await evaluate(`document.querySelector('.session-results .session-scroll').focus()`);
+    assert.deepEqual(await evaluate(`{
+      const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(document.activeElement);
+      [outlineStyle, outlineWidth, outlineOffset];
+    }`), ['solid', '3px', '-3px']);
+    await key('Tab', 'Tab', 9);
+    assert.equal(await evaluate(`document.activeElement.matches('.session-row-link:focus-visible')`), true);
+    assert.equal(await evaluate(`getComputedStyle(document.activeElement, '::after').outlineOffset`), '-3px');
+    await screenshot(`table-styling-s02-${width}.png`);
+    for (const position of [0.05, 0.5, 0.97]) {
+      const point = await evaluate(`{
+        const row = document.querySelector('.session-overview tbody tr');
+        row.scrollIntoView({ block: 'center' });
+        const box = row.getBoundingClientRect();
+        ({ x: box.left + box.width * ${position}, y: box.top + box.height / 2 });
+      }`);
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+      assert.equal(await evaluate(`document.querySelector('.session-overview tbody tr').matches(':hover')`), true);
+      await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
+      await waitFor(`document.querySelector('.participant-meta')?.dataset.sessionId === '${firstId}'`);
+      assert.equal(await evaluate(`location.hash`), '#toetsmomenten/' + firstId);
+      await evaluate(`document.querySelector('.participants > .back-button').focus()`);
+      await key('Enter', 'Enter', 13);
+      await waitFor(`document.querySelectorAll('tbody tr').length === 2`);
+      assert.equal(await evaluate(`document.querySelector('#session-search').value`), 'SYSTEMS design');
+      assert.equal(await evaluate(`document.querySelector('#session-readiness').value`), 'notAssigned');
+    }
+  }
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.session-row-link svg')).transitionDuration`), '0s');
+  await cdp('Emulation.setEmulatedMedia', { features: [] });
 
   await submitFilters('portfolio', 'notAssigned');
   await waitFor(`document.querySelector('.session-results').textContent.includes('Geen toetsmomenten gevonden')`);
@@ -163,7 +233,7 @@ try {
   assert.equal(await evaluate(`document.activeElement.id`), 'session-readiness');
   assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineWidth`), '3px');
   await submitFilters('Systems', 'notAssigned');
-  await evaluate(`document.querySelector('tbody .session-open').click()`);
+  await evaluate(`document.querySelector('tbody .session-row-link').click()`);
   await waitFor(`!!document.querySelector('.panel[data-session-id]')`);
   await evaluate(`const selector = document.querySelector('#user'); selector.selectedIndex = 1; selector.dispatchEvent(new Event('change'));`);
   await waitFor(`document.querySelector('tbody')?.textContent.includes('HTTP-BUS')`);
@@ -181,10 +251,10 @@ try {
   await screenshot('s02-desktop-1024.png');
   await evaluate(`Array.from(document.querySelectorAll('tbody tr')).find(row => row.textContent.includes('HTTP-PORT')).querySelector('a').click()`);
   await waitFor(`document.querySelector('.participant-meta')?.textContent.includes('Deadline')`);
-  assert.equal(await evaluate(`document.querySelector('.participant-meta .noParticipants').textContent`), 'Geen deelnemers');
+  assert.equal(await evaluate(`document.querySelector('.participant-meta .assignment-progress .status-label').textContent`), 'Geen deelnemers');
   assert.equal(await evaluate(`document.querySelector('.participant-meta progress') === null`), true);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  console.log('PASS: S02 canonical sessions, code/name AND status search, reset, empty, SessionId, browser back, focus, user-switch cleanup');
+  console.log('PASS: S02 canonical sessions, full-row clicks at both desktop sizes, accessible links and focus, same-code sessions, filters, browser back, reduced motion and domain cleanup');
 
   const beforeHttp = networkRequests.length;
   await navigate('/');
@@ -272,10 +342,10 @@ try {
   assert.equal(await evaluate(`document.querySelector('#page').getAttribute('aria-busy')`), 'true');
   await screenshot('s02-loading.png');
   const snapshots = [
-    ['sessions-response', 'notAssigned'],
-    ['sessions-after-bulk-response', 'partiallyAssigned'],
-    ['sessions-fully-assigned-response', 'fullyAssigned'],
-    ['sessions-incomplete-response', 'unavailable'],
+    ['sessions-response', '0 van 3 toegewezen', 'neutral', null, false, 'unassigned'],
+    ['sessions-after-bulk-response', '2 van 3 toegewezen', 'warning', [2, 3, '2 van 3 toegewezen'], false, 'partial'],
+    ['sessions-fully-assigned-response', '3 van 3 toegewezen', 'positive', null, true, 'full'],
+    ['sessions-incomplete-response', 'Brongegevens onbeschikbaar', 'warning', null, false, 'incomplete'],
   ];
   for (let i = 0; i < snapshots.length; i++) {
     if (i) {
@@ -284,26 +354,42 @@ try {
     }
     await evaluate(`sessionRequests.at(-1).resolve(Response.json(snapshots[${JSON.stringify(snapshots[i][0])}]))`);
     await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
-    assert.equal(await evaluate(`document.querySelector('tbody .session-status').classList.contains(${JSON.stringify(snapshots[i][1])})`), true);
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.session-overview tbody tr'), row => row.dataset.sessionId)`),
+      await evaluate(`snapshots[${JSON.stringify(snapshots[i][0])}].items.map(session => session.sessionId)`));
+    const [, label, tone, bar, checkmark, state] = snapshots[i];
+    assert.deepEqual(await evaluate(`{
+      const cell = document.querySelector('tbody .assignment-progress');
+      const bar = cell.querySelector('progress');
+      [cell.textContent, cell.matches('.tone-${tone}') || !!cell.querySelector('.tone-${tone}'),
+        bar ? [bar.value, bar.max, bar.getAttribute('aria-label')] : null,
+        !!cell.querySelector('svg[aria-hidden=true]'), cell.children.length];
+    }`), [label, true, bar, checkmark, bar ? 2 : 1]);
     assert.equal(await evaluate(`document.querySelector('tbody tr:nth-child(2) progress') === null`), true);
-    assert.equal(await evaluate(`document.querySelector('tbody tr:nth-child(2) .session-status').textContent`), 'Geen deelnemers');
+    assert.equal(await evaluate(`document.querySelector('tbody tr:nth-child(2) .assignment-progress .tone-neutral').textContent`), 'Geen deelnemers');
     if (i === 1) {
-      assert.equal(await evaluate(`document.querySelector('progress').getAttribute('aria-label')`), '2 van 3 deelnemers geldig toegewezen');
       await screenshot('s02-partially-assigned.png');
     }
     if (i === 2) await screenshot('s02-fully-assigned.png');
-    if (i === 3) {
-      assert.equal(await evaluate(`document.querySelector('tbody tr:first-child progress') === null`), true);
-      assert.equal(await evaluate(`document.querySelector('tbody tr').textContent.includes('Onbekend')`), true, await evaluate(`document.querySelector('tbody').textContent`));
-      await screenshot('s02-incomplete-source.png');
+    if (i === 3) await screenshot('s02-incomplete-source.png');
+    for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      assert.equal(await evaluate(`{
+        const viewport = document.querySelector('.session-results .session-scroll');
+        viewport.scrollWidth <= viewport.clientWidth && viewport.getBoundingClientRect().bottom < innerHeight;
+      }`), true);
+      await screenshot(`poc35-s02-${state}-${width}.png`);
     }
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   }
   // Missing time remains unknown rather than being filled from another field.
   await evaluate(`sessionApp.context.navigate('toetsmomenten')`);
   await waitFor('sessionRequests.length === 5');
   await evaluate(`const missingTime = structuredClone(snapshots['sessions-incomplete-response']); missingTime.items[0].startsAt = null;
+    missingTime.items[2].validAssignmentCount = null;
     sessionRequests.at(-1).resolve(Response.json(missingTime));`);
   await waitFor(`document.querySelector('tbody')?.textContent.includes('Tijdstip onbekend')`);
+  assert.equal(await evaluate(`document.querySelector('tbody tr:nth-child(3) .assignment-progress').textContent`), 'Voortgang onbekend');
+  assert.equal(await evaluate(`document.querySelector('tbody tr:nth-child(3) progress')`), null);
   await screenshot('s02-missing-time.png');
 
   await evaluate(`document.querySelector('#session-search').value = 'Systems'; document.querySelector('.session-filters').requestSubmit()`);
@@ -354,7 +440,7 @@ try {
     } }) });
   })()`);
   await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
-  await evaluate(`document.querySelector('tbody .session-open').click()`);
+  await evaluate(`document.querySelector('tbody .session-row-link').click()`);
   await waitFor('participantRequests.length === 1');
   const mainSessionId = await evaluate(`participantSnapshots['participations-response'].session.sessionId`);
   assert.equal(await evaluate(`participantRequests[0].path`), `/api/sessions/${mainSessionId}/participations`);
@@ -386,6 +472,12 @@ try {
   assert.equal(await evaluate(`document.querySelector('[aria-current=page]').dataset.page`), 'toewijzingen');
   assert.equal(await evaluate(`document.querySelectorAll('tbody tr input:disabled').length`), 1);
   assert.match(await evaluate(`document.querySelector('tbody').textContent`), /Toegewezen.*Geldig.*Herkansing.*Zonder toewijzing.*Uitgetekend/s);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.participants tbody tr:first-child .status-label'),
+    status => [status.textContent, status.classList[1]])`),
+    [['Ingetekend', 'tone-neutral'], ['Toegewezen', 'tone-neutral'], ['Geldig', 'tone-positive']]);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.participants tbody tr:nth-child(2) .status-label'),
+    status => [status.textContent, status.classList[1]])`),
+    [['Ingetekend', 'tone-neutral'], ['Zonder toewijzing', 'tone-neutral'], ['Niet van toepassing', 'tone-neutral']]);
   assert.equal(await evaluate(`document.querySelector('#page').textContent.includes(mixedParticipants.items[0].participationId)`), false);
   await screenshot('s03-overview.png');
   const participantSearch = async (q = '', status = '', assessor = '') => {
@@ -398,6 +490,149 @@ try {
     const { checked, indeterminate, disabled } = document.querySelector('#participant-select-all');
     ({ checked, indeterminate, disabled });
   }`);
+  const participantRow = index => `document.querySelectorAll('.participant-table tbody tr')[${index}]`;
+  const participantPointer = async (index, target, click = true) => {
+    const point = await evaluate(`{
+      const row = ${participantRow(index)};
+      const target = ${typeof target === 'number' ? `row.cells[${target}]` : `row.querySelector(${JSON.stringify(target)})`};
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const box = target.getBoundingClientRect();
+      const x = ${target === 8 ? 'box.left + 3' : 'box.left + box.width / 2'};
+      const y = box.top + box.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      ({ x, y, hitsTarget: target.contains(hit) && ${target === 8 ? "!hit.closest('button')" : 'true'} });
+    }`);
+    const { x, y, hitsTarget } = point;
+    assert.equal(hitsTarget, true, `pointer hits row ${index}, target ${target}`);
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    if (click) {
+      await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    }
+  };
+  const assertParticipantSelection = async (...indices) => {
+    assert.deepEqual(await evaluate(`Array.from(participantApp.context.selections)`),
+      await evaluate(`${JSON.stringify(indices)}.map(index => mixedParticipants.items[index].participationId)`));
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.participant-table tbody tr'),
+      row => [row.querySelector('input').checked, row.classList.contains('is-selected')])`),
+      Array.from({ length: 5 }, (_, index) => [indices.includes(index), indices.includes(index)]));
+    if (indices.length) {
+      assert.equal(await evaluate(`document.querySelector('.participant-selection > p').textContent`), `${indices.length} geselecteerd`);
+    }
+  };
+  const background = index => `getComputedStyle(${participantRow(index)}).backgroundColor`;
+  const assertAccents = async (...indices) => {
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.participant-table tbody tr > :first-child'),
+      cell => getComputedStyle(cell).boxShadow)`),
+      Array.from({ length: 5 }, (_, index) => indices.includes(index) ? 'rgb(56, 39, 142) 3px 0px 0px 0px inset' : 'none'));
+  };
+  const columnLayout = () => evaluate(`Array.from(document.querySelectorAll('.participant-table thead th'), cell => {
+    const { left, width } = cell.getBoundingClientRect();
+    return [left, width];
+  })`);
+  const parkPointer = () => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 230, y: 100 });
+  for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await assertTableCard('.participant-table', '12px', '22px');
+    await evaluate(`window.scrollTo(0, Math.max(0, document.querySelector('.participant-table').getBoundingClientRect().bottom + scrollY - innerHeight + 12))`);
+    const columns = await columnLayout();
+    await parkPointer();
+    await assertParticipantSelection();
+    await assertAccents();
+    await screenshot(`table-styling-s03-none-${width}.png`);
+    await participantPointer(0, 2, false);
+    await waitFor(`${background(0)} === 'rgb(244, 241, 251)'`);
+    assert.equal(await evaluate(`getComputedStyle(${participantRow(0)}.cells[2]).cursor`), 'pointer');
+    const rowTop = await evaluate(`${participantRow(0)}.getBoundingClientRect().top`);
+    await participantPointer(0, 2);
+    await assertParticipantSelection(0);
+    assert.equal(await evaluate(`${participantRow(0)}.getBoundingClientRect().top`), rowTop);
+    await waitFor(`${background(0)} === 'rgb(222, 208, 242)'`);
+    await assertAccents(0);
+    assert.deepEqual(await columnLayout(), columns);
+    await screenshot(`table-styling-s03-one-${width}.png`);
+    await participantPointer(0, 7);
+    await assertParticipantSelection();
+    await participantPointer(0, 'input');
+    await assertParticipantSelection(0);
+    await participantPointer(1, 2);
+    await assertParticipantSelection(0, 1);
+    await participantPointer(2, 2, false);
+    await waitFor(`${background(2)} === 'rgb(244, 241, 251)' && ${background(0)} === 'rgb(232, 220, 247)'`);
+    await assertAccents(0, 1);
+    await screenshot(`poc35-s03-row-selection-${width}.png`);
+    await participantPointer(0, 8);
+    await assertParticipantSelection(0, 1);
+    assert.equal(await evaluate(`getComputedStyle(${participantRow(0)}.cells[8]).cursor`), 'auto');
+    await participantPointer(3, 2);
+    await assertParticipantSelection(0, 1);
+    assert.equal(await evaluate(`${participantRow(3)}.querySelector('input').disabled`), true);
+    assert.equal(await evaluate(`getComputedStyle(${participantRow(3)}.cells[2]).cursor`), 'auto');
+    assert.equal(await evaluate(background(3)), 'rgba(0, 0, 0, 0)');
+    assert.equal(await evaluate('location.hash'), '#toetsmomenten/' + mainSessionId);
+    assert.equal(await evaluate('detailRequests.length'), 0);
+    await participantPointer(1, 2);
+    await participantPointer(2, 2);
+    await assertParticipantSelection(0, 2);
+    await assertAccents(0, 2);
+    await parkPointer();
+    await waitFor(`${background(2)} === 'rgb(232, 220, 247)'`);
+    await screenshot(`table-styling-s03-separated-${width}.png`);
+    await participantPointer(1, 2);
+    await participantPointer(4, 2);
+    await assertParticipantSelection(0, 2, 1, 4);
+    await assertAccents(0, 1, 2, 4);
+    await parkPointer();
+    await waitFor(`${background(4)} === 'rgb(232, 220, 247)'`);
+    assert.deepEqual(await columnLayout(), columns);
+    await evaluate(`document.querySelector('#participant-select-all').focus()`);
+    await key('Tab', 'Tab', 9);
+    assert.equal(await evaluate(`document.activeElement === ${participantRow(0)}.querySelector('input') && document.activeElement.matches(':focus-visible')`), true);
+    assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineWidth`), '3px');
+    await key('Tab', 'Tab', 9);
+    assert.equal(await evaluate(`document.activeElement === ${participantRow(0)}.querySelector('button') && document.activeElement.matches(':focus-visible')`), true);
+    assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineWidth`), '3px');
+    await screenshot(`table-styling-s03-all-${width}.png`);
+    await evaluate(`document.querySelector('.clear-selection').click()`);
+    await participantPointer(4, 2);
+    await assertParticipantSelection(4);
+    for (const [action, disabled] of [['assign', true], ['replace', true], ['terminate', false]]) {
+      assert.equal(await evaluate(`document.querySelector('[data-action=${action}]').disabled`), disabled);
+    }
+    await participantPointer(4, 2);
+    await assertParticipantSelection();
+  }
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.equal(await evaluate(`getComputedStyle(${participantRow(0)}).transitionDuration`), '0s');
+  await cdp('Emulation.setEmulatedMedia', { features: [] });
+  await evaluate(`${participantRow(0)}.querySelector('input').focus()`);
+  await key(' ', 'Space', 32);
+  await assertParticipantSelection(0);
+  assert.equal(await evaluate(`document.activeElement === ${participantRow(0)}.querySelector('input')`), true);
+  await evaluate('serveDetailReturn = true');
+  for (const index of [0, 3]) {
+    await participantPointer(index, 'button');
+    await waitFor('detailRequests.length === 1');
+    const openedId = await evaluate(`mixedParticipants.items[${index}].participationId`);
+    assert.equal(await evaluate('detailRequests[0].path'), `/api/participations/${openedId}`);
+    assert.deepEqual(await evaluate('Array.from(participantApp.context.selections)'),
+      await evaluate('[mixedParticipants.items[0].participationId]'));
+    await evaluate(`detailRequests[0].resolve(Response.json({ session: mixedParticipants.session, participation: mixedParticipants.items[${index}] }))`);
+    await waitFor('detailRequests.length === 2');
+    await evaluate(`{
+      const { participationId, revision, student } = mixedParticipants.items[${index}];
+      detailRequests[1].resolve(Response.json({ participationId, revision, student, assignments: [], audit: [] }));
+    }`);
+    await waitFor(`!!document.querySelector('.details-history')`);
+    await evaluate(`document.querySelector('.participation-details .back-button').click()`);
+    await waitFor(`document.querySelectorAll('.participant-table tbody tr').length === 5`);
+    await assertParticipantSelection(0);
+    assert.equal(await evaluate(`document.activeElement === ${participantRow(index)}.querySelector('button')`), true);
+    await evaluate('detailRequests.length = 0');
+  }
+  await evaluate(`serveDetailReturn = false; document.querySelector('.clear-selection').click()`);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  console.log('PASS: full-width S02 and S03 tables, all S03 selection styles, stable columns, keyboard focus, Details isolation and return, reduced motion and both desktop sizes');
   await evaluate(`document.querySelector('tbody input').click()`);
   assert.equal(await evaluate(`participantApp.context.selections.size`), 1);
   assert.deepEqual(await selectAllState(), { checked: false, indeterminate: true, disabled: false });
@@ -422,6 +657,8 @@ try {
     [[`/api/participations/${detailId}`, 'GET', names[0]], [`/api/participations/${detailId}/history`, 'GET', names[0]]]);
   assert.match(await evaluate(`document.querySelector('.participation-details [role=status]').textContent`), /wijzigingsoverzicht laden/);
   assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Alex Example.*Geldig/);
+  assert.equal(await evaluate(`document.querySelector('.details-facts .tone-positive').textContent`), 'Geldig');
+  assert.equal(await evaluate(`document.querySelector('.details-facts .tone-warning').textContent`), 'Wacht op publicatie');
   assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Ada Example.*HTTP-001.*Eerste poging.*Ingetekend/);
   await evaluate(`detailRequests[1].resolve(Response.json({error: {code: 'resourceNotFound'}}, {status:404}));`);
   await waitFor(`document.querySelector('.participation-details [role=alert]:not([hidden])')?.textContent.includes('wijzigingsoverzicht')`);
@@ -451,6 +688,23 @@ try {
   assert.match(await evaluate(`document.querySelector('.details-history').textContent`), /nog geen beoordelaars toegewezen/);
   assert.match(await evaluate(`document.querySelector('.details-audit').textContent`), /nog geen wijzigingen/);
   assert.equal(await evaluate(`document.querySelector('.participation-details [role=alert]:not([hidden])')`), null);
+  await evaluate(`document.querySelector('.participation-details .back-button').click()`);
+  await waitFor(`!!document.querySelector('.participants tbody tr')`);
+  await evaluate(`detailRequests.length = 0; document.querySelector('tbody button').click()`);
+  await waitFor(`detailRequests.length === 1`);
+  await evaluate(`detailRequests[0].resolve(Response.json({
+    session: { ...mixedParticipants.session, startsAt: null },
+    participation: { ...mixedParticipants.items[1], student: null, assignmentValidity: 'unavailable', availableActions: [] }
+  }));`);
+  await waitFor(`detailRequests.length === 2 && !!document.querySelector('.details-current')`);
+  await evaluate(`{
+    const { participationId, revision } = mixedParticipants.items[1];
+    detailRequests[1].resolve(Response.json({ participationId, revision, student: null, assignments: [], audit: [] }));
+  }`);
+  await waitFor(`!!document.querySelector('.details-history')`);
+  assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Studentgegevens ontbreken.*Tijdstip onbekend/);
+  assert.equal(await evaluate(`document.querySelector('.details-facts .tone-warning').textContent`), 'Geldigheid onbekend');
+  assert.equal(await evaluate(`document.querySelector('.details-actions')`), null);
   await evaluate(`document.querySelector('.participation-details .back-button').click()`);
   await waitFor(`!!document.querySelector('.participants tbody tr')`);
   await evaluate(`serveDetailReturn = false`);
@@ -493,6 +747,7 @@ try {
   await waitFor(`detailRequests.length === 2 && !!document.querySelector('.details-current')`);
   assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Eli Example.*Uitgetekend/);
   assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Alex Example.*Ongeldig/);
+  assert.equal(await evaluate(`document.querySelector('.details-facts .tone-negative').textContent`), 'Ongeldig');
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.details-actions button'), button => button.textContent)`), ['Beëindigen']);
   await evaluate(`document.querySelector('.details-actions button').click()`);
   assert.match(await evaluate(`document.querySelector('dialog[open] .change-participations').textContent`), /Eli Example/);
@@ -552,8 +807,21 @@ try {
   await waitFor(`!!document.querySelector('.participants tbody')`);
   assert.match(await evaluate(`document.querySelector('.participants').textContent`), /Broninformatie onvolledig/);
   assert.equal(await evaluate(`document.querySelector('.participant-meta progress') === null`), true);
+  assert.equal(await evaluate(`document.querySelector('.participant-meta .assignment-progress .tone-warning').textContent`), 'Brongegevens onbeschikbaar');
   assert.match(await evaluate(`document.querySelector('.participants tbody').textContent`), /Brongegevens ontbreken/);
   await screenshot('s03-incomplete-source.png');
+  for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await evaluate(`{
+      const table = document.querySelector('.participant-table .session-scroll');
+      const button = table.querySelector('tbody button');
+      document.documentElement.scrollWidth <= innerWidth && table.scrollWidth <= table.clientWidth &&
+        button.getBoundingClientRect().height <= 36 &&
+        document.querySelector('.participant-source').getBoundingClientRect().bottom < innerHeight;
+    }`), true);
+    await screenshot(`poc35-s03-incomplete-${width}.png`);
+  }
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await evaluate(`document.querySelector('tbody input').click(); participantApp.context.navigate('toetsmomenten', mixedParticipants.session.sessionId)`);
   await waitFor('participantRequests.length === 5');
   await evaluate(`{ const selector = document.querySelector('#user'); selector.selectedIndex = 1; selector.dispatchEvent(new Event('change')); }`);
@@ -611,6 +879,15 @@ try {
   await waitFor(`!!document.querySelector('#session-search')`);
   assert.equal(await evaluate(`detailRequests.length`), 1);
   assert.equal(await evaluate(`document.querySelector('.participation-details') === null && !document.querySelector('#page').textContent.includes('Ada Example')`), true);
+  await evaluate(`{
+    const selector = document.querySelector('#user');
+    selector.selectedIndex = 0;
+    selector.dispatchEvent(new Event('change'));
+    mixedParticipants.session.validAssignmentCount = null;
+    participantApp.context.navigate('toetsmomenten', mixedParticipants.session.sessionId);
+  }`);
+  await waitFor(`document.querySelector('.participant-meta .assignment-progress')?.textContent === 'Voortgang onbekend'`);
+  assert.equal(await evaluate(`document.querySelector('.participant-meta progress')`), null);
   await evaluate(`participantApp.dispose()`);
   console.log('PASS: S06 HTTP routes and user header, unavailable history retry, focus return and delayed previous-domain details/history isolation');
   console.log('PASS: S03 SessionId HTTP reads, assigned/unassigned/withdrawn/resit rows, separate attempts, combined filters, explicit/visible/hidden selection, action boundaries, errors, incomplete/empty data and stale session/user isolation');

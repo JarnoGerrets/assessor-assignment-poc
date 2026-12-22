@@ -103,24 +103,27 @@ public sealed class ParticipationQueries(AssignmentDbContext context)
         return await query.AsNoTracking().ToListAsync(cancellationToken);
     }
 
-    public async Task<Dictionary<Guid, Student>> GetStudentsAsync(Guid domainId, Guid[] participationIds, CancellationToken cancellationToken)
+    public async Task<Dictionary<Guid, (Guid SessionId, Student? Student)>> GetBatchParticipantsAsync(Guid domainId, Guid[] participationIds, CancellationToken cancellationToken)
     {
         var query =
             from participation in DomainScope.Participations(context, domainId)
 
             join student in context.Students
                 on participation.StudentId equals student.StudentId
+                into students
+            from student in students.DefaultIfEmpty()
 
             where participationIds.Contains(participation.ParticipationId)
 
             select new
             {
                 participation.ParticipationId,
+                participation.SessionId,
                 Student = student
             };
 
         return await query
             .AsNoTracking()
-            .ToDictionaryAsync(x => x.ParticipationId, x => x.Student, cancellationToken);
+            .ToDictionaryAsync(x => x.ParticipationId, x => (x.SessionId, (Student?)x.Student), cancellationToken);
     }
 }

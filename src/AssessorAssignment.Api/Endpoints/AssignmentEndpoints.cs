@@ -36,7 +36,7 @@ public static class AssignmentEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> ExecuteAsync<T>(HttpContext context, AssignmentWriter writer, ParticipationQueries queries, CancellationToken cancellationToken) where T : class
+    private static async Task<IResult> ExecuteAsync<T>(HttpContext context, AssignmentBatchHandler batchHandler, ParticipationQueries queries, CancellationToken cancellationToken) where T : class
     {
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
 
@@ -51,7 +51,7 @@ public static class AssignmentEndpoints
         if (request is null || request.Items is not { Count: > 0 })
             return ApiErrors.InvalidRequest();
 
-        var commands = new List<AssignmentCommand>();
+        var commands = new List<AssignmentCommand>(request.Items.Count);
 
         foreach (var item in request.Items)
         {
@@ -68,34 +68,28 @@ public static class AssignmentEndpoints
             .Distinct()
             .ToArray();
 
-        var students = await queries.GetStudentsAsync(user.Domain.DomainId, participationIds, cancellationToken);
+        var participants = await queries.GetBatchParticipantsAsync(user.Domain.DomainId, participationIds, cancellationToken);
 
-        var results = new List<RowResult>();
-        var processed = new Dictionary<Guid, AssignmentWriteResult>();
+        var multipleSessions = participants.Values
+            .Select(x => x.SessionId)
+            .Distinct()
+            .Skip(1)
+            .Any();
 
-        for (var index = 0; index < commands.Count; index++)
+        if (multipleSessions)
+            return ApiErrors.BadRequest("invalidRequest", "All participants must belong to the same assessment session.");
+
+        var writeResults = await batchHandler.ExecuteAsync(commands, cancellationToken);
+
+        var results = new List<RowResult>(writeResults.Count);
+
+        for (var index = 0; index < writeResults.Count; index++)
         {
-            var command = commands[index];
+            var result = writeResults[index];
 
-            students.TryGetValue(command.ParticipationId, out var student);
+            participants.TryGetValue(result.ParticipationId, out var participant);
 
-            var studentRef = AssignmentMapper.MapStudent(student);
-
-            if (processed.TryGetValue(command.ParticipationId, out var existing))
-            {
-                var duplicate = existing with
-                {
-                    Status = "skipped",
-                    ErrorCode = "duplicateParticipation"
-                };
-
-                results.Add(AssignmentMapper.MapRow(index, duplicate, studentRef));
-                continue;
-            }
-
-            var result = await writer.WriteAsync(command, cancellationToken);
-
-            processed.Add(command.ParticipationId, result);
+            var studentRef = AssignmentMapper.MapStudent(participant.Student);
 
             results.Add(AssignmentMapper.MapRow(index, result, studentRef));
         }

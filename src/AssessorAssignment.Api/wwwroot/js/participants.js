@@ -1,13 +1,13 @@
 import { renderResults } from './results.js';
 import { openAssignment } from './assign.js';
 import { changeAvailability, openAssignmentChange, openParticipationChange } from './change.js';
-import { emptyState, errorState, loadingState } from './components.js';
+import { backButton, emptyState, errorState, loadingState } from './components.js';
 import { filterParticipations } from './client.js';
-import { readinessLabels, sessionTime } from './moments.js';
+import { sessionTime } from './moments.js';
 import { loadDetails } from './details.js';
+import { assignmentProgress, enrollmentStatus, statusLabel, validityStatus } from './assignment-status.js';
 
 const actionLabels = { assign: 'Toewijzen', replace: 'Beoordelaar wijzigen', terminate: 'Beëindigen' };
-const validityLabels = { valid: 'Geldig', invalid: 'Ongeldig', unavailable: 'Geldigheid onbekend' };
 const node = (tag, text, className) => {
   const result = document.createElement(tag);
   if (text !== undefined) result.textContent = text;
@@ -16,6 +16,7 @@ const node = (tag, text, className) => {
 };
 const isEnrolled = row => row.enrollmentStatus === 'enrolled';
 const selectable = row => !!row && (isEnrolled(row) || !changeAvailability([row], 'terminate'));
+const rowControls = '.participant-action-cell, a, button, input, label, select, textarea, summary, [contenteditable], [tabindex], [role="button"], [role="link"], [role="checkbox"]';
 
 /** Shared selection boundary: IDs always refer to participations, including separate attempts. */
 export function createParticipantSelection(items, selected = new Set()) {
@@ -50,20 +51,9 @@ function sessionSummary(session, items) {
   const meta = node('section', undefined, 'panel participant-meta');
   meta.dataset.sessionId = session.sessionId;
   const identity = node('div');
-  const back = node('a', 'Terug naar toetsmomenten', 'session-open'); back.href = '#toetsmomenten';
-  identity.append(back, node('h2', `${session.assessment?.code ?? 'Toetscode onbekend'} – ${session.assessment?.name ?? 'Naam onbekend'}`),
+  identity.append(node('h2', `${session.assessment?.code ?? 'Toetscode onbekend'} – ${session.assessment?.name ?? 'Naam onbekend'}`),
     node('p', `${sessionTime(session)} · ${session.domain?.name ?? 'Domein onbekend'}`, 'hint'));
-  const progress = node('div', undefined, 'participant-progress');
-  const { enrolledParticipantCount: total, validAssignmentCount: assigned, readiness } = session;
-  if (session.sourceInformation === 'complete' && ['fullyAssigned', 'partiallyAssigned', 'notAssigned'].includes(readiness) &&
-      Number.isInteger(total) && total > 0 && Number.isInteger(assigned) && assigned >= 0 && assigned <= total) {
-    const text = `${assigned} van ${total} toegewezen`;
-    const meter = node('progress'); meter.max = total; meter.value = assigned;
-    meter.setAttribute('aria-label', text);
-    progress.append(node('p', text), meter);
-  }
-  progress.append(node('span', readinessLabels[readiness] ?? readinessLabels.unavailable, `session-status ${readiness}`));
-  meta.append(identity, progress);
+  meta.append(identity, assignmentProgress(session));
   if (session.sourceInformation !== 'complete' || items.some(row => !row.student || row.assignmentValidity === 'unavailable')) {
     meta.append(node('p', 'Broninformatie onvolledig. Een deel van de gegevens ontbreekt.', 'hint participant-source'));
   }
@@ -181,7 +171,7 @@ export async function loadParticipants({ client, context, signal, exampleTools =
       new Set(items.map(row => row.participationId)).size !== items.length ||
       items.some(row => !row.participationId || row.sessionId !== sessionId)) throw new Error('De deelnemerslijst heeft een ongeldig formaat.');
   let container = node('section', undefined, 'participants');
-  container.append(sessionSummary(session, items));
+  container.append(backButton('Terug naar toetsmomenten', '#toetsmomenten'), sessionSummary(session, items));
 
   if (initialSelection) context.selections.clear();
   const selection = createParticipantSelection(items, context.selections);
@@ -215,8 +205,11 @@ export async function loadParticipants({ client, context, signal, exampleTools =
     filters = { q: search.value, assignmentFilter: status.value, assessorId: assessor.value };
     const rows = filterParticipations(items, filters);
     const hidden = selection.hidden(rows);
-    count.textContent = `${selection.selected.size} geselecteerd${hidden ? ` · ${hidden} geselecteerde deelnemer(s) buiten het huidige filter` : ''}`;
-    clear.disabled = !selection.selected.size;
+    const selectedCount = selection.selected.size;
+    count.textContent = selectedCount ? `${selectedCount} geselecteerd${hidden ? ` · ${hidden} buiten het huidige filter` : ''}`
+      : 'Selecteer deelnemers om een actie uit te voeren.';
+    clear.hidden = clear.disabled = !selectedCount;
+    buttons.hidden = !selectedCount;
     buttons.replaceChildren();
     const selected = selection.rows();
     const reasons = new Set();
@@ -238,7 +231,7 @@ export async function loadParticipants({ client, context, signal, exampleTools =
       };
       buttons.append(button);
     }
-    explanation.textContent = [...reasons].join(' ');
+    explanation.textContent = selected.length ? [...reasons].join(' ') : '';
     if (!rows.length) { results.replaceChildren(emptyState('Geen deelnemers gevonden', 'Pas de zoekopdracht of filters aan, of kies Wissen.')); return; }
     const scroll = node('div', undefined, 'session-scroll'); scroll.tabIndex = 0; scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', 'Deelnemers; horizontaal scrollbaar');
     const table = node('table'); table.append(node('caption', 'Deelnemers en actuele toewijzingen', 'sr'));
@@ -249,25 +242,40 @@ export async function loadParticipants({ client, context, signal, exampleTools =
     all.disabled = !eligible.length; all.checked = !!eligible.length && checked === eligible.length; all.indeterminate = checked > 0 && checked < eligible.length;
     all.onchange = () => { scope.assertCurrent(); selection.visible(rows, all.checked); render(); document.querySelector('#participant-select-all')?.focus(); };
     const selectHead = node('th'); selectHead.scope = 'col'; selectHead.append(all); headers.append(selectHead);
-    for (const label of ['Studentnummer', 'Naam', 'Herkansing', 'Huidige beoordelaar', 'Status / geldigheid', 'Actie']) { const th = node('th', label); th.scope = 'col'; headers.append(th); }
+    for (const label of ['Studentnummer', 'Naam', 'Herkansing', 'Huidige beoordelaar', 'Inschrijving', 'Toewijzing', 'Geldigheid', 'Actie']) { const th = node('th', label); th.scope = 'col'; headers.append(th); }
     head.append(headers); const body = node('tbody');
     for (const row of rows) {
-      const tr = node('tr'); tr.dataset.participationId = row.participationId;
-      const cell = value => { const td = node('td'); td.append(typeof value === 'string' ? document.createTextNode(value) : value); tr.append(td); };
-      const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.checked = selection.selected.has(row.participationId); checkbox.disabled = !selectable(row);
+      const { participationId } = row;
+      const canSelect = selectable(row);
+      const tr = node('tr'); tr.dataset.participationId = participationId;
+      const cell = (value, className) => { const td = node('td', undefined, className); td.append(value); tr.append(td); };
+      const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.checked = selection.selected.has(participationId); checkbox.disabled = !canSelect;
+      tr.classList.toggle('is-selectable', canSelect);
+      tr.classList.toggle('is-selected', checkbox.checked);
       checkbox.setAttribute('aria-label', `Selecteer ${row.student?.displayName ?? 'deelnemer met ontbrekende brongegevens'}`);
-      checkbox.onchange = () => { scope.assertCurrent(); selection.toggle(row.participationId, checkbox.checked); render();
-        [...results.querySelectorAll('tbody tr')].find(element => element.dataset.participationId === row.participationId)?.querySelector('input').focus(); };
+      function updateSelection(isSelected) {
+        scope.assertCurrent();
+        selection.toggle(participationId, isSelected);
+        const scrollLeft = scroll.scrollLeft;
+        render();
+        results.querySelector('.session-scroll').scrollLeft = scrollLeft;
+        [...results.querySelectorAll('tbody tr')].find(element => element.dataset.participationId === participationId)
+          ?.querySelector('input').focus({ preventScroll: true });
+      }
+      checkbox.onchange = () => updateSelection(checkbox.checked);
+      if (canSelect) {
+        tr.onclick = event => {
+          if (!tr.contains(event.target.closest(rowControls))) updateSelection(!selection.selected.has(participationId));
+        };
+      }
       cell(checkbox); cell(row.student?.studentNumber ?? 'Onbekend'); cell(row.student?.displayName ?? 'Brongegevens ontbreken'); cell(row.isResit ? 'Herkansing' : 'Nee');
       cell(row.activeAssignment ? row.activeAssignment.assessor?.displayName ?? 'Beoordelaar onbekend' : 'Geen');
-      const state = node('div');
-      state.append(node('span', row.enrollmentStatus === 'withdrawn' ? 'Uitgetekend' : row.activeAssignment ? 'Toegewezen' : 'Zonder toewijzing',
-        `session-status ${row.enrollmentStatus === 'withdrawn' ? '' : row.activeAssignment ? 'partiallyAssigned' : 'notAssigned'}`));
-      if (row.assignmentValidity !== 'notAssigned') state.append(node('small', validityLabels[row.assignmentValidity] ?? 'Geldigheid onbekend'));
-      cell(state);
+      cell(enrollmentStatus(row.enrollmentStatus));
+      cell(statusLabel(row.activeAssignment ? 'Toegewezen' : 'Zonder toewijzing'));
+      cell(validityStatus(row.assignmentValidity));
       const details = node('button', 'Details'); details.type = 'button';
-      details.onclick = () => showDetails(row.participationId);
-      cell(details); body.append(tr);
+      details.onclick = () => showDetails(participationId);
+      cell(details, 'participant-action-cell'); body.append(tr);
     }
     table.append(head, body); scroll.append(table);
     results.replaceChildren(scroll, node('p', `${rows.length} van ${items.length} deelnemers`, 'session-footer'));

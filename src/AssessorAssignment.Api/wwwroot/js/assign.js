@@ -1,5 +1,5 @@
 import { failureLabels, transferLabels } from './results.js';
-import { sessionTime } from './moments.js';
+import { assignmentDialog, assignmentPerson } from './assignment-dialog.js';
 
 export function resultMessage(result) {
   const row = result.results?.[0];
@@ -12,19 +12,18 @@ export function resultMessage(result) {
 export function openAssignment({ client, context, session, participation, onResult, trigger = document.activeElement }) {
   if (document.querySelector('dialog[open]')) return;
   const scope = context.capture();
-  const dialog = document.createElement('dialog'); dialog.className = 'assignment-dialog';
-  dialog.setAttribute('aria-labelledby', 'assignment-title');
-  const add = (tag, text) => { const el = document.createElement(tag); el.textContent = text; dialog.append(el); return el; };
-  add('h2', 'Beoordelaar toewijzen').id = 'assignment-title';
-  add('p', `${session.assessment.code} – ${session.assessment.name}`);
-  add('p', `${session.type === 'scheduled' ? 'Gepland' : 'Inlevering'} · ${sessionTime(session)}`);
-  add('p', `${participation.student.displayName} · ${participation.student.studentNumber}`);
-  const label = add('label', 'Bevoegde beoordelaar'); label.htmlFor = 'assignment-assessor';
-  const select = add('select', ''); select.id = label.htmlFor; select.disabled = true;
+  const { dialog, form, fields, status, cancel, confirm } = assignmentDialog({
+    title: 'Beoordelaar toewijzen', titleId: 'assignment-title', session, confirmText: 'Beoordelaar toewijzen',
+  });
+  const label = document.createElement('label');
+  label.htmlFor = 'assignment-assessor';
+  label.textContent = 'Beoordelaar';
+  const select = document.createElement('select');
+  select.id = label.htmlFor;
+  select.disabled = true;
+  fields.append(assignmentPerson(participation), label, select);
   select.append(new Option('Kies een beoordelaar', ''));
-  const status = add('p', 'Beoordelaars laden…'); status.setAttribute('role', 'status');
-  const cancel = add('button', 'Annuleren'); cancel.type = 'button';
-  const confirm = add('button', 'Bevestigen'); confirm.type = 'button'; confirm.className = 'primary'; confirm.disabled = true;
+  status.textContent = 'Beoordelaars laden…';
   let busy = false, closed = false, candidates;
   const close = () => { if (!closed) dialog.close(); };
   const blockBusyEscape = event => { if (busy && event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); } };
@@ -56,9 +55,10 @@ export function openAssignment({ client, context, session, participation, onResu
     }
     for (const candidate of response.items) select.append(new Option(candidate.displayName, candidate.assessorId));
     select.disabled = !response.items.length;
-    status.textContent = response.items.length ? 'Kies een beoordelaar en bevestig de toewijzing.' : 'Geen bevoegde beoordelaars beschikbaar.';
+    status.textContent = response.items.length ? '' : 'Geen bevoegde beoordelaars beschikbaar.';
   }).catch(error => { if (!closed && !scope.signal.aborted) status.textContent = `Beoordelaars laden mislukt. ${error.message}`; });
-  confirm.onclick = async () => {
+  form.onsubmit = async event => {
+    event.preventDefault();
     const candidate = candidates?.items.find(item => item.assessorId === select.value);
     if (busy || confirm.disabled || !candidate) return;
     busy = true; confirm.disabled = true; cancel.disabled = true; select.disabled = true;

@@ -397,3 +397,13 @@ S04 had drie elementen met een eigen verticale hoogtelimiet en scrolgedrag. Dat 
 | S04 met 250 deelnemers en lange namen | [Laatste deelnemer op 1366 × 600](images/poc22-scroll-after-s04-250-1366x600.png) · [1366 × 768](images/poc22-scroll-after-s04-250-1366x768.png) · [1920 × 1080](images/poc22-scroll-after-s04-250-1920x1080.png) |
 
 De browsersuites controleren de statuslabels, werkelijke aantallen, kleur, balk en SVG, inclusief uitzonderingen en stabiele maatvoering. Voor S04 tellen ze de elementen met daadwerkelijke verticale overflow op basis van afmetingen en computed styles. De proef met 250 deelnemers gebruikt gecontroleerde browserdata. De test wijzigt de laatste deelnemer met het toetsenbord, herberekent met behoud van keuze en scrollpositie en controleert de bereikbaarheid van de actieknoppen.
+
+##### Muiswiel boven een studentenrij
+
+De reproductie op de oudere preview liet zien dat de deelnemerstabel met 25 rijen 1158 CSS-pixels hoog was binnen een wrapper van circa 200 pixels. Die wrapper combineerde een maximale hoogte met `overflow: auto` en nam het muiswiel over. Bij een wielstap van 165 pixels bleef de centrale scrollpositie staan en verschoof uitsluitend de binnenste tabel.
+
+De uitklapbare sectie bevat nu rechtstreeks de volledige tabel met 3, 25 of 250 rijen. De wrappers van de sectie laten de inhoud door en groeien mee. De buitenste grid begrenst de dialoog en houdt de kop en actievoet zichtbaar. Alleen het middengedeelte is een verticale scrollcontainer. Het achtergrondscherm reserveert tijdens de dialoog geen scrollbarstrook.
+
+De browsertest stuurt muiswielinvoer boven een studentnaam, controleert dat de rij en de beoordelaarstabel evenveel bewegen en verifieert dat de kop, actievoet en achtergrond op hun plaats blijven. De test meet ook de berekende overflow en probeert de afzonderlijke scrollposities binnen het formulier te verplaatsen.
+
+[Reproductie op de oudere preview](images/poc22-wheel-before-s04-25-1366.png) · [Volledige dialoog na de correctie op 1366 × 768](images/poc22-wheel-after-s04-25-1366.png) · [Drie deelnemers op 1920 × 1080](images/poc22-scroll-after-s04-3-1920.png) · [Laatste rijen bij 250 deelnemers op 1366 × 600](images/poc22-scroll-after-s04-250-1366x600.png)

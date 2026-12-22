@@ -775,6 +775,69 @@ try {
     .filter(element => element.clientHeight > 0 && element.scrollHeight > element.clientHeight + 1 &&
       ['auto', 'scroll', 'overlay'].includes(getComputedStyle(element).overflowY))
     .map(element => element.className)`);
+  const checkBulkWheel = async count => {
+    assert.deepEqual(await bulkScrollAreas(), ['assignment-dialog-body']);
+    const flow = await evaluate(`(() => {
+      const dialog = document.querySelector('.bulk-dialog');
+      const middle = dialog.querySelector('.assignment-dialog-body');
+      const table = dialog.querySelector('table.bulk-participants');
+      const ancestors = [];
+      for (let element = table.tBodies[0]; element !== middle; element = element.parentElement) {
+        const { overflowX, overflowY, maxHeight, maxBlockSize } = getComputedStyle(element);
+        ancestors.push([element.tagName, overflowX, overflowY, maxHeight, maxBlockSize]);
+      }
+      const independent = [...dialog.querySelectorAll('form, details, div, table, tbody, ul')]
+        .filter(element => element !== middle && element.clientHeight > 0 && element.scrollHeight > element.clientHeight + 1)
+        .map(element => {
+          const top = element.scrollTop;
+          element.scrollTop = top + 1;
+          const moved = element.scrollTop !== top;
+          element.scrollTop = top;
+          return moved ? element.tagName + '.' + element.className : null;
+        }).filter(Boolean);
+      return { ancestors, independent, rows: table.tBodies[0].rows.length,
+        lastRowFits: table.rows[table.rows.length - 1].getBoundingClientRect().bottom <= table.getBoundingClientRect().bottom + 1,
+        centered: Math.abs(dialog.getBoundingClientRect().left + dialog.getBoundingClientRect().right - innerWidth) <= 2 };
+    })()`);
+    assert.equal(flow.rows, count);
+    assert.equal(flow.lastRowFits, true);
+    assert.equal(flow.centered, true, 'the page scrollbar must not leave a separate gutter');
+    assert.deepEqual(flow.independent, []);
+    assert.ok(flow.ancestors.every(([, x, y, height, block]) =>
+      x === 'visible' && y === 'visible' && height === 'none' && block === 'none'), JSON.stringify(flow.ancestors));
+
+    await evaluate(`document.querySelector('.bulk-participants tbody tr').scrollIntoView({ block: 'center' })`);
+    const point = await evaluate(`(() => {
+      for (const cell of document.querySelectorAll('.bulk-participants tbody td:nth-child(2)')) {
+        const bounds = cell.getBoundingClientRect();
+        const x = bounds.left + bounds.width / 2;
+        const y = bounds.top + bounds.height / 2;
+        if (document.elementFromPoint(x, y)?.closest('td') === cell) {
+          window.bulkWheelRow = cell.parentElement;
+          return { x, y };
+        }
+      }
+    })()`);
+    assert.ok(point, 'the physical wheel event must hit a student row');
+    const layout = () => evaluate(`(() => {
+      const middle = document.querySelector('.bulk-dialog .assignment-dialog-body');
+      return { top: middle.scrollTop, max: middle.scrollHeight - middle.clientHeight, page: window.scrollY,
+        assessor: document.querySelector('.bulk-assessors').getBoundingClientRect().top,
+        student: window.bulkWheelRow.getBoundingClientRect().top,
+        heading: document.querySelector('.bulk-dialog .assignment-dialog-heading').getBoundingClientRect().top,
+        footer: document.querySelector('.bulk-dialog .assignment-dialog-actions').getBoundingClientRect().bottom };
+    })()`);
+    const before = await layout();
+    const deltaY = before.max - before.top > 2 ? 80 : -80;
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: 0, deltaY });
+    await waitFor(`Math.abs(document.querySelector('.bulk-dialog .assignment-dialog-body').scrollTop - ${before.top}) > 2`);
+    const after = await layout();
+    const delta = after.top - before.top;
+    assert.equal(Math.sign(delta), Math.sign(deltaY));
+    assert.ok(Math.abs((after.assessor - before.assessor) + delta) < 1, 'assessor table scrolls with the student rows');
+    assert.ok(Math.abs((after.student - before.student) + delta) < 1, 'student row follows only the central scroll position');
+    assert.deepEqual([after.heading, after.footer, after.page], [before.heading, before.footer, before.page]);
+  };
   assert.deepEqual(await bulkHeaders(), ['Beoordelaar', 'Verdeling']);
   assert.equal(await bulkContext(), '2 geselecteerde deelnemers');
   assert.equal(await evaluate(`document.querySelector('.bulk-roster .disclosure-note') === null &&
@@ -1003,6 +1066,11 @@ try {
       roster.children.length === 25 && roster.scrollHeight === roster.clientHeight &&
         confirm.getBoundingClientRect().bottom < innerHeight && !confirm.disabled;
     }`), true);
+    if (width === 1366) {
+      await checkBulkWheel(25);
+      await evaluate(`document.querySelector('.bulk-details summary').scrollIntoView({ block: 'center' })`);
+      await screenshot('poc22-wheel-after-s04-25-1366.png');
+    }
     await evaluate(`document.querySelector('.bulk-details summary').scrollIntoView({ block: 'start' })`);
     await screenshot(`poc22-scroll-after-s04-25-${width}.png`);
   }
@@ -1041,13 +1109,15 @@ try {
   await evaluate(`document.querySelector('.bulk-tools input').value = ''; document.querySelector('.bulk-tools input').oninput()`);
   for (const [width, height] of [[1366, 768], [1920, 1080], [1366, 600]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-    assert.equal(await evaluate(`{
+    const layout = await evaluate(`{
       const list = document.querySelector('.bulk-participants');
       const body = document.querySelector('.assignment-dialog-body');
       const actions = document.querySelector('.assignment-dialog-actions');
-      list.scrollHeight === list.clientHeight && list.scrollWidth === list.clientWidth &&
-        body.scrollWidth === body.clientWidth && actions.getBoundingClientRect().bottom < innerHeight;
-    }`), true);
+      ({ tableHeightOverflow: list.scrollHeight - list.clientHeight, tableWidthOverflow: list.scrollWidth - list.clientWidth,
+        bodyWidthOverflow: body.scrollWidth - body.clientWidth, footerBottom: actions.getBoundingClientRect().bottom });
+    }`);
+    assert.ok(layout.tableHeightOverflow <= 1 && layout.tableWidthOverflow <= 1 &&
+      layout.bodyWidthOverflow <= 1 && layout.footerBottom < height, JSON.stringify(layout));
     assert.deepEqual(await bulkScrollAreas(), ['assignment-dialog-body']);
     if (height === 600) {
       await evaluate(`document.querySelector('.bulk-participants tbody tr:last-child select').focus()`);
@@ -1123,6 +1193,7 @@ try {
   for (const [width, height] of [[1366, 600], [1366, 768], [1920, 1080]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     assert.deepEqual(await bulkScrollAreas(), ['assignment-dialog-body']);
+    if (height === 600) await checkBulkWheel(250);
     await evaluate(`document.querySelector('.assignment-dialog-body').scrollTop = 0`);
     const frame = await bulkFrame();
     assert.ok(frame[0][0] >= 0 && frame[1][1] <= height);
@@ -1180,6 +1251,10 @@ try {
   await waitFor(`document.querySelectorAll('.bulk-participants select').length === 3 &&
     getComputedStyle(document.querySelector('.bulk-roster summary svg:last-child')).transform === 'matrix(-1, 0, 0, -1, 0, 0)'`);
   assert.deepEqual(await bulkScrollAreas(), []);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 600, deviceScaleFactor: 1, mobile: false });
+  await checkBulkWheel(3);
+  await screenshot('poc22-wheel-after-s04-3-1366x600.png');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
   await screenshot('poc22-scroll-after-s04-3-1920.png');
   await evaluate(`document.querySelector('.bulk-dialog .primary').click()`);
   await waitFor(`!document.querySelector('dialog') && document.querySelector('.bulk-interrupted')`);
@@ -1194,7 +1269,7 @@ try {
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS: POC-22 filtered remaining scope, explicit selection, eligibility, manual edits and reset, cancellation, mixed result and targeted recovery, group success, layout and domain change');
   console.log('PASS: POC-22 context-dependent tables, scope disclosure, row and checkbox selection, confirmation and compact/expanded layouts');
-  console.log('PASS: S04 single scroll region, pinned heading and footer, keyboard editing to the last of 250 participants and scroll position retention');
+  console.log('PASS: S04 wheel over student rows with 3, 25 and 250 participants, single scroll position, pinned heading and footer, keyboard editing and scroll position retention');
 } finally {
   socket?.close();
   browser.kill();

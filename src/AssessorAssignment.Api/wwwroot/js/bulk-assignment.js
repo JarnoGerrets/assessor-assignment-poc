@@ -126,10 +126,9 @@ export function openBulkAssignment({ client, context, session, participations, s
   scrollArea.setAttribute('aria-label', 'Deelnemers en verdeling');
   const controls = node('fieldset', undefined, 'bulk-controls');
   const legend = node('legend', 'Selecteer beoordelaars', 'sr');
-  const assessorList = node('div', undefined, 'bulk-table bulk-assessors');
   const assessorTable = tableWithHeaders(showExisting ? ['Beoordelaar', 'Bestaand', 'Nieuw', 'Totaal'] : ['Beoordelaar', 'Verdeling']);
+  assessorTable.className = 'bulk-table bulk-assessors';
   const assessorBody = assessorTable.createTBody();
-  assessorList.append(assessorTable);
   const balance = node('input');
   balance.type = 'checkbox';
   balance.checked = snapshot.complete;
@@ -137,7 +136,7 @@ export function openBulkAssignment({ client, context, session, participations, s
   const balanceLabel = node('label', undefined, 'bulk-balance');
   balanceLabel.append(balance, 'Houd rekening met bestaande toewijzingen');
   balanceLabel.hidden = !showExisting;
-  controls.append(legend, assessorList, balanceLabel);
+  controls.append(legend, assessorTable, balanceLabel);
 
   const progress = node('p', undefined, 'bulk-progress');
   progress.setAttribute('role', 'status');
@@ -151,12 +150,11 @@ export function openBulkAssignment({ client, context, session, participations, s
   const reset = node('button', 'Opnieuw evenredig verdelen');
   reset.type = 'button';
   tools.append(search, reset);
-  const list = node('div', undefined, 'bulk-table bulk-participants');
   const participantTable = tableWithHeaders(['Studentnummer', 'Studentnaam', 'Voorgestelde beoordelaar']);
+  participantTable.className = 'bulk-table bulk-participants';
   participantTable.setAttribute('aria-label', 'Individuele verdeling');
   const participantBody = participantTable.createTBody();
-  list.append(participantTable);
-  distributionContent.append(tools, list);
+  distributionContent.append(tools, participantTable);
   fields.append(scopeSummary(participations, scopeKind, snapshot), controls, status, details);
   confirm.parentElement.prepend(progress);
   controls.hidden = details.hidden = true;

@@ -86,7 +86,9 @@ function resultTable(rows, command, labelledBy, checkboxFor) {
   scroll.setAttribute('aria-labelledby', labelledBy);
   const table = node('table');
   const head = table.createTHead().insertRow();
-  const assessors = rows.map(row => confirmedAssessors(row, command));
+  const proposed = command?.bulk && rows.some(row => row.student && matchesCommand(row, command) && row.status !== 'processed');
+  const assessors = rows.map(row => proposed && row.student && matchesCommand(row, command) ?
+    command.assessors[row.rowIndex] : confirmedAssessors(row, command));
   const previous = assessors.some(row => row.previous);
   const next = assessors.some(row => row.next);
   const registration = rows.some(row => row.status !== 'failed');
@@ -94,7 +96,7 @@ function resultTable(rows, command, labelledBy, checkboxFor) {
   for (const label of [
     ...(checkboxFor ? ['Selecteren'] : []), 'Student',
     ...(previous ? [command.kind === 'terminate' ? 'Beoordelaar' : 'Vorige beoordelaar'] : []),
-    ...(next ? [command.kind === 'assign' ? 'Beoordelaar' : 'Nieuwe beoordelaar'] : []),
+    ...(next ? [proposed ? 'Bevestigde keuze' : command.kind === 'assign' ? 'Beoordelaar' : 'Nieuwe beoordelaar'] : []),
     ...(registration ? ['Registratie'] : []), ...(reasons ? ['Reden'] : []),
     registration ? 'Externe overdracht' : 'Bestaande overdracht',
   ]) {
@@ -126,7 +128,8 @@ function resultTable(rows, command, labelledBy, checkboxFor) {
 }
 
 /** Render the acknowledged result, with names from the matching confirmed rows. */
-export function renderResults({ result, command, context, onReturn, onRecover, returnLabel = 'Terug naar deelnemers', onHandoff = onReturn }) {
+export function renderResults({ result, command, context, onReturn, onRecover, returnLabel = 'Terug naar deelnemers',
+  onHandoff = onReturn, recoverMultiple = false }) {
   const scope = context.capture();
   const { totalSubmitted, processedCount, failedCount, unchangedCount, skippedCount } = result.summary;
   const singleSuccess = totalSubmitted === 1 && processedCount === 1;
@@ -170,8 +173,10 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
   function update() {
     const count = selection.selected.size;
     if (recover) {
-      recover.hidden = count !== 1;
-      recover.disabled = busy || count !== 1;
+      const available = !!count && (count === 1 || recoverMultiple);
+      recover.hidden = !available;
+      recover.disabled = busy || !available;
+      recover.textContent = count > 1 ? 'Geselecteerde deelnames opnieuw beoordelen' : 'Geselecteerde deelname opnieuw beoordelen';
     }
     if (handoff) {
       handoff.hidden = !count;

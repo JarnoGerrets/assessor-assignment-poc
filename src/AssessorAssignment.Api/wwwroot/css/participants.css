@@ -28,6 +28,8 @@
 .participant-meta{display:flex;justify-content:space-between;align-items:center;gap:12px 24px;flex-wrap:wrap;padding:12px var(--assignment-inset);margin-bottom:var(--assignment-gap)}
 .participant-meta h2{margin:0 0 2px;font-size:20px}
 .participant-meta p{margin:0}
+.participant-meta-progress{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+.participant-meta-progress button{min-height:var(--assignment-control-height);padding:6px 12px;font-size:14px}
 .participant-source{width:100%}
 .participants .session-filters{margin:12px 0}
 .participant-toolbar{display:flex;align-items:start;gap:14px;flex-wrap:wrap;margin:18px 0}
@@ -77,6 +79,42 @@
 .assignment-dialog fieldset{margin:0;padding:0;border:0;min-width:0}
 .assignment-dialog legend{font-size:14px;font-weight:600;margin-bottom:6px}
 .assignment-dialog :is(input[type=checkbox],input[type=radio]){accent-color:var(--purple)}
+.bulk-dialog{width:min(880px,calc(100vw - 32px))}
+.bulk-dialog .assignment-dialog-fields{display:grid;gap:10px}
+.bulk-scope p,.bulk-progress,.bulk-interrupted p{margin:0}
+.bulk-scope p{margin-top:3px}
+.bulk-scroll{overflow:auto;border:1px solid var(--line);border-radius:7px;scroll-padding-top:42px}
+.bulk-scroll table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%;text-align:left;font-size:14px}
+.bulk-scroll :is(th,td){padding:7px 10px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.bulk-scroll tbody tr:last-child td{border-bottom:0}
+.bulk-scroll thead th{position:sticky;top:0;z-index:1;background:#eeedf7}
+.bulk-assessors{max-height:210px}
+.bulk-assessors tr{position:relative}
+.bulk-assessors :is(th,td){padding-block:5px}
+.bulk-assessors :is(th,td):not(:first-child){width:5.5rem;text-align:right;font-variant-numeric:tabular-nums}
+.bulk-assessors td:last-child{font-weight:600}
+.bulk-assessors tbody tr:hover{background:#f4f1fb}
+.bulk-assessors .is-selected{background:#eee5f8}
+.bulk-assessors .is-selected:hover{background:#e8dcf7}
+.bulk-dialog .bulk-assessors label,.bulk-dialog .bulk-balance{display:flex;align-items:center;gap:8px;cursor:pointer}
+.bulk-assessors label::after{position:absolute;inset:0;content:''}
+.bulk-dialog :is(.bulk-assessors,.bulk-balance) input{flex:none;width:17px;height:17px;margin:0}
+.bulk-dialog .bulk-balance{margin-top:10px;font-size:14px}
+.bulk-dialog .assignment-dialog-status{margin:0}
+.bulk-progress{margin-right:auto;align-self:center;color:var(--purple);font-size:14px;font-weight:600}
+.bulk-progress:empty{display:none}
+.bulk-details{border-top:1px solid var(--line);padding-top:10px}
+.bulk-details summary{cursor:pointer;color:var(--purple);font-weight:600}
+.bulk-tools{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin:10px 0}
+.bulk-tools input{width:min(16rem,100%);border:1px solid #9695b0;border-radius:7px;padding:7px 10px;font:inherit}
+.bulk-tools button{font-size:14px;padding:7px 10px}
+.bulk-participants{max-height:min(26dvh,290px)}
+.bulk-participants td{padding-block:4px}
+.bulk-participants th:first-child{width:8rem}
+.bulk-participants th:last-child{width:44%}
+.bulk-dialog .bulk-participants select{min-width:0;min-height:34px;margin:0;padding:4px 8px;text-overflow:ellipsis}
+.bulk-interrupted{margin-bottom:var(--assignment-gap)}
+.bulk-interrupted button{margin-top:8px}
 .assignment-person{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:12px;padding:8px 10px;background:#f6f5fb;border-radius:7px;overflow-wrap:anywhere}
 .assignment-person:has(> :only-child){grid-template-columns:minmax(0,1fr)}
 .assignment-dialog-fields > .assignment-person{margin-bottom:var(--assignment-gap)}

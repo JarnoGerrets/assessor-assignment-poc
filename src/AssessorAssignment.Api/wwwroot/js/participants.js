@@ -1,5 +1,6 @@
 import { renderResults } from './results.js';
 import { openAssignment } from './assign.js';
+import { assignmentScope, openBulkAssignment } from './bulk-assignment.js';
 import { changeAvailability, openAssignmentChange, openParticipationChange } from './change.js';
 import { backButton, emptyState, errorState, loadingState } from './components.js';
 import { filterParticipations } from './client.js';
@@ -42,18 +43,21 @@ export function actionAvailability(rows, action) {
   if (action === 'replace') return changeAvailability(rows, 'change');
   if (action === 'terminate') return changeAvailability(rows, action);
   if (rows.some(row => row.enrollmentStatus !== 'enrolled')) return 'Toewijzen kan alleen bij ingetekende studenten.';
-  if (action === 'assign' && (rows.length !== 1 || rows[0].activeAssignment)) return 'Kies voor toewijzen één deelnemer zonder beoordelaar.';
+  if (action === 'assign' && rows.some(row => row.activeAssignment)) return 'Kies voor toewijzen alleen deelnemers zonder beoordelaar.';
   if (rows.some(row => !row.availableActions?.includes(action))) return 'Toewijzen is voor deze selectie niet beschikbaar.';
   return '';
 }
 
-function sessionSummary(session, items) {
+function sessionSummary(session, items, remainingAction) {
   const meta = node('section', undefined, 'panel participant-meta');
   meta.dataset.sessionId = session.sessionId;
   const identity = node('div');
   identity.append(node('h2', `${session.assessment?.code ?? 'Toetscode onbekend'} – ${session.assessment?.name ?? 'Naam onbekend'}`),
     node('p', `${sessionTime(session)} · ${session.domain?.name ?? 'Domein onbekend'}`, 'hint'));
-  meta.append(identity, assignmentProgress(session));
+  const progress = node('div', undefined, 'participant-meta-progress');
+  progress.append(assignmentProgress(session));
+  if (remainingAction) progress.append(remainingAction);
+  meta.append(identity, progress);
   if (session.sourceInformation !== 'complete' || items.some(row => !row.student || row.assignmentValidity === 'unavailable')) {
     meta.append(node('p', 'Broninformatie onvolledig. Een deel van de gegevens ontbreekt.', 'hint participant-source'));
   }
@@ -77,7 +81,7 @@ function exampleResults(scope) {
   return examples;
 }
 
-export async function loadParticipants({ client, context, signal, exampleTools = false, initialFilters = {}, initialSelection }) {
+export async function loadParticipants({ client, context, signal, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
   let filters = initialFilters;
   const sessionId = context.sessionId;
   const scope = { ...context.capture(), client, context, onResult: async (result, message, command, participationId) => {
@@ -89,7 +93,7 @@ export async function loadParticipants({ client, context, signal, exampleTools =
       const refresh = async () => {
         let destination;
         try {
-          destination = await returnToOrigin([]);
+          destination = await returnToOrigin([], undefined, command?.bulk ? command : undefined);
         } catch (error) {
           if (scope.signal.aborted) return;
           destination = errorState(error, event => {
@@ -109,11 +113,22 @@ export async function loadParticipants({ client, context, signal, exampleTools =
     const screen = renderResults({ result, command, context, onReturn: returnToOrigin,
       returnLabel: participationId ? 'Terug naar deelname' : undefined,
       onHandoff: participationId ? null : returnToParticipants,
+      recoverMultiple: command?.bulk,
       onRecover: async (ids, trigger) => {
         scope.assertCurrent();
         const current = await client.getParticipations(sessionId);
         scope.assertCurrent();
-        const row = current.items.find(item => item.participationId === ids[0]);
+        const freshRows = checkSnapshot(current, sessionId);
+        if (command?.bulk && ids.length > 1) {
+          const rows = ids.map(id => freshRows.find(item => item.participationId === id));
+          const reason = actionAvailability(rows, 'assign');
+          if (reason) throw new Error(reason);
+          openBulkAssignment({ client, context, session: current.session, participations: rows, trigger,
+            snapshot: assignmentScope(current.session, freshRows, scope.user), onResult: scope.onResult,
+            intended: new Map(command.items.map(item => [item.participationId, item.assessorId])) });
+          return;
+        }
+        const row = freshRows.find(item => item.participationId === ids[0]);
         if (command && command.kind !== 'assign') {
           const previous = command.items.find(item => item.participationId === ids[0]);
           if (!row?.activeAssignment || row.activeAssignment.assignmentId !== previous?.expectedActiveAssignmentId) {
@@ -140,8 +155,9 @@ export async function loadParticipants({ client, context, signal, exampleTools =
     focus.focus();
     return screen;
   }
-  async function returnToParticipants(ids, focusId) {
-    const fresh = await loadParticipants({ client, context, signal, exampleTools, initialFilters: filters, initialSelection: ids });
+  async function returnToParticipants(ids, focusId, pendingCommand) {
+    const fresh = await loadParticipants({ client, context, signal, exampleTools, initialFilters: filters,
+      initialSelection: ids, interrupted: pendingCommand });
     show(fresh);
     if (focusId) {
       [...fresh.querySelectorAll('tbody tr')].find(row => row.dataset.participationId === focusId)
@@ -166,12 +182,41 @@ export async function loadParticipants({ client, context, signal, exampleTools =
   }
   const response = await client.getParticipations(sessionId, {}, { signal });
   scope.assertCurrent();
-  const { session, items } = response;
-  if (session?.sessionId !== sessionId || !Array.isArray(items) || response.totalCount !== items.length ||
-      new Set(items.map(row => row.participationId)).size !== items.length ||
-      items.some(row => !row.participationId || row.sessionId !== sessionId)) throw new Error('De deelnemerslijst heeft een ongeldig formaat.');
+  const { session } = response;
+  const items = checkSnapshot(response, sessionId);
+  const snapshot = assignmentScope(session, items, scope.user);
+  function openBulk(participations, trigger, intended) {
+    scope.assertCurrent();
+    openBulkAssignment({ client, context, session, participations, snapshot, onResult: scope.onResult, trigger, intended });
+  }
+  let remainingAction;
+  if (snapshot.remaining.length) {
+    remainingAction = node('button', snapshot.retained ? 'Resterende deelnemers toewijzen' : 'Alle deelnemers toewijzen', 'primary');
+    remainingAction.type = 'button';
+    remainingAction.onclick = () => openBulk(snapshot.remaining, remainingAction);
+  }
   let container = node('section', undefined, 'participants');
-  container.append(backButton('Terug naar toetsmomenten', '#toetsmomenten'), sessionSummary(session, items));
+  container.append(backButton('Terug naar toetsmomenten', '#toetsmomenten'), sessionSummary(session, items, remainingAction));
+  if (interrupted) {
+    const panel = node('div', undefined, 'panel bulk-interrupted');
+    const requested = new Map(interrupted.items.map(item => [item.participationId, item]));
+    const outstanding = items.filter(row => {
+      const request = requested.get(row.participationId);
+      return request && request.expectedRevision === row.revision && !actionAvailability([row], 'assign');
+    });
+    const recorded = items.filter(row => requested.get(row.participationId)?.assessorId &&
+      requested.get(row.participationId).assessorId === row.activeAssignment?.assessor?.assessorId).length;
+    const changed = requested.size - outstanding.length - recorded;
+    panel.append(node('p', `${recorded} volgens opdracht toegewezen · ${outstanding.length} open${changed ? ` · ${changed} gewijzigd of niet beschikbaar` : ''}`));
+    if (outstanding.length) {
+      const review = node('button', 'Openstaande deelnames opnieuw beoordelen');
+      review.type = 'button';
+      review.onclick = () => openBulk(outstanding, review,
+        new Map(outstanding.map(row => [row.participationId, requested.get(row.participationId).assessorId])));
+      panel.append(review);
+    }
+    container.append(panel);
+  }
 
   if (initialSelection) context.selections.clear();
   const selection = createParticipantSelection(items, context.selections);
@@ -223,7 +268,8 @@ export async function loadParticipants({ client, context, signal, exampleTools =
       button.onclick = () => {
         scope.assertCurrent();
         if (action === 'assign') {
-          openAssignment({ client, context, session, participation: selected[0], onResult: scope.onResult, trigger: button });
+          if (selected.length > 1) openBulk(selected, button);
+          else openAssignment({ client, context, session, participation: selected[0], onResult: scope.onResult, trigger: button });
         } else {
           const kind = action === 'replace' ? 'change' : action;
           openAssignmentChange({ client, context, session, participations: selected, kind, onResult: scope.onResult, trigger: button });
@@ -284,4 +330,13 @@ export async function loadParticipants({ client, context, signal, exampleTools =
   search.oninput = render; status.onchange = render; assessor.onchange = render;
   form.onreset = event => { event.preventDefault(); search.value = ''; status.value = ''; assessor.value = ''; render(); search.focus(); };
   render(); return container;
+}
+
+function checkSnapshot({ session, items, totalCount }, sessionId) {
+  if (session?.sessionId !== sessionId || !Array.isArray(items) || totalCount !== items.length ||
+      items.some(row => typeof row?.participationId !== 'string' || !row.participationId || row.sessionId !== sessionId) ||
+      new Set(items.map(row => row.participationId.toLowerCase())).size !== items.length) {
+    throw new Error('De deelnemerslijst heeft een ongeldig formaat.');
+  }
+  return items;
 }

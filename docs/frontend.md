@@ -305,3 +305,48 @@ Chromium checks cover no selection, one selection, adjacent and separated select
 | S08 context and relevant recovery | Individual assignment, replacement, correction and termination, group success, partial failure, full failure, unchanged and skipped rows remain covered. Recovery actions appear after an eligible failed row is selected. |
 | Desktop sizes, scenarios and screenshots | Chromium was inspected at 1366×768 and 1920×1080 before and after, with a second review of the revised screens. At 1366×768 the S03 example's four participant rows are visible. Scrolling the large modal selection or both expanded S06 timelines remains vertical. |
 | Regression, contract and documentation | Existing command, revision, audit, scope and selection assertions are retained, including the select-all fix. Only the presentation and browser checks changed. Bulk assignment is tracked in #34. |
+## S04 groepsverdeling · POC-22
+
+Open in S03 **Toewijzen** bij een expliciete selectie van meerdere open deelnames. Bij precies één geselecteerde deelname opent de individuele S04. De actie naast de voortgang heet **Alle deelnemers toewijzen** als er geen actieve relatie is, of **Resterende deelnemers toewijzen** zodra een actieve relatie behouden blijft. De knop gebruikt de volledige ongefilterde momentopname en verschijnt alleen bij voldoende brongegevens en minstens één open toewijsbare deelname. De bestaande voortgang meet geldige toewijzingen. Voor bulk telt een ongeldige actieve relatie als bestaande relatie en wordt deze uitgesloten van de opdracht. [Issue #34](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/34)
+
+De brede S04-dialoog gebruikt de bestaande toetscontext en vaste actievoet. Vóór bevestiging ziet de gebruiker het aantal betrokken deelnemers en behouden relaties. De kandidaatselectie toont bestaande, nieuwe en totale aantallen per beoordelaar. De uitklapbare deelnemerslijst kan worden doorzocht op nummer en naam. Zoeken verandert alleen de weergave. Een handmatige keuze verandert alleen de betreffende regel. Herberekening behoudt geldige handmatige keuzes. Deselecteren met handmatige toewijzingen en **Opnieuw evenredig verdelen** vragen bevestiging voordat keuzes vervallen.
+
+### Verdeelmethoden
+
+- **Houd rekening met bestaande toewijzingen** staat standaard aan bij een betrouwbare momentopname. De startlast per geselecteerde beoordelaar is het aantal actieve relaties binnen hetzelfde toetsmoment en domein. Met 10 bestaande toewijzingen bij de eerste beoordelaar, nul bij de tweede en 20 nieuwe deelnemers stelt S04 respectievelijk 5 en 15 nieuwe toewijzingen voor.
+- Met de optie uit begint iedere beoordelaar op nul voor de berekening. De kolommen **Bestaand** en **Totaal** blijven de bekende aantallen tonen. Bij gelijke geschiktheid gaat 5 over 2 naar 3 en 2 en gaat 2 over 3 naar 1, 1 en 0.
+
+`distribute.js` houdt de handmatige keuzes vast en berekent de rest zonder DOM of HTTP. Voor iedere open deelname volgt het algoritme de geldige kandidaten en eventuele verplaatsingen van eerdere automatische keuzes. Het wijst toe via de bereikbare beoordelaar met de laagste last. Zo blijft het aantal verdeelde deelnemers maximaal en wordt de som van de kwadraten van de resulterende aantallen geminimaliseerd. Een stabiele volgorde op deelname- en beoordelaar-ID maakt de uitkomst reproduceerbaar. Verschillende bevoegdheden of bestaande aantallen kunnen gelijke totalen onmogelijk maken. De getallen drukken deelnemersaantallen uit.
+
+### Validatie en herstel
+
+S04 vraagt kandidaten en actuele revisies per deelname op. Een deelname zonder geschikte geselecteerde beoordelaar blijft open en blokkeert bevestiging. Als de volledige momentopname onvoldoende zeker is, verdwijnt de globale actie. Een expliciete selectie kan verder met geldige kandidaten en revisies, met de bestaande aantallen als onbekend. Annuleren, selecteren en aanpassen voeren alleen leesacties uit.
+
+Bevestiging stuurt één `POST /api/assignments` met `participationId`, `assessorId` en `expectedRevision` per rij. De bestaande client levert de gebruikerscontext en de idempotentiesleutel. S08 koppelt de bevestigde keuze via de rij-index en deelname aan de verwerking. Registratie en externe overdracht hebben afzonderlijke statussen. Bij uitval vraagt herstel actuele gegevens en een nieuwe bevestiging voor geselecteerde mislukte regels. Bij een onderbroken antwoord haalt S03 de actuele deelnemers op. Alleen open deelnames met de oorspronkelijk bevestigde revisie komen daarbij voor herstel in aanmerking. Bij een nieuw bevestigde herstelopdracht maakt de client een nieuwe idempotentiesleutel aan.
+
+Live gebruik vereist de bestaande gescopeerde lijst- en kandidaatroutes en de bulkverwerking met rijresultaten uit issue #33. De voorbeeldadapter en gecontroleerde HTTP-browsertransporten dekken de gebruikersflow. De live integratievalidatie volgt zodra #33 beschikbaar is. [HTTP-contract](http-api.md) · [Issue #33](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/33)
+
+### Handmatig testen
+
+1. Draai `python tools/preview_frontend.py` en open <http://127.0.0.1:8765/?adapter=examples#toetsmomenten>. Kies **Demo Technology** en open **DEMO-BULK – Deelnemersverdeling**. Er zijn 30 ingetekende deelnemers, één uitgetekende deelnemer, vijf bestaande toewijzingen en vier kandidaten.
+2. Filter op **Toegewezen** en open **Resterende deelnemers toewijzen**. De dialoog toont 25 deelnemers en vijf behouden toewijzingen. Selecteer de vier beoordelaars. Vergelijk de kolommen **Nieuw** en **Totaal** met de verdeeloptie aan en uit.
+3. Open **Individuele verdeling bekijken en aanpassen**. Zoek op `Schoenmakers`, wijzig een beoordelaar en controleer de tellingen. Wijzig de verdeeloptie en controleer dat de handmatige keuze behouden blijft. Test deselecteren en **Opnieuw evenredig verdelen** met beide antwoorden op de bevestigingsvraag.
+4. Annuleer en controleer de ongewijzigde voortgang. Wis de filters, selecteer twee open deelnames en klik **Toewijzen**. Bevestig en controleer S08, de resterende groep en de historie in **Details**. Doorloop ook de globale actie tot alle 30 deelnemers toegewezen zijn.
+5. Draai `node tools/validate_assignment_browser.mjs` tegen de preview voor reproduceerbare gedeeltelijke verwerking, herstel van één mislukte rij, een verloren antwoord en domeinwisseling tijdens kandidaatladen. De browser schrijft de screenshots naar `.artifacts/frontend/`.
+
+### Acceptatie en beeldmateriaal
+
+| Criterium van #34 | Controle |
+|---|---|
+| Eén beoordelaar en stabiele, evenredige verdeling | Unittests voor 1 over 1, meerdere over 1, 5 over 2, 2 over 3, 25 over 3, 100 over 4 en kandidaten per deelname. |
+| Individueel aanpassen, tellen en valideren zonder schrijfacties | Browser controleert geïsoleerde handmatige wijzigingen, live totalen, zoeken, geblokkeerde bevestiging en annuleren zonder POST. |
+| Eén mislukte rij en gericht herstel via S08 | Browser en adapter controleren één mislukte rij, een nieuwe sleutel voor herstel en behouden succesvolle rijen. |
+| Dynamische actie met volledige reikwijdte | Browser controleert beide knopteksten, verbergen bij een volle groep, actieve filters en twee expliciet gekozen rijen. Unittests controleren ontbrekende brongegevens, uitgetekenden en ongeldige actieve relaties. |
+| Optioneel bestaande toewijzingen meenemen | Unittests controleren gelijke en onhaalbaar gelijke eindtotalen. Browser controleert de methodewissel bij een geopende verdeling. |
+| Live aantallen per beoordelaar | Browser controleert aantallen van het voorstel en de voortgang na bevestiging. |
+| Handmatige keuzes en bescherming tegen verlies | Browser controleert aanpassen, behoud bij een methodewissel, annuleren van deselectie en bewust opnieuw verdelen. |
+| Eén definitief contractverzoek met actuele gegevens en rijresultaten | Browser inspecteert payload en sleutel. Adaptertests controleren revisie, historie, audit, ongewijzigde en overgeslagen regels, conflicten, bevoegdheid en uittekening. |
+
+[S03 onder actief filter, 1366 × 768](images/poc22-s03-remaining-1366.png) · [S04 voorstel met bestaande aantallen, 1366 × 768](images/poc22-s04-proposal-1366.png) · [S04 individuele verdeling, 1366 × 768](images/poc22-s04-individual-1366x768.png) · [S04 individuele verdeling, 1920 × 1080](images/poc22-s04-individual-1920x1080.png) · [S04 beperkte hoogte, 1366 × 600](images/poc22-s04-individual-1366x600.png) · [S08 gedeeltelijke verwerking, 1920 × 1080](images/poc22-s08-mixed-1920.png) · [S08 gericht herstel, 1920 × 1080](images/poc22-s08-recovery-1920.png)
+
+De validatie slaagde met 38 frontendtests, alle drie Chromium-suites, 62 JSON-bestanden, 54 HTTP-uitwisselingen, vier getypeerde contracttests en 157 .NET-tests. De Release-build rapporteerde de bestaande xUnit2031-waarschuwing in `DatasetIntegrityTests.cs`.

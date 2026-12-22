@@ -60,7 +60,7 @@ test('select-all ignores withdrawn rows and preserves an individually selected t
 
 test('action availability rejects empty, mixed, withdrawn and server-denied selections', () => {
   for (const action of ['assign', 'replace', 'terminate', 'details']) assert.ok(actionAvailability([], action));
-  assert.ok(actionAvailability([baseline.items[0], baseline.items[1]], 'assign'));
+  assert.equal(actionAvailability([baseline.items[0], baseline.items[1]], 'assign'), '');
   for (const action of ['replace', 'terminate']) {
     assert.equal(actionAvailability([assigned], action), '');
     assert.ok(actionAvailability([assigned, baseline.items[1]], action));

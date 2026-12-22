@@ -426,7 +426,7 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('.details-audit tbody tr').length`), 5);
   await leaveDetails();
   await evaluate(`document.querySelector('.participants > .back-button').click()`);
-  await waitFor(`document.querySelectorAll('.session-results tbody tr').length === 3`);
+  await waitFor(`document.querySelectorAll('.session-results tbody tr').length === 4`);
   const resitSessionId = await evaluate(`fetch('/examples/resit-participations-response.json').then(response => response.json()).then(data => data.session.sessionId)`);
   await evaluate(`document.querySelector('.session-results tbody a[href="#toetsmomenten/${resitSessionId}"]').click()`);
   await waitFor(`!!document.querySelector('.participants tbody')`);
@@ -474,7 +474,7 @@ try {
   await assignTo(0, 'Alex Example', 1, 1);
   await evaluate(`document.querySelector('#user').focus()`);
   await key('ArrowUp', 'ArrowUp', 38);
-  await waitFor(`document.querySelectorAll('.session-results tbody tr').length === 3`);
+  await waitFor(`document.querySelectorAll('.session-results tbody tr').length === 4`);
   assert.deepEqual(await evaluate(`{
     const progress = document.querySelector('.session-overview tbody tr:first-child .assignment-progress');
     const bar = progress.querySelector('progress');
@@ -750,8 +750,192 @@ try {
   await key('Escape', 'Escape', 27);
   await waitFor(`!document.querySelector('dialog')`);
   assert.equal(await evaluate(`httpChanges.length`), 6, 'checking a larger group does not submit a command');
-  assert.deepEqual(runtimeErrors, []);
   console.log('PASS: S05/S07 explicit group/subset, candidate intersection/current assessor exclusion, required reason, cancel/focus, optimistic conflicts, duplicate prevention, mixed S08, details correction, domain isolation and selected assessor after HTTP assignment');
+
+  // Use the stateful example adapter behind the HTTP transport to inspect actual command bodies.
+  await navigate('/?bulk-validation#dashboard');
+  await waitFor(`!!document.querySelector('#page [role=alert]')`);
+  const demo = 'fb000000-0000-4000-8000-000000000002';
+  await evaluate(`(async () => {
+    const { startApp } = await import('/js/app.js');
+    const { createExampleAdapter, createHttpAdapter } = await import('/js/client.js');
+    const examples = createExampleAdapter();
+    window.bulkPosts = [];
+    window.bulkCandidates = [];
+    window.manualConfirmations = [];
+    window.confirm = message => { manualConfirmations.push(message); return window.acceptManualChange; };
+    history.replaceState(null, '', '#toetsmomenten/${demo}');
+    window.bulkApp = startApp({ adapter: createHttpAdapter({ fetchImpl: async (path, options) => {
+      if (options.method === 'POST') {
+        const body = JSON.parse(options.body);
+        const key = options.headers.get('Idempotency-Key');
+        const user = options.headers.get('X-Demo-User-Id');
+        bulkPosts.push({ path, body, key, user });
+        if (bulkPosts.length === 1) {
+          // One row becomes invalid between preview and confirmation.
+          body.items[1].assessorId = '254431f0-25be-5305-b928-f0f4027e4aca';
+        }
+        if (window.loseBulkResult) {
+          window.loseBulkResult = false;
+          await examples.request(path, { ...options, body: JSON.stringify({ items: body.items.slice(0, 1) }) });
+          throw new Error('Verbinding verbroken.');
+        }
+        return Response.json(await examples.request(path, { ...options, body: JSON.stringify(body) }));
+      }
+      const data = await examples.request(path, options);
+      if (path.includes('/candidates')) {
+        bulkCandidates.push({ path, signal: options.signal });
+        if (data.participationId.endsWith('207')) {
+          data.items = data.items.slice(-1);
+          data.totalCount = 1;
+        }
+        if (window.delayBulkCandidates) await new Promise(resolve => (window.finishBulkCandidates ??= []).push(resolve));
+      }
+      return Response.json(data);
+    } }) });
+  })()`);
+  const openRemaining = async () => {
+    await evaluate(`document.querySelector('.participant-meta button').click()`);
+    await waitFor(`document.querySelectorAll('.bulk-assessors input').length === 4`);
+  };
+  const selectAssessors = indices => evaluate(`
+    for (const index of ${JSON.stringify(indices)}) document.querySelectorAll('.bulk-assessors input')[index].click()
+  `);
+  const closeBulk = async () => {
+    await key('Escape', 'Escape', 27);
+    await waitFor(`!document.querySelector('dialog')`);
+  };
+  await waitFor(`document.querySelectorAll('.participant-table tbody tr').length === 31`);
+  assert.equal(await evaluate(`document.querySelector('.participant-meta button').textContent`), 'Resterende deelnemers toewijzen');
+  await evaluate(`{ const status = document.querySelector('#participant-status'); status.value = 'assigned'; status.onchange() }`);
+  assert.equal(await evaluate(`document.querySelectorAll('.participant-table tbody tr').length`), 5);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+  await screenshot('poc22-s03-remaining-1366.png');
+  await openRemaining();
+  assert.match(await evaluate(`document.querySelector('.bulk-scope').textContent`), /25 deelnemers.*5 bestaande/);
+  assert.equal(await evaluate(`document.querySelector('.bulk-dialog .primary').disabled`), true);
+  await selectAssessors([0, 1, 2]);
+  assert.equal(await evaluate(`document.querySelector('.bulk-dialog .primary').disabled`), true, 'one row requires the fourth assessor');
+  await selectAssessors([3]);
+  assert.equal(await evaluate(`document.querySelector('.bulk-progress').textContent`), '25 van 25 deelnemers verdeeld');
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.bulk-assessors tbody tr')].map(tr => Number(tr.cells[3].textContent))`), [8, 8, 7, 7]);
+  await screenshot('poc22-s04-proposal-1366.png');
+  await evaluate(`document.querySelector('.bulk-details summary').click()`);
+  await waitFor(`document.querySelectorAll('.bulk-participants select').length === 25`);
+  assert.equal(await evaluate(`document.querySelectorAll('.bulk-participants select')[2].options.length`), 2);
+  await evaluate(`{
+    const selections = [...document.querySelectorAll('.bulk-participants select')];
+    window.initialChoices = selections.map(choice => choice.value);
+    for (const choice of selections.slice(0, 2)) {
+      choice.selectedIndex = choice.selectedIndex === 1 ? 2 : 1;
+      choice.onchange();
+    }
+    window.manualChoices = selections.slice(0, 2).map(choice => choice.value);
+  }`);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.bulk-participants select')].slice(2).map(choice => choice.value)`),
+    await evaluate(`initialChoices.slice(2)`));
+  await evaluate(`document.querySelector('.bulk-balance input').click()`);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.bulk-participants select')].slice(0, 2).map(choice => choice.value)`),
+    await evaluate(`manualChoices`));
+  await evaluate(`[...document.querySelectorAll('.bulk-assessors tr')].find(row => row.querySelector('input') &&
+    [...document.querySelector('.bulk-participants select').options].find(option => option.value === manualChoices[0]).text ===
+    row.querySelector('label').textContent).querySelector('input').click()`);
+  assert.equal(await evaluate(`manualConfirmations.length`), 1);
+  assert.equal(await evaluate(`document.querySelectorAll('.bulk-assessors input:checked').length`), 4);
+  await evaluate(`{
+    const search = document.querySelector('.bulk-tools input');
+    search.value = 'Schoenmakers'; search.oninput();
+  }`);
+  assert.equal(await evaluate(`document.querySelectorAll('.bulk-participants select').length`), 6);
+  assert.equal(await evaluate(`document.querySelector('.bulk-dialog .primary').textContent`), '25 deelnemers toewijzen');
+  await evaluate(`document.querySelector('.bulk-tools input').value = ''; document.querySelector('.bulk-tools input').oninput()`);
+  for (const [width, height] of [[1366, 768], [1920, 1080], [1366, 600]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await evaluate(`{
+      const list = document.querySelector('.bulk-participants');
+      const body = document.querySelector('.assignment-dialog-body');
+      const actions = document.querySelector('.assignment-dialog-actions');
+      list.scrollHeight > list.clientHeight && list.scrollWidth === list.clientWidth &&
+        body.scrollWidth === body.clientWidth && actions.getBoundingClientRect().bottom < innerHeight;
+    }`), true);
+    if (height === 600) {
+      await evaluate(`document.querySelector('.bulk-participants tbody tr:last-child select').focus()`);
+      assert.equal(await evaluate(`document.querySelector('.assignment-dialog-body').scrollTop > 0 &&
+        document.querySelector('.bulk-participants').scrollTop > 0`), true);
+    }
+    await screenshot(`poc22-s04-individual-${width}x${height}.png`);
+  }
+  await evaluate(`window.acceptManualChange = true; document.querySelector('.bulk-tools button').click()`);
+  assert.equal(await evaluate(`document.querySelector('.bulk-tools button').disabled`), true);
+  await closeBulk();
+  assert.equal(await evaluate(`document.activeElement === document.querySelector('.participant-meta button')`), true);
+  assert.equal(await evaluate(`bulkPosts.length`), 0);
+  assert.match(await evaluate(`document.querySelector('.participant-meta').textContent`), /5 van 30/);
+
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`{ const status = document.querySelector('#participant-status'); status.value = 'notAssigned'; status.onchange() }`);
+  await evaluate(`for (const row of [...document.querySelectorAll('.participant-table tbody tr')].slice(0, 2)) row.cells[1].click()`);
+  await openAction('assign');
+  await waitFor(`document.querySelectorAll('.bulk-assessors input').length === 4`);
+  await selectAssessors([0, 1]);
+  await evaluate(`const button = document.querySelector('.bulk-dialog .primary'); button.click(); button.click()`);
+  await waitFor(`!document.querySelector('dialog') && document.querySelector('.processing-results')`);
+  assert.equal(await evaluate(`bulkPosts.length`), 1);
+  assert.equal(await evaluate(`bulkPosts[0].path`), '/api/assignments');
+  assert.deepEqual(await evaluate(`bulkPosts[0].body.items.map(row => row.participationId.slice(-3))`), ['205', '206']);
+  assert.deepEqual(await evaluate(`bulkPosts[0].body.items.map(row => Object.keys(row).sort())`),
+    Array.from({ length: 2 }, () => ['assessorId', 'expectedRevision', 'participationId']));
+  assert.match(await evaluate(`document.querySelector('.result-table').textContent`), /Jules De Vries.*niet meer bevoegd/);
+  assert.equal(await evaluate(`document.querySelectorAll('.processing-results input').length`), 1);
+  await screenshot('poc22-s08-mixed-1920.png');
+  await evaluate(`document.querySelector('.processing-results input').click(); document.querySelector('.result-actions button').click()`);
+  await waitFor(`document.querySelector('#assignment-assessor')?.options.length === 5`);
+  assert.equal(await evaluate(`bulkPosts.length`), 1);
+  await screenshot('poc22-s08-recovery-1920.png');
+  await evaluate(`const choice = document.querySelector('#assignment-assessor'); choice.selectedIndex = 2; choice.onchange(); document.querySelector('dialog .primary').click()`);
+  await waitFor(`!document.querySelector('dialog') && document.querySelector('.processing-results')?.textContent.includes('succesvol toegewezen')`);
+  assert.deepEqual(await evaluate(`bulkPosts[1].body.items.map(row => row.participationId.slice(-3))`), ['206']);
+  assert.equal(await evaluate(`bulkPosts[0].key !== bulkPosts[1].key && bulkPosts.every(post => post.user === bulkApp.context.user.userId)`), true);
+  await backToParticipants();
+  assert.match(await evaluate(`document.querySelector('.participant-meta').textContent`), /7 van 30/);
+  await openRemaining();
+  await selectAssessors([0, 1, 2, 3]);
+  await evaluate(`document.querySelector('.bulk-dialog .primary').click()`);
+  await waitFor(`!document.querySelector('dialog') && document.querySelector('#result-title')?.textContent.includes('23 van de 23')`);
+  assert.equal(await evaluate(`bulkPosts[2].body.items.length`), 23);
+  await evaluate(`document.querySelector('.processing-results > .back-button').click()`);
+  await waitFor(`document.querySelector('.participant-meta')?.textContent.includes('30 van 30')`);
+  assert.equal(await evaluate(`document.querySelector('.participant-meta button') === null`), true);
+
+  await evaluate(`bulkApp.context.navigate('toetsmomenten', '8d727e93-6e53-5f3a-b3c8-d17fab40a6b6')`);
+  await waitFor(`document.querySelector('.participant-meta button')?.textContent === 'Alle deelnemers toewijzen'`);
+  await evaluate(`window.delayBulkCandidates = true; document.querySelector('.participant-meta button').click()`);
+  await waitFor(`window.finishBulkCandidates?.length === 3`);
+  await switchUser(1);
+  await waitFor(`!document.querySelector('dialog') && document.querySelector('.session-results tbody')?.textContent.includes('HTTP-BUS')`);
+  assert.equal(await evaluate(`bulkCandidates.slice(-3).every(request => request.signal.aborted)`), true);
+  await evaluate(`finishBulkCandidates.forEach(finish => finish())`);
+  assert.equal(await evaluate(`bulkPosts.length`), 3);
+
+  await switchUser(0);
+  await evaluate(`window.delayBulkCandidates = false; window.loseBulkResult = true;
+    bulkApp.context.navigate('toetsmomenten', '8d727e93-6e53-5f3a-b3c8-d17fab40a6b6')`);
+  await waitFor(`document.querySelector('.participant-meta button')?.textContent === 'Alle deelnemers toewijzen'`);
+  await evaluate(`document.querySelector('.participant-meta button').click()`);
+  await waitFor(`document.querySelectorAll('.bulk-assessors input').length === 3`);
+  await selectAssessors([0, 1]);
+  await evaluate(`document.querySelector('.bulk-dialog .primary').click()`);
+  await waitFor(`!document.querySelector('dialog') && document.querySelector('.bulk-interrupted')`);
+  assert.match(await evaluate(`document.querySelector('.bulk-interrupted').textContent`), /1 volgens opdracht toegewezen.*2 open/);
+  assert.equal(await evaluate(`bulkPosts.length`), 4, 'no automatic replay after a lost response');
+  await evaluate(`document.querySelector('.bulk-interrupted button').click()`);
+  await waitFor(`document.querySelector('.bulk-progress')?.textContent === '2 van 2 deelnemers verdeeld'`);
+  await evaluate(`document.querySelector('.bulk-dialog .primary').click()`);
+  await waitFor(`!document.querySelector('dialog') && document.querySelector('#result-title')?.textContent.includes('2 van de 2')`);
+  assert.deepEqual(await evaluate(`bulkPosts[4].body.items`), await evaluate(`bulkPosts[3].body.items.slice(1)`));
+  assert.notEqual(await evaluate(`bulkPosts[3].key`), await evaluate(`bulkPosts[4].key`));
+  assert.deepEqual(runtimeErrors, []);
+  console.log('PASS: POC-22 filtered remaining scope, explicit selection, eligibility, manual edits and reset, cancellation, mixed result and targeted recovery, group success, layout and domain change');
 } finally {
   socket?.close();
   browser.kill();

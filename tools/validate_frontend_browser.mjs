@@ -143,10 +143,11 @@ try {
   console.log('PASS: example mode, original images, four keyboard destinations, focus, five users, desktop widths');
 
   await navigate('/?adapter=examples&s02#toetsmomenten');
-  await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
+  await waitFor(`document.querySelectorAll('tbody tr').length === 4`);
   assert.equal(await evaluate(`Array.from(document.querySelectorAll('.session-overview .assignment-progress'), cell => cell.textContent)
     .filter(text => text === 'Geen deelnemers').length`), 1);
-  assert.equal(await evaluate(`document.querySelectorAll('.session-overview :is(progress,.tone-positive)').length`), 0);
+  assert.equal(await evaluate(`document.querySelectorAll('.session-overview progress').length`), 1);
+  assert.match(await evaluate(`document.querySelector('.session-overview tbody tr:last-child').textContent`), /DEMO-BULK.*5 van 30/);
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.session-overview thead th'), cell => cell.textContent)`),
     ['Toetscode', 'Toetsnaam', 'Type', 'Domein', 'Datum / tijd of deadline', 'Voortgang', '']);
   assert.equal(await evaluate(`Array.from(document.querySelectorAll('.session-overview tbody tr')).every(row => {
@@ -226,7 +227,7 @@ try {
   await waitFor(`document.querySelector('.session-results').textContent.includes('Geen toetsmomenten gevonden')`);
   await screenshot('s02-empty.png');
   await evaluate(`document.querySelector('[type=reset]').click()`);
-  await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
+  await waitFor(`document.querySelectorAll('tbody tr').length === 4`);
   assert.equal(await evaluate(`document.activeElement.id`), 'session-search');
   await evaluate(`document.querySelector('#session-search').focus()`);
   await key('Tab', 'Tab', 9);
@@ -246,7 +247,7 @@ try {
   await screenshot('s02-unavailable-domain.png');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
   await navigate('/?adapter=examples&width=1024#toetsmomenten');
-  await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
+  await waitFor(`document.querySelectorAll('tbody tr').length === 4`);
   assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
   await screenshot('s02-desktop-1024.png');
   await evaluate(`Array.from(document.querySelectorAll('tbody tr')).find(row => row.textContent.includes('HTTP-PORT')).querySelector('a').click()`);
@@ -778,7 +779,7 @@ try {
   console.log('PASS: S03 select-all tracks visible enrolled participants and preserves explicit withdrawn selections for termination');
   await participantSearch('', 'notAssigned');
   await evaluate(`document.querySelector('#participant-select-all').click()`);
-  assert.equal(await evaluate(`document.querySelector('[data-action=assign]').disabled`), true);
+  assert.equal(await evaluate(`document.querySelector('[data-action=assign]').disabled`), false);
   assert.equal(await evaluate(`participantRequests.length`), 1, 'prepared actions must never send a command');
   await screenshot('s03-unassigned-selection.png');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });

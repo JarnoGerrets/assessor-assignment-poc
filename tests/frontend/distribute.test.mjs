@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { countAssignments, distribute } from '../../src/AssessorAssignment.Api/wwwroot/js/distribute.js';
+import { countAssignments, distribute, keepQuantities, proposalTransfers } from '../../src/AssessorAssignment.Api/wwwroot/js/distribute.js';
 import { assignmentItems, assignmentScope } from '../../src/AssessorAssignment.Api/wwwroot/js/bulk-assignment.js';
 import { createClient, createExampleAdapter } from '../../src/AssessorAssignment.Api/wwwroot/js/client.js';
 import { createContext } from '../../src/AssessorAssignment.Api/wwwroot/js/context.js';
@@ -29,12 +29,72 @@ test('equal eligibility gives a difference of at most one with or without surplu
   assert.equal(distribute(eligible(5, ids), new Set()).size, 0);
 });
 
-test('existing loads optionally count toward the most even attainable total', () => {
+test('existing loads produce the most even attainable total', () => {
   const assessors = ids.slice(0, 2);
   const distributeWithLoad = (size, existing) => counts(distribute(eligible(size, assessors), new Set(assessors), existing), assessors);
   assert.deepEqual(distributeWithLoad(20, new Map([['a', 10]])), [5, 15]);
   assert.deepEqual(distributeWithLoad(5, new Map([['a', 20]])), [0, 5]);
   assert.deepEqual(distributeWithLoad(5), [3, 2]);
+});
+
+test('automatic balancing includes existing loads across four assessors', () => {
+  const selected = new Set(ids);
+  const existing = new Map([['a', 2], ['b', 5]]);
+  const newCounts = counts(distribute(eligible(22, ids), selected, existing), ids);
+  assert.equal(newCounts.reduce((sum, newCount) => sum + newCount, 0), 22);
+  assert.deepEqual(newCounts.map((count, i) => count + (existing.get(ids[i]) ?? 0)).sort(), [7, 7, 7, 8]);
+  assert.deepEqual(counts(distribute(eligible(15, ids), selected, new Map([['a', 15]])), ids), [0, 5, 5, 5]);
+});
+
+test('plus and minus prefer the highest donor and lowest recipient and keep earlier quantities fixed', () => {
+  const selected = new Set(ids);
+  const input = eligible(9, ids);
+  const existing = new Map([['a', 6], ['b', 1], ['d', 4]]);
+  let proposal = new Map([['0', 'a'], ['1', 'a'], ['2', 'b'], ['3', 'b'], ['4', 'b'],
+    ['5', 'c'], ['6', 'c'], ['7', 'd'], ['8', 'd']]);
+  const manual = new Map([['0', 'a']]);
+  const quantities = new Map();
+  function adjust(assessor, step) {
+    const plan = proposalTransfers(proposal, input, selected, existing, manual)(assessor, step, id => !quantities.has(id));
+    assert.ok(plan);
+    assert.equal(plan.length, 1);
+    proposal = new Map([...proposal, ...plan]);
+    quantities.set(assessor, countAssignments(proposal).get(assessor) ?? 0);
+    assert.equal(proposal.size, input.size);
+    assert.equal(proposal.get('0'), 'a');
+  }
+  adjust('b', 1);
+  assert.deepEqual(counts(proposal, ids), [1, 4, 2, 2]);
+  adjust('b', 1);
+  assert.deepEqual(counts(proposal, ids), [1, 5, 2, 1]);
+  adjust('d', -1);
+  assert.deepEqual(counts(proposal, ids), [1, 5, 3, 0]);
+  adjust('d', 1);
+  assert.deepEqual(counts(proposal, ids), [1, 5, 2, 1]);
+  const adjusted = keepQuantities(distribute(input, selected, existing, manual), input, selected, existing, manual, quantities);
+  assert.deepEqual(counts(adjusted, ids), [1, 5, 2, 1]);
+  assert.equal(adjusted.get('0'), 'a');
+});
+
+test('an indirect transfer preserves the intermediary count and respects restricted candidates and manual choices', () => {
+  const selected = new Set(['a', 'b', 'c']);
+  const input = new Map([['one', new Set(['a', 'b'])], ['two', new Set(['b', 'c'])]]);
+  const proposal = new Map([['one', 'b'], ['two', 'c']]);
+  const existing = new Map();
+  const moves = proposalTransfers(proposal, input, selected, existing, new Map())('a', 1, id => id !== 'b');
+  assert.deepEqual(moves, [['two', 'b'], ['one', 'a']]);
+  assert.deepEqual(counts(new Map([...proposal, ...moves]), [...selected]), [1, 1, 0]);
+  assert.equal(proposalTransfers(proposal, input, selected, existing, new Map([['one', 'b']]))('a', 1, () => true), null);
+  assert.equal(proposalTransfers(proposal, input, selected, existing, new Map())('a', -1, () => true), null);
+  assert.equal(keepQuantities(proposal, input, selected, existing, new Map([['one', 'b']]), new Map([['a', 1]])), null);
+});
+
+test('no transfers can occur with one assessor or when either endpoint is unavailable', () => {
+  const input = eligible(1, ['a']);
+  const selected = new Set(['a']);
+  const proposal = distribute(input, selected);
+  const transfer = proposalTransfers(proposal, input, selected, new Map(), new Map());
+  for (const step of [-1, 1]) assert.equal(transfer('a', step, () => true), null);
 });
 
 test('assessor eligibility is per participant and automatic choices can move to improve balance', () => {

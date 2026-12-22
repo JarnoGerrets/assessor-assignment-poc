@@ -102,22 +102,27 @@ html:has(.bulk-dialog[open]){overflow:hidden}
 .bulk-assessors th:last-child{border-top-right-radius:6px}
 .bulk-assessors :is(th,td){padding-block:5px}
 .bulk-assessors :is(th,td):not(:first-child){width:5.5rem;text-align:right;font-variant-numeric:tabular-nums}
-.bulk-assessors :is(th,td):nth-child(2):last-child{width:7rem}
+.bulk-assessors :is(th,td):nth-last-child(2):not(:first-child),.bulk-assessors :is(th,td):nth-child(2):last-child{width:7.75rem;text-align:center}
 .bulk-assessors td:last-child{font-weight:600}
 .bulk-assessors tbody tr{cursor:pointer}
 .bulk-assessors tbody tr:hover{background:var(--session-row-hover,#f4f1fb)}
 .bulk-assessors .is-selected{background:#e8dcf7}
 .bulk-assessors .is-selected td:first-child{box-shadow:inset 3px 0 var(--purple)}
 .bulk-assessors .is-selected:hover{background:#ded0f2}
-.bulk-dialog .bulk-assessors label,.bulk-dialog .bulk-balance{display:flex;align-items:center;gap:8px;cursor:pointer}
-.bulk-dialog :is(.bulk-assessors,.bulk-balance) input{flex:none;width:17px;height:17px;margin:0}
-.bulk-dialog .bulk-balance{margin-top:7px;font-size:14px}
+.bulk-dialog .bulk-assessors label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.bulk-dialog .bulk-assessors input{flex:none;width:17px;height:17px;margin:0}
+.bulk-quantity{display:inline-grid;grid-template-columns:26px 4ch 26px;align-items:center;justify-items:center;gap:4px}
+.bulk-quantity button{display:grid;place-items:center;width:26px;height:26px;padding:0;border-color:transparent;border-radius:6px;background:transparent}
+.bulk-quantity button:hover:not(:disabled),.bulk-reset:hover:not(:disabled){background:#f4f1fb}
+.bulk-quantity button:disabled{opacity:.42}
+.bulk-quantity button:focus-visible{outline-offset:0}
+.bulk-quantity svg{width:16px;height:16px;stroke-width:2.2}
+.bulk-dialog .bulk-reset{display:block;margin:4px 0 0 auto;padding:4px 8px;border-color:transparent;font-size:13px;font-weight:600;background:transparent}
 .bulk-dialog .assignment-dialog-status{margin:0}
 .bulk-progress{margin-right:auto;align-self:center;color:var(--purple);font-size:14px;font-weight:600}
 .bulk-progress:empty{display:none}
 .bulk-tools{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:7px 10px}
 .bulk-tools input{width:min(16rem,100%);border:1px solid #9695b0;border-radius:7px;padding:7px 10px;font:inherit}
-.bulk-tools button{font-size:14px;padding:7px 10px}
 .bulk-dialog .disclosure-content{overflow:visible}
 .bulk-participants{border:0;border-top:1px solid var(--line);border-radius:0}
 .bulk-participants thead th{position:sticky;top:0;z-index:1}

@@ -312,16 +312,23 @@ Open in S03 **Toewijzen** bij een expliciete selectie van meerdere open deelname
 
 De S04-dialoog is op desktop 760 CSS-pixels breed en toont toets en tijdstip op één regel. Open het aantal in de kop van de opdracht om de betrokken studenten en studentnummers te controleren. Het label onderscheidt een expliciete selectie, alle resterende deelnemers en alle deelnemers. Als er bestaande toewijzingen zijn, staat het aantal behouden toewijzingen naast dit label.
 
-Bij een betrouwbaar vastgesteld aantal van nul toont de tabel alleen **Beoordelaar** en **Verdeling**. Met bestaande toewijzingen toont de tabel **Beoordelaar**, **Bestaand**, **Nieuw** en **Totaal**. Bij een onvolledige momentopname staan onbekende aantallen als een streepje in die tabel en is de verdeeloptie uitgeschakeld. Een klik op een beoordelaarsrij of de checkbox selecteert de beoordelaar. De paarse achtergrond en accentlijn volgen de selectie in S03.
+Bij een betrouwbaar vastgesteld aantal van nul toont de tabel **Beoordelaar** en **Verdeling**. Met bestaande toewijzingen toont de tabel **Beoordelaar**, **Bestaand**, **Nieuw** en **Totaal**. Bij een onvolledige momentopname staan **Bestaand** en **Totaal** als een streepje in de tabel. De berekening telt de actieve relaties mee die in de momentopname bekend zijn. Een klik op een beoordelaarsrij of de checkbox selecteert de beoordelaar. De paarse achtergrond en accentlijn volgen de selectie in S03.
 
-**Verdeling bekijken en aanpassen** opent de doorzoekbare deelnemerslijst zodra er een voorstel of een bijzonderheid per deelnemer te bekijken is. Zoeken verandert alleen de weergave. Een handmatige keuze verandert alleen de betreffende regel. Herberekening behoudt geldige handmatige keuzes. Deselecteren met handmatige toewijzingen en **Opnieuw evenredig verdelen** vragen bevestiging voordat keuzes vervallen. Bij een onvolledig voorstel legt de vaste actievoet uit wat ontbreekt. Zodra de verdeling geldig is, volstaat het aantal op de bevestigingsknop.
+**Verdeling bekijken en aanpassen** opent de doorzoekbare deelnemerslijst. Zoeken verandert alleen de weergave. Per geselecteerde beoordelaar staan een min- en plusknop bij het aantal nieuwe toewijzingen. **Opnieuw evenredig verdelen** verschijnt onder de beoordelaarstabel na een handmatige aanpassing en vraagt bevestiging voordat de aantallen en individuele keuzes uit het voorstel worden gewist. De geselecteerde beoordelaars blijven geselecteerd. Deselecteren vraagt bevestiging als daardoor handmatige deelnemerkeuzes voor die beoordelaar vervallen.
 
-### Verdeelmethoden
+### Verdeling en handmatige aantallen
 
-- **Houd rekening met bestaande toewijzingen** staat standaard aan wanneer de betrouwbare momentopname bestaande toewijzingen bevat. De startlast per geselecteerde beoordelaar is het aantal actieve relaties binnen hetzelfde toetsmoment en domein. Met 10 bestaande toewijzingen bij de eerste beoordelaar, nul bij de tweede en 20 nieuwe deelnemers stelt S04 respectievelijk 5 en 15 nieuwe toewijzingen voor.
-- Met de optie uit begint iedere beoordelaar op nul voor de berekening. De kolommen **Bestaand** en **Totaal** blijven de bekende aantallen tonen. Bij gelijke geschiktheid gaat 5 over 2 naar 3 en 2 en gaat 2 over 3 naar 1, 1 en 0.
+De startlast per geselecteerde beoordelaar is het aantal actieve relaties binnen hetzelfde toetsmoment en domein. De voormalige checkbox bepaalde alleen of de frontend die aantallen aan de berekening van het voorstel doorgaf. De berekening telt bestaande relaties nu altijd mee. Bevestigen verstuurt alleen de gekozen nieuwe toewijzingen. Voor bestaande relaties gelden de afzonderlijke functionaliteiten voor wijzigen en beëindigen.
 
-`distribute.js` houdt de handmatige keuzes vast en berekent de rest zonder DOM of HTTP. Voor iedere open deelname volgt het algoritme de geldige kandidaten en eventuele verplaatsingen van eerdere automatische keuzes. Het wijst toe via de bereikbare beoordelaar met de laagste last. Zo blijft het aantal verdeelde deelnemers maximaal en wordt de som van de kwadraten van de resulterende aantallen geminimaliseerd. Een stabiele volgorde op deelname- en beoordelaar-ID maakt de uitkomst reproduceerbaar. Verschillende bevoegdheden of bestaande aantallen kunnen gelijke totalen onmogelijk maken. De getallen drukken deelnemersaantallen uit.
+`distribute.js` houdt handmatige individuele keuzes vast en berekent de rest zonder DOM of HTTP. Voor iedere open deelname volgt het algoritme de geldige kandidaten en eventuele verplaatsingen van eerdere automatische keuzes. Het wijst toe via de bereikbare beoordelaar met de laagste last. Zo blijft het aantal verdeelde deelnemers maximaal en wordt de som van de kwadraten van de resulterende aantallen geminimaliseerd. Een stabiele volgorde op deelname- en beoordelaar-ID maakt de uitkomst reproduceerbaar.
+
+- Met bestaande aantallen **2, 5, 0, 0** en 22 nieuwe deelnemers is **6, 2, 7, 7** nieuw een geldige uitkomst, met totalen **8, 7, 7, 7**.
+- Met bestaande aantallen **15, 0, 0, 0** en 15 nieuwe deelnemers wordt het voorstel **0, 5, 5, 5** nieuw. De bestaande 15 blijven bij de eerste beoordelaar.
+- DEMO-BULK start met **4, 1, 0, 0** bestaande toewijzingen en stelt **4, 7, 7, 7** nieuw voor. Een plus bij Amina verplaatst een deelnemer van Bo naar Amina. Het voorstel wordt **5, 6, 7, 7** en het totaal blijft 25 nieuwe deelnemers.
+
+Plus zoekt eerst een directe verplaatsing bij de zwaarst belaste geldige donor. Min zoekt eerst een directe verplaatsing naar de minst belaste geldige ontvanger. Als er geen directe verplaatsing is, zoekt het algoritme de kortste geldige keten. Als Noor van Bo naar Amina mag en Sam van Charlie naar Bo, kan Amina één deelnemer erbij krijgen terwijl Bo hetzelfde aantal houdt. Een handmatig vastgezette keuze voor Noor sluit die route uit.
+
+Een plus- of minhandeling zet het resulterende aantal voor die beoordelaar vast. Andere ingestelde aantallen en individuele keuzes blijven behouden. De knoppen zijn uitgeschakeld als een volledige geldige verplaatsing onmogelijk is. Een nieuwe individuele keuze wordt doorgevoerd met zo weinig mogelijk verplaatsingen om eerdere aantallen te behouden. Als dat onmogelijk is, blijft het voorstel staan en legt S04 uit waarom. Deselecteren geeft het aantal voor die beoordelaar vrij. Een wijziging die de aantallen van andere beoordelaars onhaalbaar maakt, wordt geblokkeerd.
 
 ### Validatie en herstel
 
@@ -334,8 +341,8 @@ Live gebruik vereist de bestaande gescopeerde lijst- en kandidaatroutes en de bu
 ### Handmatig testen
 
 1. Draai `python tools/preview_frontend.py` en open <http://127.0.0.1:8765/?adapter=examples#toetsmomenten>. Kies **Demo Technology** en open **DEMO-BULK – Deelnemersverdeling**. Er zijn 30 ingetekende deelnemers, één uitgetekende deelnemer, vijf bestaande toewijzingen en vier kandidaten.
-2. Filter op **Toegewezen** en open **Resterende deelnemers toewijzen**. De dialoog toont 25 deelnemers en vijf behouden toewijzingen. Selecteer de vier beoordelaars. Vergelijk de kolommen **Nieuw** en **Totaal** met de verdeeloptie aan en uit.
-3. Open eerst **25 resterende deelnemers** voor de deelnemerslijst. Open daarna **Verdeling bekijken en aanpassen**. Zoek op `Schoenmakers`, wijzig een beoordelaar en controleer de tellingen. Wijzig de verdeeloptie en controleer dat de handmatige keuze behouden blijft. Test deselecteren en **Opnieuw evenredig verdelen** met beide antwoorden op de bevestigingsvraag.
+2. Filter op **Toegewezen** en open **Resterende deelnemers toewijzen**. Selecteer de vier beoordelaars. Controleer het voorstel en gebruik plus bij Amina en min bij Daniël. De som in **Nieuw** blijft 25.
+3. Open eerst **25 resterende deelnemers** voor de deelnemerslijst. Open daarna **Verdeling bekijken en aanpassen** en zoek op `Schoenmakers`. Wijzig een beoordelaar en controleer de tellingen. Klik op een plus- of minknop en controleer of de individuele keuze behouden blijft. Sluit de sectie en herstel het voorstel met **Opnieuw evenredig verdelen** onder de beoordelaarstabel.
 4. Annuleer en controleer de ongewijzigde voortgang. Wis de filters, selecteer twee open deelnames en klik **Toewijzen**. Bevestig en controleer S08, de resterende groep en de historie in **Details**. Doorloop ook de globale actie tot alle 30 deelnemers toegewezen zijn.
 5. Open **HTTP-SYS – Systems Design** bij het reguliere toetsmoment en selecteer twee ingetekende deelnemers voordat je een toewijzing doet. Controleer via **Toewijzen** de compacte tabel en selecteer een beoordelaar via zowel de rij als de checkbox. Open **2 geselecteerde deelnemers** om de selectie te controleren.
 6. Draai `node tools/validate_assignment_browser.mjs` tegen de preview voor reproduceerbare gedeeltelijke verwerking, herstel van één mislukte rij, een verloren antwoord en domeinwisseling tijdens kandidaatladen. De browser schrijft de actuele screenshots naar `.artifacts/frontend/`.
@@ -348,9 +355,9 @@ Live gebruik vereist de bestaande gescopeerde lijst- en kandidaatroutes en de bu
 | Individueel aanpassen, tellen en valideren zonder schrijfacties | Browser controleert geïsoleerde handmatige wijzigingen, live totalen, zoeken, geblokkeerde bevestiging en annuleren zonder POST. |
 | Eén mislukte rij en gericht herstel via S08 | Browser en adapter controleren één mislukte rij, een nieuwe sleutel voor herstel en behouden succesvolle rijen. |
 | Dynamische actie met volledige reikwijdte | Browser controleert beide knopteksten, verbergen bij een volle groep, actieve filters en twee expliciet gekozen rijen. Unittests controleren ontbrekende brongegevens, uitgetekenden en ongeldige actieve relaties. |
-| Optioneel bestaande toewijzingen meenemen | Unittests controleren gelijke en onhaalbaar gelijke eindtotalen. Browser controleert de methodewissel bij een geopende verdeling. |
-| Live aantallen per beoordelaar | Browser controleert aantallen van het voorstel en de voortgang na bevestiging. |
-| Handmatige keuzes en bescherming tegen verlies | Browser controleert aanpassen, behoud bij een methodewissel, annuleren van deselectie en bewust opnieuw verdelen. |
+| Altijd bestaande toewijzingen meenemen | Unittests controleren gelijke en onhaalbaar gelijke eindtotalen. De browser vergelijkt alle bestaande relaties, inclusief assignment-ID's, vóór en na bevestiging. |
+| Live aantallen per beoordelaar | Browser controleert plus, min, individuele keuzes, toetsenbordbediening en het bevestigde verzoek. |
+| Handmatige keuzes en bescherming tegen verlies | Unittests controleren bevoegde ketens en geblokkeerde verplaatsingen. Browser controleert een afgewezen individuele keuze, behoud van eerdere aantallen en het herstel van de automatische verdeling. |
 | Eén definitief contractverzoek met actuele gegevens en rijresultaten | Browser inspecteert payload en sleutel. Adaptertests controleren revisie, historie, audit, ongewijzigde en overgeslagen regels, conflicten, bevoegdheid en uittekening. |
 
 [S03 onder actief filter, 1366 × 768](images/poc22-s03-remaining-1366.png) · [S04 voorstel met bestaande aantallen, 1366 × 768](images/poc22-s04-proposal-1366.png) · [S04 individuele verdeling, 1366 × 768](images/poc22-s04-individual-1366x768.png) · [S04 individuele verdeling, 1920 × 1080](images/poc22-s04-individual-1920x1080.png) · [S04 beperkte hoogte, 1366 × 600](images/poc22-s04-individual-1366x600.png) · [S08 gedeeltelijke verwerking, 1920 × 1080](images/poc22-s08-mixed-1920.png) · [S08 gericht herstel, 1920 × 1080](images/poc22-s08-recovery-1920.png)
@@ -366,7 +373,17 @@ Live gebruik vereist de bestaande gescopeerde lijst- en kandidaatroutes en de bu
 
 Aanvullende situaties in Chromium zijn [twee geselecteerde deelnemers bij bestaande toewijzingen](images/poc22-ux-after-two-existing-1920.png), [alle 25 deelnemers zonder bestaande toewijzingen](images/poc22-ux-after-all-1366.png) en [een onvolledige verdeling](images/poc22-ux-after-incomplete-1366.png). Op 1366 × 600 blijven bij een uitgeklapte lijst met lange namen de bevestigingsknoppen zichtbaar terwijl het midden van de dialoog scrolt.
 
-De UX-regressietests controleren de kolommen, verdeeloptie en aantallen bij nul, bekende en onbekende bestaande toewijzingen. Ze controleren ook beide verdeelmethoden, rijselectie, checkbox en toetsenbordbediening, de melding bij een onvolledige verdeling en de bevestigingsknop. Voor deze update zijn 38 frontendtests, alle drie Chromium-suites, 62 JSON-bestanden, 54 HTTP-uitwisselingen, vier getypeerde contracttests en de Release-build geslaagd. Bij de oorspronkelijke POC-22-implementatie slaagden ook alle 157 .NET-tests. De Release-build meldt de bestaande xUnit2031-waarschuwing in `DatasetIntegrityTests.cs`.
+De UX-regressietests controleren kolommen en aantallen bij nul, bekende en onbekende bestaande toewijzingen. Ze controleren ook rijselectie, checkbox en toetsenbordbediening, de melding bij een onvolledige verdeling en de bevestigingsknop. De schermafbeeldingen boven deze alinea horen bij de eerdere UX-ronde. De huidige werkverdeling is hieronder vastgelegd.
+
+#### Werkverdeling in Chromium
+
+| Scenario | Screenshot |
+|---|---|
+| Automatisch voorstel bij 25 nieuwe deelnemers | [1366 × 768](images/poc22-quantities-automatic-1366.png) |
+| Eén deelnemer extra voor Amina, met de herstelactie zichtbaar | [1366 × 768](images/poc22-quantities-manual-1366.png) |
+| Bewust ongelijke verdeling met tien nieuwe deelnemers voor Amina | [1920 × 1080](images/poc22-quantities-uneven-1920.png) |
+| Individuele keuzes en bijgewerkte aantallen in dezelfde dialoog | [1920 × 1080](images/poc22-quantities-individual-1920.png) |
+| Uitgeschakelde bediening bij een selectie van twee deelnemers | [1366 × 600](images/poc22-quantities-disabled-1366x600.png) |
 
 #### Uitklapbare onderdelen
 

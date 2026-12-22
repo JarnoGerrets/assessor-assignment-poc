@@ -1,6 +1,6 @@
 import { assignmentDialog } from './assignment-dialog.js';
-import { disclosure } from './components.js';
-import { countAssignments, distribute } from './distribute.js';
+import { disclosure, lineIcon } from './components.js';
+import { countAssignments, distribute, keepQuantities, proposalTransfers } from './distribute.js';
 import { failureLabels } from './results.js';
 
 const node = (tag, text, className) => {
@@ -129,14 +129,9 @@ export function openBulkAssignment({ client, context, session, participations, s
   const assessorTable = tableWithHeaders(showExisting ? ['Beoordelaar', 'Bestaand', 'Nieuw', 'Totaal'] : ['Beoordelaar', 'Verdeling']);
   assessorTable.className = 'bulk-table bulk-assessors';
   const assessorBody = assessorTable.createTBody();
-  const balance = node('input');
-  balance.type = 'checkbox';
-  balance.checked = snapshot.complete;
-  balance.disabled = !snapshot.complete;
-  const balanceLabel = node('label', undefined, 'bulk-balance');
-  balanceLabel.append(balance, 'Houd rekening met bestaande toewijzingen');
-  balanceLabel.hidden = !showExisting;
-  controls.append(legend, assessorTable, balanceLabel);
+  const reset = node('button', 'Opnieuw evenredig verdelen', 'bulk-reset');
+  reset.type = 'button';
+  controls.append(legend, assessorTable, reset);
 
   const progress = node('p', undefined, 'bulk-progress');
   progress.setAttribute('role', 'status');
@@ -147,9 +142,7 @@ export function openBulkAssignment({ client, context, session, participations, s
   search.type = 'search';
   search.placeholder = 'Studentnummer of naam';
   search.setAttribute('aria-label', 'Zoek in individuele verdeling');
-  const reset = node('button', 'Opnieuw evenredig verdelen');
-  reset.type = 'button';
-  tools.append(search, reset);
+  tools.append(search);
   const participantTable = tableWithHeaders(['Studentnummer', 'Studentnaam', 'Voorgestelde beoordelaar']);
   participantTable.className = 'bulk-table bulk-participants';
   participantTable.setAttribute('aria-label', 'Individuele verdeling');
@@ -160,7 +153,8 @@ export function openBulkAssignment({ client, context, session, participations, s
   controls.hidden = details.hidden = true;
   status.textContent = 'Beoordelaars laden…';
 
-  const selected = new Set(), manual = new Map(), counters = new Map();
+  const counters = new Map(), choices = new Map();
+  let selected = new Set(), manual = new Map(), quantities = new Map();
   let candidates, assessors, eligibility, reviewRequired, proposal = new Map(), busy = false, submitted = false;
   const close = () => { if (dialog.open) dialog.close(); };
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
@@ -175,17 +169,29 @@ export function openBulkAssignment({ client, context, session, participations, s
 
   function updateCounts() {
     const counts = countAssignments(proposal);
-    for (const [id, { row, current, added, total }] of counters) {
+    const valid = !!assignmentItems(participations, proposal, candidates, selected, session.sessionId);
+    const transfer = valid && proposalTransfers(proposal, eligibility, selected, snapshot.existing, manual);
+    for (const [id, counter] of counters) {
+      const { row, current, quantity, unselected, value, total, minus, plus } = counter;
       const existing = snapshot.existing.get(id) ?? 0;
       const newlyAssigned = counts.get(id) ?? 0;
-      added.textContent = selected.has(id) ? newlyAssigned : '—';
+      const chosen = selected.has(id);
+      quantity.hidden = !chosen;
+      unselected.hidden = chosen;
+      value.textContent = newlyAssigned;
       if (showExisting) {
         current.textContent = snapshot.complete ? existing : '—';
-        total.textContent = snapshot.complete && selected.has(id) ? existing + newlyAssigned : '—';
+        total.textContent = snapshot.complete && chosen ? existing + newlyAssigned : '—';
       }
-      row.classList.toggle('is-selected', selected.has(id));
+      row.classList.toggle('is-selected', chosen);
+      for (const [button, step] of [[minus, -1], [plus, 1]]) {
+        counter[step] = transfer && chosen ? transfer(id, step, other => !quantities.has(other)) : null;
+        button.disabled = !counter[step];
+        const reason = button.disabled ? 'Geen geldige verplaatsing met de huidige keuzes.' : '';
+        button.title = reason || button.getAttribute('aria-label');
+        button.setAttribute('aria-description', reason);
+      }
     }
-    const valid = !!assignmentItems(participations, proposal, candidates, selected, session.sessionId);
     const missing = count - proposal.size;
     if (valid) progress.textContent = '';
     else if (!selected.size && assessors.size && !reviewRequired) progress.textContent = 'Selecteer minstens één beoordelaar.';
@@ -195,12 +201,24 @@ export function openBulkAssignment({ client, context, session, participations, s
     else progress.textContent = 'Controleer de gegevens van de voorgestelde verdeling.';
     details.hidden = !selected.size && !reviewRequired;
     if (details.hidden) details.open = false;
-    reset.disabled = !manual.size;
+    reset.hidden = reset.disabled = !manual.size && !quantities.size;
     confirm.disabled = submitted || !valid;
+  }
+
+  function syncChoice(id, choice) {
+    choice.value = proposal.get(id) ?? '';
+    choice.title = choice.selectedOptions[0].text;
+  }
+
+  function showProposal(next) {
+    proposal = next;
+    updateCounts();
+    for (const [id, choice] of choices) syncChoice(id, choice);
   }
 
   function renderParticipants() {
     participantBody.replaceChildren();
+    choices.clear();
     const query = search.value.trim().toLowerCase();
     for (const row of participations) {
       const number = row.student?.studentNumber ?? 'Onbekend';
@@ -223,15 +241,26 @@ export function openBulkAssignment({ client, context, session, participations, s
       for (const [assessorId, label] of assessors) {
         if (selected.has(assessorId) && entry.ids.has(assessorId)) choice.append(new Option(label, assessorId));
       }
-      choice.value = proposal.get(id) ?? '';
-      choice.title = choice.selectedOptions[0].text;
+      syncChoice(id, choice);
       choice.disabled = choice.options.length <= 1;
       choice.onchange = () => {
-        choice.title = choice.selectedOptions[0].text;
-        manual.set(id, choice.value);
-        proposal.set(id, choice.value);
-        updateCounts();
+        const assessor = choice.value;
+        if (!selected.has(assessor) || !entry.ids.has(assessor)) {
+          syncChoice(id, choice);
+          return;
+        }
+        const nextManual = new Map(manual).set(id, assessor);
+        const next = new Map(proposal).set(id, assessor);
+        const adjusted = keepQuantities(next, eligibility, selected, snapshot.existing, nextManual, quantities);
+        if (!adjusted) {
+          syncChoice(id, choice);
+          progress.textContent = 'Deze keuze past niet bij de handmatig ingestelde aantallen.';
+          return;
+        }
+        manual = nextManual;
+        showProposal(adjusted);
       };
+      choices.set(id, choice);
       cell.append(choice);
     }
     if (!participantBody.rows.length) {
@@ -241,23 +270,44 @@ export function openBulkAssignment({ client, context, session, participations, s
     }
   }
 
-  function recalculate() {
-    proposal = distribute(eligibility, selected, balance.checked ? snapshot.existing : undefined, manual);
-    updateCounts();
-    if (details.open) {
-      const scrollTop = scrollArea.scrollTop;
-      renderParticipants();
-      scrollArea.scrollTop = scrollTop;
+  function changeSelection(id, checked) {
+    const nextSelected = new Set(selected);
+    const nextManual = new Map(manual);
+    const nextQuantities = new Map(quantities);
+    if (checked) nextSelected.add(id);
+    else {
+      nextSelected.delete(id);
+      nextQuantities.delete(id);
+      for (const [participant, assessor] of manual) if (assessor === id) nextManual.delete(participant);
     }
+    const automatic = distribute(eligibility, nextSelected, snapshot.existing, nextManual);
+    const adjusted = keepQuantities(automatic, eligibility, nextSelected, snapshot.existing, nextManual, nextQuantities);
+    if (!adjusted) {
+      progress.textContent = 'Deze selectie past niet bij de eerder ingestelde aantallen.';
+      return false;
+    }
+    if (nextManual.size < manual.size && !window.confirm('Deze keuze verwijdert handmatige toewijzingen. Doorgaan?')) return false;
+    const removedQuantity = quantities.has(id) && !checked;
+    selected = nextSelected;
+    manual = nextManual;
+    quantities = nextQuantities;
+    choices.clear();
+    const scrollTop = scrollArea.scrollTop;
+    showProposal(adjusted);
+    if (details.open) renderParticipants();
+    scrollArea.scrollTop = scrollTop;
+    if (removedQuantity && !progress.textContent) progress.textContent = `Het ingestelde aantal voor ${assessors.get(id)} is losgelaten.`;
+    return true;
   }
+
   search.oninput = renderParticipants;
   details.ontoggle = () => { if (details.open && candidates) renderParticipants(); };
-  balance.onchange = recalculate;
   reset.onclick = () => {
     if (!window.confirm('Handmatige keuzes wissen en opnieuw evenredig verdelen?')) return;
     manual.clear();
-    recalculate();
-    search.focus({ preventScroll: true });
+    quantities.clear();
+    showProposal(distribute(eligibility, selected, snapshot.existing));
+    controls.querySelector('input:checked')?.focus();
   };
   document.body.append(dialog);
   dialog.showModal();
@@ -285,24 +335,38 @@ export function openBulkAssignment({ client, context, session, participations, s
       const current = showExisting ? row.insertCell() : null;
       const added = row.insertCell();
       const total = showExisting ? row.insertCell() : null;
-      counters.set(id, { row, current, added, total });
+      const quantity = node('span', undefined, 'bulk-quantity');
+      const value = node('span', undefined, 'bulk-quantity-value');
+      const unselected = node('span', '—');
+      const minus = node('button', undefined, 'bulk-decrease');
+      const plus = node('button', undefined, 'bulk-increase');
+      quantity.append(minus, value, plus);
+      added.append(unselected, quantity);
+      const counter = { row, current, quantity, unselected, value, total, minus, plus };
+      counters.set(id, counter);
+      for (const [button, other, step, action, path] of [
+        [minus, plus, -1, 'Minder', 'M5 12h14'],
+        [plus, minus, 1, 'Meer', 'M5 12h14M12 5v14'],
+      ]) {
+        button.type = 'button';
+        button.setAttribute('aria-label', `${action} nieuwe deelnemers voor ${name}`);
+        button.append(lineIcon(path));
+        button.onclick = () => {
+          const moves = counter[step];
+          if (!moves || submitted) return;
+          const hadFocus = document.activeElement === button;
+          quantities.set(id, (countAssignments(proposal).get(id) ?? 0) + step);
+          showProposal(new Map([...proposal, ...moves]));
+          if (hadFocus && button.disabled) (other.disabled ? check : other).focus({ preventScroll: true });
+        };
+      }
       row.onclick = event => {
-        if (check.disabled || controls.disabled || event.target.closest('label, input')) return;
+        if (check.disabled || controls.disabled || event.target.closest('label, input, button')) return;
         check.focus({ preventScroll: true });
         check.click();
       };
       check.onchange = () => {
-        if (check.checked) selected.add(id);
-        else {
-          const affected = [...manual].filter(([, assessor]) => assessor === id);
-          if (affected.length && !window.confirm('Deze keuze verwijdert handmatige toewijzingen. Doorgaan?')) {
-            check.checked = true;
-            return;
-          }
-          for (const [participationId] of affected) manual.delete(participationId);
-          selected.delete(id);
-        }
-        recalculate();
+        if (!changeSelection(id, check.checked)) check.checked = selected.has(id);
       };
     }
     controls.hidden = !assessors.size;
@@ -314,7 +378,7 @@ export function openBulkAssignment({ client, context, session, participations, s
       status.textContent += `${status.textContent ? ' ' : ''} Een eerdere keuze is niet meer beschikbaar. Controleer de nieuwe verdeling.`;
       details.open = true;
     }
-    recalculate();
+    showProposal(distribute(eligibility, selected, snapshot.existing, manual));
   }).catch(error => {
     if (!signal.aborted) status.textContent = `Beoordelaars laden mislukt. ${error.message}`;
   });

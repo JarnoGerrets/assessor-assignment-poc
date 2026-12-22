@@ -20,10 +20,9 @@ export function resultMessage(result) {
 }
 
 /** Modal lifetime is subordinate to the captured user/session context. */
-export function openAssignment({ client, context, session, participation, onResult }) {
+export function openAssignment({ client, context, session, participation, onResult, trigger = document.activeElement }) {
   if (document.querySelector('dialog[open]')) return;
   const scope = context.capture();
-  const trigger = document.activeElement;
   const dialog = document.createElement('dialog'); dialog.className = 'assignment-dialog';
   dialog.setAttribute('aria-labelledby', 'assignment-title');
   const add = (tag, text) => { const el = document.createElement(tag); el.textContent = text; dialog.append(el); return el; };
@@ -31,7 +30,7 @@ export function openAssignment({ client, context, session, participation, onResu
   add('p', `${session.assessment.code} – ${session.assessment.name}`);
   add('p', `${session.type === 'scheduled' ? 'Gepland' : 'Inlevering'} · ${sessionTime(session)}`);
   add('p', `${participation.student.displayName} · ${participation.student.studentNumber}`);
-  const label = add('label', 'Beschikbare bevoegde beoordelaars'); label.htmlFor = 'assignment-assessor';
+  const label = add('label', 'Bevoegde beoordelaar'); label.htmlFor = 'assignment-assessor';
   const select = add('select', ''); select.id = label.htmlFor; select.disabled = true;
   select.append(new Option('Kies een beoordelaar', ''));
   const status = add('p', 'Beoordelaars laden…'); status.setAttribute('role', 'status');

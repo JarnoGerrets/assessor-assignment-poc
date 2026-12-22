@@ -38,7 +38,7 @@ export function renderResults({ result, context, onReturn, onRecover }) {
   }
   function update() { recover.disabled = selection.selected.size !== 1; handoff.disabled = !selection.selected.size; }
   back.onclick = () => run(() => onReturn([]));
-  recover.onclick = () => run(() => onRecover([...selection.selected]));
+  recover.onclick = () => run(() => onRecover([...selection.selected], recover));
   handoff.onclick = () => run(() => onReturn([...selection.selected]));
   controls.append(back, recover, handoff); root.append(controls, error);
   root.append(node('p', 'Selecteer uitsluitend mislukte regels. Voor herstel worden actuele gegevens en bevoegdheden opgehaald en is opnieuw bevestigen verplicht.'));

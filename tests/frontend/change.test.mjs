@@ -1,0 +1,188 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createContext } from '../../src/AssessorAssignment.Api/wwwroot/js/context.js';
+import { createClient, createExampleAdapter, createHttpAdapter } from '../../src/AssessorAssignment.Api/wwwroot/js/client.js';
+import { actionAvailability, createParticipantSelection } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
+
+const fixture = async name => JSON.parse(await readFile(new URL(`../../docs/examples/${name}.json`, import.meta.url)));
+const { items: users } = await fixture('users-response');
+const preserved = await fixture('assignment-preserved-details-response');
+const key = '11111111-1111-4111-8111-111111111111';
+
+test('HTTP changes send the canonical bodies, candidate purposes, context and correlation', async () => {
+  const context = createContext();
+  context.switchUser(users[0]);
+  const calls = [];
+  const client = createClient({ context, adapter: createHttpAdapter({ fetchImpl: async (path, options) => {
+    calls.push({ path, ...options });
+    return Response.json({});
+  } }) });
+  const id = preserved.participation.participationId;
+  for (const kind of ['replace', 'correct']) {
+    await client.getCandidates(id, kind);
+    const call = calls.at(-1);
+    assert.equal(call.path, `/api/participations/${id}/candidates?purpose=${kind}`);
+    assert.equal(call.method, 'GET');
+    assert.equal(call.headers.get('X-Demo-User-Id'), users[0].userId);
+  }
+  for (const [name, method] of [['replacement', 'replace'], ['correction', 'replace'], ['termination', 'terminate']]) {
+    const body = await fixture(`${name}-request`);
+    await client[method](body.items, key);
+    const call = calls.at(-1);
+    assert.equal(call.path, `/api/assignments/${method}`);
+    assert.equal(call.method, 'POST');
+    assert.deepEqual(JSON.parse(call.body), body);
+    assert.equal(call.headers.get('X-Demo-User-Id'), users[0].userId);
+    assert.equal(call.headers.get('Idempotency-Key'), key);
+  }
+});
+
+test('HTTP revision round-trip preserves the full nonnegative Int64 wire number', async () => {
+  const context = createContext();
+  context.switchUser(users[0]);
+  let written;
+  const adapter = createHttpAdapter({ fetchImpl: async (path, options) => {
+    if (options.method === 'POST') {
+      written = options.body;
+      return Response.json({});
+    }
+    return new Response('{"currentRevision":9223372036854775807}');
+  } });
+  const client = createClient({ context, adapter });
+  const body = await fixture('termination-request');
+  const { currentRevision } = await client.getCandidates(body.items[0].participationId, 'replace');
+  assert.equal(currentRevision, 9223372036854775807n);
+  body.items[0].expectedRevision = currentRevision;
+  await client.terminate(body.items);
+  assert.match(written, /"expectedRevision":9223372036854775807[,}]/);
+});
+
+const baseline = await fixture('participations-response');
+const business = await fixture('business-participations-response');
+const { items: [alex, blair, casey] } = await fixture('candidates-response');
+const sessionId = baseline.session.sessionId;
+const assignment = (row, assessor) => ({ participationId: row.participationId, assessorId: assessor.assessorId, expectedRevision: row.revision });
+const termination = (row, reason = 'Rooster aangepast') => ({
+  participationId: row.participationId, expectedActiveAssignmentId: row.activeAssignment.assignmentId, expectedRevision: row.revision, reason,
+});
+const replacement = (row, assessor, kind = 'replace') => ({ ...termination(row), kind, replacementAssessorId: assessor.assessorId });
+
+function exampleClient() {
+  const context = createContext();
+  context.switchUser(users[0]);
+  const client = createClient({ context, adapter: createExampleAdapter({ fetchImpl: async path =>
+    Response.json(await fixture(path.split('/').at(-1).replace('.json', ''))) }) });
+  return { context, client };
+}
+
+test('example state supports consecutive assignment, replacement, correction, termination and reassignment with independent revisions', async () => {
+  const { client } = exampleClient();
+  const snapshot = () => client.getParticipations(sessionId);
+  const ids = new Set();
+  const events = new Set();
+  async function step(action, item, expectedRevision, count, assessor) {
+    const result = await client[action]([item], key);
+    const [outcome] = result.results;
+    assert.equal(result.requestId, key);
+    assert.equal(outcome.status, 'processed');
+    assert.equal(outcome.currentRevision, expectedRevision);
+    assert.equal(outcome.transfer.status, 'pendingPublication');
+    assert.equal(outcome.transfer.revision, expectedRevision);
+    assert.ok(!events.has(outcome.transfer.eventId));
+    events.add(outcome.transfer.eventId);
+    const current = await snapshot();
+    const row = current.items.find(row => row.participationId === item.participationId);
+    assert.equal(current.session.validAssignmentCount, count);
+    assert.equal(current.session.missingAssignmentCount, 3 - count);
+    assert.equal(current.session.readiness, count === 3 ? 'fullyAssigned' : 'partiallyAssigned');
+    assert.deepEqual((await client.getSessions()).items[0], current.session);
+    assert.equal(row.revision, expectedRevision);
+    assert.deepEqual(row.transfer, outcome.transfer);
+    assert.equal(row.activeAssignment?.assignmentId ?? null, outcome.assignmentId);
+    assert.equal(row.activeAssignment?.assessor.assessorId, assessor?.assessorId);
+    assert.equal(row.assignmentValidity, assessor ? 'valid' : 'notAssigned');
+    if (assessor) {
+      assert.ok(!ids.has(outcome.assignmentId));
+      ids.add(outcome.assignmentId);
+      assert.deepEqual(row.availableActions, ['replace', 'correct', 'terminate']);
+    } else assert.deepEqual(row.availableActions, ['assign']);
+    return row;
+  }
+  const [ada, ben, cato] = baseline.items;
+  let a = await step('assign', assignment(ada, alex), 1, 1, alex);
+  const b = await step('assign', assignment(ben, blair), 1, 2, blair);
+  const candidates = await client.getCandidates(a.participationId, 'replace');
+  assert.deepEqual(candidates.items, [blair, casey]);
+  assert.equal(candidates.currentRevision, 1);
+  assert.equal(candidates.activeAssignmentId, a.activeAssignment.assignmentId);
+  a = await step('replace', replacement(a, blair), 2, 2, blair);
+  assert.deepEqual((await client.getCandidates(a.participationId, 'correct')).items, [alex, casey]);
+  a = await step('replace', replacement(a, casey, 'correct'), 3, 2, casey);
+  a = await step('terminate', termination(a), 4, 1);
+  const afterTermination = await client.getCandidates(a.participationId);
+  assert.equal(afterTermination.currentRevision, 4);
+  assert.deepEqual(afterTermination.items, [alex, blair, casey]);
+  await step('assign', assignment(a, alex), 5, 2, alex);
+  await step('assign', assignment(cato, casey), 1, 3, casey);
+  assert.deepEqual((await snapshot()).items[1], b);
+});
+
+test('example group commands apply only explicit rows, check current relationships and retain rows that fail', async () => {
+  const { client } = exampleClient();
+  const snapshot = () => client.getParticipations(sessionId);
+  const result = await client.assign(baseline.items.slice(0, 3).map(row => assignment(row, alex)));
+  assert.equal(result.summary.processedCount, 3);
+  const [a, b, c] = (await snapshot()).items;
+  const wrongRelationship = { ...replacement(b, blair), expectedActiveAssignmentId: a.activeAssignment.assignmentId };
+  const changes = await client.replace([replacement(a, blair), wrongRelationship, replacement(a, casey)]);
+  assert.deepEqual(changes.summary, { totalSubmitted: 3, processedCount: 1, unchangedCount: 0, skippedCount: 1, failedCount: 1 });
+  assert.deepEqual(changes.results.map(row => row.errorCode), [null, 'revisionConflict', 'duplicateParticipation']);
+  const [newA, unchangedB, unchangedC] = (await snapshot()).items;
+  assert.deepEqual(unchangedB, b);
+  assert.deepEqual(unchangedC, c);
+  assert.equal(newA.activeAssignment.assessor.assessorId, blair.assessorId);
+  assert.equal((await client.terminate([termination(b, '   ')])).results[0].errorCode, 'missingTerminationReason');
+  assert.equal((await client.replace([replacement(b, alex)])).results[0].errorCode, 'invalidReplacementCandidate');
+  assert.equal((await client.terminate([termination(a)])).results[0].errorCode, 'revisionConflict');
+  assert.deepEqual((await snapshot()).items, [newA, b, c, baseline.items[3]]);
+  const terminated = await client.terminate([termination(b), termination(c)]);
+  assert.equal(terminated.summary.processedCount, 2);
+  assert.deepEqual((await snapshot()).items.map(row => row.revision), [2, 2, 2, 0]);
+});
+
+test('example candidate and write eligibility use the exact assessment and do not disclose state across domains', async () => {
+  const { context, client } = exampleClient();
+  const [ada] = baseline.items;
+  const [businessAda] = business.items;
+  await client.assign([assignment(ada, alex)]);
+  const wrongScope = (await client.assign([assignment(businessAda, alex)])).results[0];
+  assert.equal(wrongScope.participationId, businessAda.participationId);
+  assert.equal(wrongScope.errorCode, 'resourceNotFound');
+  for (const field of ['student', 'currentRevision', 'assignmentId', 'transfer']) assert.equal(wrongScope[field], null);
+  context.switchUser(users[1]);
+  await assert.rejects(client.getCandidates(ada.participationId, 'replace'), { status: 404 });
+  assert.deepEqual((await client.getCandidates(businessAda.participationId)).items, [alex]);
+  const ineligible = (await client.assign([assignment(businessAda, casey)])).results[0];
+  assert.equal(ineligible.errorCode, 'assessorNotQualified');
+  assert.equal(ineligible.currentRevision, 0);
+  await assert.rejects(client.assign([{ ...assignment(businessAda, alex), domainId: users[1].domain.domainId }]), { status: 400 });
+  await client.assign([assignment(businessAda, alex)]);
+  const scoped = (await client.getParticipations(business.session.sessionId)).items[0];
+  assert.deepEqual(scoped.availableActions, ['terminate']);
+  context.switchUser(users[0]);
+  assert.equal((await client.getParticipations(sessionId)).items[0].revision, 1);
+  assert.equal((await client.getParticipations(sessionId)).session.validAssignmentCount, 1);
+});
+
+test('termination of an active withdrawn participant follows the action hint; correction can be offered independently', () => {
+  const { participation } = preserved;
+  const withdrawn = { ...participation, enrollmentStatus: 'withdrawn', availableActions: ['terminate'] };
+  const correctionOnly = { ...participation, availableActions: ['correct'] };
+  assert.equal(actionAvailability([withdrawn], 'terminate'), '');
+  assert.ok(actionAvailability([withdrawn], 'replace'));
+  assert.equal(actionAvailability([correctionOnly], 'replace'), '');
+  const selection = createParticipantSelection([withdrawn]);
+  selection.toggle(withdrawn.participationId, true);
+  assert.deepEqual(selection.rows(), [withdrawn]);
+});

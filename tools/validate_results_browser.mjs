@@ -84,10 +84,10 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
 
 
-  await navigate('/?adapter=examples#toetsmomenten/8d727e93-6e53-5f3a-b3c8-d17fab40a6b6');
+  await navigate('/?adapter=examples&tools=s08#toetsmomenten/8d727e93-6e53-5f3a-b3c8-d17fab40a6b6');
   await waitFor(`document.querySelector('#result-example')`);
   for (const [name, count] of [['bulk-result',3], ['redacted-result',1], ['awaiting',1], ['transfer-failed',1]]) {
-    await evaluate(`document.querySelector('#result-example').value=${JSON.stringify(name)};document.querySelector('#result-example').nextElementSibling.click()`);
+    await evaluate(`document.querySelector('.result-examples summary').click(); document.querySelector('#result-example').value=${JSON.stringify(name)};document.querySelector('#result-example').nextElementSibling.click()`);
     await waitFor(`document.querySelector('.processing-results')`);
     assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`),count);
     assert.ok(await evaluate(`!!document.querySelector('.processing-results [role=status]')`));

@@ -1,3 +1,5 @@
+import { createExampleAssignments } from './example-assignments.js';
+
 export function filterParticipations(items, { q = '', assignmentFilter = '', assessorId = '' } = {}) {
   if (assignmentFilter && !['assigned', 'notAssigned', 'withdrawn'].includes(assignmentFilter)) {
     throw new ApiError(400, { code: 'invalidRequest', message: 'Ongeldig deelnemerfilter.' });
@@ -20,10 +22,21 @@ export class ApiError extends Error {
   }
 }
 
+function parseJson(source) {
+  return JSON.parse(source, (key, value, context) => {
+    if (['revision', 'currentRevision', 'expectedRevision'].includes(key) && Number.isInteger(value) && !Number.isSafeInteger(value)) {
+      return BigInt(context.source);
+    }
+    return value;
+  });
+}
+
 async function readResponse(response) {
   if (response.status === 204) return null;
   let body;
-  try { body = await response.json(); }
+  try {
+    body = parseJson(await response.text());
+  }
   catch { throw new ApiError(response.status, { message: 'De server gaf geen geldig JSON-antwoord.' }); }
   if (!response.ok) throw new ApiError(response.status, body);
   return body;
@@ -40,104 +53,76 @@ export function createHttpAdapter({ fetchImpl = globalThis.fetch } = {}) {
 }
 
 export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl = '/examples/' } = {}) {
-  // Extend this registry when a subsequent screen adds a supported example exchange.
-  // No business snapshots are fabricated for domains absent from the validated examples.
-  let assigned = false;
-  const routes = new Map([['GET /api/users', 'users-response.json']]);
+  let users, state;
   const readExample = async (file, signal) => readResponse(await fetchImpl(`${examplesUrl}${file}`, {
     signal, cache: 'no-store', headers: { Accept: 'application/json' },
   }));
+  const missing = () => new ApiError(404, { code: 'resourceNotFound', message: 'Deze gegevens zijn niet beschikbaar.' });
+  const invalid = () => new ApiError(400, { code: 'invalidRequest', message: 'Dit verzoek is ongeldig.' });
+  const unsupported = () => new ApiError(501, { code: 'exampleNotAvailable', message: 'Voor dit verzoek zijn geen voorbeeldgegevens beschikbaar.' });
+  const scenarioFiles = ['assignment-result', 'assignment-stale-result', 'bulk-result', 'awaiting', 'transfer-failed', 'redacted-result'];
+  const commands = { '/api/assignments': 'assign', '/api/assignments/replace': 'replace', '/api/assignments/terminate': 'terminate' };
+
   return {
     mode: 'examples',
-    async request(path, options) {
+    async request(path, { method, headers, signal, body }) {
+      users ??= await readExample('users-response.json', signal);
+      if (method === 'GET' && path === '/api/users') return structuredClone(users);
+      const user = users.items.find(item => item.userId === headers.get('X-Demo-User-Id'));
+      if (!user) throw new ApiError(400, { code: 'invalidUserContext', message: 'Onbekende voorbeeldgebruiker.' });
       const url = new URL(path, 'http://examples.local');
-      if (options.method === 'GET' && url.pathname === '/api/example-results') {
-        const users = await readExample('users-response.json', options.signal);
-        const baseline = await readExample('participations-response.json', options.signal);
-        if (users.items.find(u => u.userId === options.headers.get('X-Demo-User-Id'))?.domain.domainId !== baseline.session.domain.domainId) throw new ApiError(404, { message: 'Voorbeeld niet beschikbaar.' });
-        const files = ['assignment-result', 'assignment-stale-result', 'bulk-result', 'awaiting', 'transfer-failed', 'redacted-result'];
+      if (!state) {
+        const manifest = await readExample('scenarios.json', signal);
+        state ??= createExampleAssignments(manifest);
+      }
+      signal.throwIfAborted();
+      if (method === 'GET' && url.pathname === '/api/example-results') {
         const name = url.searchParams.get('name');
-        if (!files.includes(name)) throw new ApiError(404, { message: 'Voorbeeld niet beschikbaar.' });
-        if (['awaiting', 'transfer-failed'].includes(name)) {
-          const result = await readExample('assignment-result.json', options.signal);
-          result.results[0].transfer = await readExample(name === 'awaiting' ? 'transfer-awaiting-response.json' : 'transfer-failed-response.json', options.signal);
+        if (!scenarioFiles.includes(name) || !state.sessions(user).items.some(session => session.assessment.code === 'HTTP-SYS')) throw missing();
+        if (name === 'awaiting' || name === 'transfer-failed') {
+          const result = await readExample('assignment-result.json', signal);
+          result.results[0].transfer = await readExample(name === 'awaiting' ? 'transfer-awaiting-response.json' : 'transfer-failed-response.json', signal);
           return result;
         }
-        return readExample(`${name}.json`, options.signal);
+        return readExample(`${name}.json`, signal);
+      }
+      if (method === 'POST' && Object.hasOwn(commands, url.pathname)) {
+        let request;
+        try { request = parseJson(body); } catch { throw invalid(); }
+        const result = state.command(commands[url.pathname], request, headers.get('Idempotency-Key'), user);
+        if (!result) throw invalid();
+        return structuredClone(result);
       }
       const candidateRoute = url.pathname.match(/^\/api\/participations\/([\w-]+)\/candidates$/);
-      if (candidateRoute || (options.method === 'POST' && url.pathname === '/api/assignments')) {
-        const users = await readExample('users-response.json', options.signal);
-        const user = users.items.find(item => item.userId === options.headers.get('X-Demo-User-Id'));
-        const baseline = await readExample('participations-response.json', options.signal);
-        if (user?.domain.domainId !== baseline.session.domain.domainId) throw new ApiError(404, { message: 'De deelname is niet beschikbaar.' });
-        if (candidateRoute) {
-          for (const file of ['candidates-response.json', 'candidates-empty-response.json']) {
-            const snapshot = await readExample(file, options.signal);
-            if (snapshot.participationId === candidateRoute[1]) {
-              if (assigned && file === 'candidates-response.json') return { ...snapshot, items: [], totalCount: 0, unavailableReason: 'assignmentAlreadyExists' };
-              return snapshot;
-            }
-          }
-        } else {
-          const body = JSON.parse(options.body);
-          for (const [requestFile, resultFile] of assigned ? [['assignment-stale-request.json', 'assignment-stale-result.json']] :
-            [['assignment-request.json', 'assignment-result.json'], ['out-of-domain-request.json', 'out-of-domain-result.json']]) {
-            const expected = await readExample(requestFile, options.signal);
-            if (JSON.stringify(body) !== JSON.stringify(expected)) continue;
-            const result = await readExample(resultFile, options.signal);
-            if (result.results.some(row => row.status === 'processed')) assigned = true;
-            return { ...result, requestId: options.headers.get('Idempotency-Key') };
-          }
-        }
-        throw new ApiError(501, { code: 'exampleNotAvailable', message: 'Dit verzoek heeft geen gevalideerd voorbeeld.' });
+      if (method === 'GET' && candidateRoute) {
+        const purpose = url.searchParams.get('purpose') ?? 'assign';
+        if (!['assign', 'replace', 'correct'].includes(purpose)) throw invalid();
+        const result = state.candidates(candidateRoute[1], purpose, user);
+        if (!result) throw missing();
+        return structuredClone(result);
       }
       const participationRoute = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/participations$/);
-      if (options.method === 'GET' && participationRoute) {
-        const users = await readExample('users-response.json', options.signal);
-        const user = users.items.find(item => item.userId === options.headers.get('X-Demo-User-Id'));
-        if (!user) throw new ApiError(400, { code: 'invalidUserContext', message: 'Onbekende voorbeeldgebruiker.' });
-        for (const file of ['participations-response.json', 'resit-participations-response.json', 'business-participations-response.json']) {
-          let snapshot = await readExample(file, options.signal);
-          if (assigned && file === 'participations-response.json') snapshot = await readExample('bulk-interrupted-participations-response.json', options.signal);
-          if (snapshot.session.sessionId === participationRoute[1] && snapshot.session.domain.domainId === user.domain.domainId) {
-            const items = filterParticipations(snapshot.items, Object.fromEntries(url.searchParams));
-            return { ...snapshot, items, totalCount: items.length };
-          }
-        }
-        throw new ApiError(501, { code: 'exampleNotAvailable', message: 'Voor dit toetsmoment en deze gebruiker is geen gevalideerd deelnemersvoorbeeld beschikbaar.' });
+      if (method === 'GET' && participationRoute) {
+        const snapshot = state.participations(participationRoute[1], user);
+        if (!snapshot) throw missing();
+        const items = filterParticipations(snapshot.items, Object.fromEntries(url.searchParams));
+        return structuredClone({ ...snapshot, items, totalCount: items.length });
       }
-      if (options.method === 'GET' && url.pathname === '/api/sessions') {
-        const users = await readExample('users-response.json', options.signal);
-        const user = users.items.find(item => item.userId === options.headers.get('X-Demo-User-Id'));
-        if (!user) throw new ApiError(400, { code: 'invalidUserContext', message: 'Onbekende voorbeeldgebruiker.' });
-        const snapshot = await readExample('sessions-response.json', options.signal);
-        if (assigned) {
-          const current = await readExample('bulk-interrupted-participations-response.json', options.signal);
-          snapshot.items = snapshot.items.map(item => item.sessionId === current.session.sessionId ? current.session : item);
-        }
-        // Fixture scoping is only example simulation; HTTP scope remains the backend's responsibility.
-        if (!snapshot.items.some(item => item.domain.domainId === user.domain.domainId)) {
-          throw new ApiError(501, { code: 'exampleNotAvailable', message: 'Voor dit domein zijn geen gevalideerde sessievoorbeelden beschikbaar.' });
-        }
+      if (method === 'GET' && url.pathname === '/api/sessions') {
+        const snapshot = state.sessions(user);
+        if (!snapshot.items.length) throw unsupported();
         const enums = { readiness: ['fullyAssigned', 'partiallyAssigned', 'notAssigned', 'noParticipants', 'unavailable'],
           type: ['scheduled', 'submission'], status: ['scheduled', 'cancelled', 'completed'] };
         for (const [key, values] of Object.entries(enums)) {
-          if (url.searchParams.has(key) && !values.includes(url.searchParams.get(key))) {
-            throw new ApiError(400, { code: 'invalidRequest', message: 'Ongeldig sessiefilter.' });
-          }
+          if (url.searchParams.has(key) && !values.includes(url.searchParams.get(key))) throw invalid();
         }
         const q = (url.searchParams.get('q') || '').trim().toLowerCase();
-        const items = snapshot.items.filter(item => item.domain.domainId === user.domain.domainId &&
+        const items = snapshot.items.filter(item =>
           [item.assessment.code, item.assessment.name].some(value => value.toLowerCase().includes(q)) &&
           Object.keys(enums).every(key => !url.searchParams.has(key) || item[key] === url.searchParams.get(key)));
-        return { ...snapshot, items, totalCount: items.length };
+        return structuredClone({ ...snapshot, items, totalCount: items.length });
       }
-      const file = routes.get(`${options.method} ${path}`);
-      if (!file) throw new ApiError(501, { code: 'exampleNotAvailable', message: 'Dit verzoek is nog niet beschikbaar in voorbeeldmodus.' });
-      return readResponse(await fetchImpl(`${examplesUrl}${file}`, {
-        signal: options.signal, cache: 'no-store', headers: { Accept: 'application/json' },
-      }));
+      throw unsupported();
     },
   };
 }
@@ -160,7 +145,8 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
     try {
       const response = await adapter.request(path, {
         method, headers: requestHeaders, signal: requestSignal,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: JSON.stringify(body, (key, value) =>
+          key === 'expectedRevision' && typeof value === 'bigint' ? JSON.rawJSON(value.toString()) : value) }),
       });
       scope.assertCurrent();
       requestSignal.throwIfAborted();
@@ -171,11 +157,17 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
       throw error;
     }
   }
+  const command = (path, items, key = crypto.randomUUID()) => request(path, {
+    method: 'POST', body: { items }, headers: { 'Idempotency-Key': key },
+  });
   return Object.freeze({ mode: adapter.mode, request, getUsers: () => request('/api/users'),
-    getCandidates: id => request(`/api/participations/${id}/candidates`),
-    assign: (items, key = crypto.randomUUID()) => request('/api/assignments', {
-      method: 'POST', body: { items }, headers: { 'Idempotency-Key': key },
-    }),
+    getCandidates: (id, purpose = 'assign', options) => {
+      const query = purpose === 'assign' ? '' : `?${new URLSearchParams({ purpose })}`;
+      return request(`/api/participations/${id}/candidates${query}`, options);
+    },
+    assign: (items, key) => command('/api/assignments', items, key),
+    replace: (items, key) => command('/api/assignments/replace', items, key),
+    terminate: (items, key) => command('/api/assignments/terminate', items, key),
     getParticipations(sessionId, filters = {}, options) {
       if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(sessionId)) throw new TypeError('Ongeldig toetsmoment.');
       const query = new URLSearchParams();

@@ -752,6 +752,69 @@ try {
   assert.equal(await evaluate(`httpChanges.length`), 6, 'checking a larger group does not submit a command');
   console.log('PASS: S05/S07 explicit group/subset, candidate intersection/current assessor exclusion, required reason, cancel/focus, optimistic conflicts, duplicate prevention, mixed S08, details correction, domain isolation and selected assessor after HTTP assignment');
 
+  await navigate('/?adapter=examples&bulk-layout#toetsmomenten/8d727e93-6e53-5f3a-b3c8-d17fab40a6b6');
+  await waitFor(`document.querySelectorAll('.participant-table tbody tr').length === 4`);
+  await evaluate(`for (const row of [...document.querySelectorAll('.participant-table tbody tr')].slice(0, 2)) row.cells[1].click()`);
+  await openAction('assign');
+  await waitFor(`document.querySelectorAll('.bulk-assessors input').length === 3`);
+  const bulkHeaders = () => evaluate(`[...document.querySelectorAll('.bulk-assessors th')].map(cell => cell.textContent)`);
+  const bulkCounts = () => evaluate(`[...document.querySelectorAll('.bulk-assessors tbody tr')].map(row => row.lastElementChild.textContent)`);
+  const bulkConfirm = () => evaluate(`document.querySelector('.bulk-dialog .primary').disabled`);
+  const bulkProgress = () => evaluate(`document.querySelector('.bulk-progress').textContent`);
+  const bulkContext = () => evaluate(`document.querySelector('.bulk-roster summary').textContent`);
+  assert.deepEqual(await bulkHeaders(), ['Beoordelaar', 'Verdeling']);
+  assert.equal(await bulkContext(), '2 geselecteerde deelnemers');
+  assert.equal(await evaluate(`document.querySelector('.bulk-scope p') === null &&
+    document.querySelector('.bulk-balance').hidden && document.querySelector('.bulk-details').hidden`), true);
+  assert.equal(await bulkConfirm(), true);
+  assert.equal(await bulkProgress(), 'Selecteer minstens één beoordelaar.');
+  await evaluate(`document.querySelector('.bulk-roster summary').click()`);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.bulk-roster li')].map(row => row.textContent)`), ['Ada ExampleHTTP-001', 'Ben ExampleHTTP-002']);
+  assert.equal(await evaluate(`document.querySelector('.bulk-details').hidden`), true);
+  await evaluate(`document.querySelector('.bulk-roster summary').click()`);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+  const firstAssessorCell = () => evaluate(`{
+    const box = document.querySelector('.bulk-assessors tbody tr td:last-child').getBoundingClientRect();
+    ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+  }`);
+  const assessorCell = await firstAssessorCell();
+  const assessorFill = () => evaluate(`getComputedStyle(document.querySelector('.bulk-assessors tbody tr')).backgroundColor`);
+  const idleFill = await assessorFill();
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...assessorCell });
+  const hoverFill = await assessorFill();
+  assert.notEqual(hoverFill, idleFill);
+  await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...assessorCell, button: 'left', clickCount: 1 });
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...assessorCell, button: 'left', clickCount: 1 });
+  assert.deepEqual(await bulkCounts(), ['2', '—', '—']);
+  assert.equal(await evaluate(`document.querySelector('.bulk-assessors tr.is-selected input') === document.activeElement`), true);
+  assert.match(await evaluate(`getComputedStyle(document.querySelector('.bulk-assessors tr.is-selected td')).boxShadow`), /inset/);
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...await firstAssessorCell() });
+  const selectedHoverFill = await assessorFill();
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 10, y: 10 });
+  assert.notEqual(await assessorFill(), selectedHoverFill);
+  assert.notEqual(await assessorFill(), hoverFill);
+  await evaluate(`document.querySelector('.bulk-assessors input').click()`);
+  assert.equal(await bulkConfirm(), true, 'clicking the checkbox toggles once');
+  await key(' ', 'Space', 32);
+  assert.equal(await bulkConfirm(), false);
+  assert.equal(await bulkProgress(), '');
+  assert.equal(await evaluate(`document.querySelector('.bulk-progress').checkVisibility()`), false);
+  assert.equal(await evaluate(`document.querySelector('.bulk-dialog .primary').textContent`), '2 deelnemers toewijzen');
+  assert.equal(await evaluate(`document.querySelector('.bulk-details summary').textContent`), 'Verdeling bekijken en aanpassen');
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 10, y: 10 });
+  for (const [width, height] of [[1366, 768], [1920, 1080], [1366, 600]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await evaluate(`{
+      const { width, height, top } = document.querySelector('.bulk-dialog').getBoundingClientRect();
+      width >= 700 && width <= 800 && height < 360 && Math.abs(2 * top + height - innerHeight) <= 2;
+    }`), true);
+    if (height !== 600) await screenshot(`poc22-ux-after-compact-${width}.png`);
+  }
+  await evaluate(`document.querySelectorAll('.bulk-assessors input')[1].click()`);
+  assert.deepEqual(await bulkCounts(), ['1', '1', '—']);
+  await key('Escape', 'Escape', 27);
+  await waitFor(`!document.querySelector('dialog')`);
+
   // Use the stateful example adapter behind the HTTP transport to inspect actual command bodies.
   await navigate('/?bulk-validation#dashboard');
   await waitFor(`!!document.querySelector('#page [role=alert]')`);
@@ -783,6 +846,17 @@ try {
         return Response.json(await examples.request(path, { ...options, body: JSON.stringify(body) }));
       }
       const data = await examples.request(path, options);
+      if (path === '/api/sessions/${demo}/participations') {
+        if (window.bulkSnapshotVariant === 'unassigned') {
+          data.items = data.items.filter(row => !row.activeAssignment);
+          data.totalCount = data.items.length;
+          Object.assign(data.session, { enrolledParticipantCount: 25, validAssignmentCount: 0,
+            missingAssignmentCount: 25, readiness: 'notAssigned' });
+        } else if (window.bulkSnapshotVariant === 'incomplete') {
+          Object.assign(data.session, { sourceInformation: 'incomplete', enrolledParticipantCount: null,
+            validAssignmentCount: null, missingAssignmentCount: null, readiness: 'unavailable' });
+        }
+      }
       if (path.includes('/candidates')) {
         bulkCandidates.push({ path, signal: options.signal });
         if (data.participationId.endsWith('207')) {
@@ -806,23 +880,64 @@ try {
     await waitFor(`!document.querySelector('dialog')`);
   };
   await waitFor(`document.querySelectorAll('.participant-table tbody tr').length === 31`);
+  await evaluate(`window.bulkSnapshotVariant = 'unassigned'; bulkApp.context.navigate('toetsmomenten', '${demo}')`);
+  await waitFor(`document.querySelector('.participant-meta button')?.textContent === 'Alle deelnemers toewijzen'`);
+  await openRemaining();
+  assert.equal(await bulkContext(), '25 deelnemers');
+  assert.deepEqual(await bulkHeaders(), ['Beoordelaar', 'Verdeling']);
+  assert.equal(await evaluate(`document.querySelector('.bulk-balance').hidden`), true);
+  await selectAssessors([3]);
+  assert.deepEqual(await bulkCounts(), ['—', '—', '—', '25']);
+  assert.equal(await bulkConfirm(), false);
+  assert.equal(await bulkProgress(), '');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+  await screenshot('poc22-ux-after-all-1366.png');
+  await closeBulk();
+  await evaluate(`window.bulkSnapshotVariant = 'incomplete'; bulkApp.context.navigate('toetsmomenten', '${demo}')`);
+  await waitFor(`document.querySelector('.participant-source')`);
+  assert.equal(await evaluate(`document.querySelector('.participant-meta button') === null`), true);
+  await evaluate(`for (const row of [...document.querySelectorAll('.participant-table tbody tr')].slice(5, 7)) row.cells[1].click()`);
+  await openAction('assign');
+  await waitFor(`document.querySelectorAll('.bulk-assessors input').length === 4`);
+  assert.deepEqual(await bulkHeaders(), ['Beoordelaar', 'Bestaand', 'Nieuw', 'Totaal']);
+  assert.match(await evaluate(`document.querySelector('.bulk-scope').textContent`), /Bestaande toewijzingen onbekend/);
+  assert.equal(await evaluate(`!document.querySelector('.bulk-balance').hidden && document.querySelector('.bulk-balance input').disabled`), true);
+  await selectAssessors([0]);
+  assert.deepEqual(await evaluate(`[...document.querySelector('.bulk-assessors tr.is-selected').cells].slice(1).map(cell => cell.textContent)`), ['—', '2', '—']);
+  await closeBulk();
+  await evaluate(`window.bulkSnapshotVariant = ''; bulkApp.context.navigate('toetsmomenten', '${demo}')`);
+  await waitFor(`document.querySelector('.participant-meta button')`);
   assert.equal(await evaluate(`document.querySelector('.participant-meta button').textContent`), 'Resterende deelnemers toewijzen');
   await evaluate(`{ const status = document.querySelector('#participant-status'); status.value = 'assigned'; status.onchange() }`);
   assert.equal(await evaluate(`document.querySelectorAll('.participant-table tbody tr').length`), 5);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   await screenshot('poc22-s03-remaining-1366.png');
   await openRemaining();
-  assert.match(await evaluate(`document.querySelector('.bulk-scope').textContent`), /25 deelnemers.*5 bestaande/);
-  assert.equal(await evaluate(`document.querySelector('.bulk-dialog .primary').disabled`), true);
+  assert.equal(await bulkContext(), '25 resterende deelnemers');
+  assert.match(await evaluate(`document.querySelector('.bulk-scope p').textContent`), /5 bestaande toewijzingen blijven behouden/);
+  assert.deepEqual(await bulkHeaders(), ['Beoordelaar', 'Bestaand', 'Nieuw', 'Totaal']);
+  assert.equal(await evaluate(`!document.querySelector('.bulk-balance').hidden && document.querySelector('.bulk-balance input').checked`), true);
+  assert.equal(await bulkConfirm(), true);
   await selectAssessors([0, 1, 2]);
-  assert.equal(await evaluate(`document.querySelector('.bulk-dialog .primary').disabled`), true, 'one row requires the fourth assessor');
+  assert.equal(await bulkConfirm(), true, 'one row requires the fourth assessor');
+  assert.equal(await bulkProgress(), '1 van 25 deelnemers heeft nog geen beoordelaar.');
+  await screenshot('poc22-ux-after-incomplete-1366.png');
   await selectAssessors([3]);
-  assert.equal(await evaluate(`document.querySelector('.bulk-progress').textContent`), '25 van 25 deelnemers verdeeld');
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.bulk-assessors tbody tr')].map(tr => Number(tr.cells[3].textContent))`), [8, 8, 7, 7]);
+  assert.equal(await bulkProgress(), '');
+  assert.deepEqual(await bulkCounts(), ['8', '8', '7', '7']);
+  for (const [width, height] of [[1920, 1080], [1366, 768]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await screenshot(`poc22-ux-after-expanded-${width}.png`);
+  }
   await screenshot('poc22-s04-proposal-1366.png');
   await evaluate(`document.querySelector('.bulk-details summary').click()`);
   await waitFor(`document.querySelectorAll('.bulk-participants select').length === 25`);
   assert.equal(await evaluate(`document.querySelectorAll('.bulk-participants select')[2].options.length`), 2);
+  await evaluate(`document.querySelector('.bulk-balance input').click()`);
+  const newCounts = await evaluate(`[...document.querySelectorAll('.bulk-assessors tbody tr')].map(row => Number(row.cells[2].textContent))`);
+  assert.equal(Math.max(...newCounts) - Math.min(...newCounts), 1);
+  await evaluate(`document.querySelector('.bulk-balance input').click()`);
+  assert.deepEqual(await bulkCounts(), ['8', '8', '7', '7']);
   await evaluate(`{
     const selections = [...document.querySelectorAll('.bulk-participants select')];
     window.initialChoices = selections.map(choice => choice.value);
@@ -860,8 +975,11 @@ try {
     }`), true);
     if (height === 600) {
       await evaluate(`document.querySelector('.bulk-participants tbody tr:last-child select').focus()`);
-      assert.equal(await evaluate(`document.querySelector('.assignment-dialog-body').scrollTop > 0 &&
-        document.querySelector('.bulk-participants').scrollTop > 0`), true);
+      await waitFor(`(() => {
+        const choice = document.activeElement.getBoundingClientRect();
+        const actions = document.querySelector('.assignment-dialog-actions').getBoundingClientRect();
+        return document.querySelector('.bulk-participants').scrollTop > 0 && choice.bottom <= actions.top;
+      })()`);
     }
     await screenshot(`poc22-s04-individual-${width}x${height}.png`);
   }
@@ -877,7 +995,11 @@ try {
   await evaluate(`for (const row of [...document.querySelectorAll('.participant-table tbody tr')].slice(0, 2)) row.cells[1].click()`);
   await openAction('assign');
   await waitFor(`document.querySelectorAll('.bulk-assessors input').length === 4`);
+  assert.equal(await bulkContext(), '2 geselecteerde deelnemers');
+  assert.deepEqual(await bulkHeaders(), ['Beoordelaar', 'Bestaand', 'Nieuw', 'Totaal']);
   await selectAssessors([0, 1]);
+  assert.equal(await bulkProgress(), '');
+  await screenshot('poc22-ux-after-two-existing-1920.png');
   await evaluate(`const button = document.querySelector('.bulk-dialog .primary'); button.click(); button.click()`);
   await waitFor(`!document.querySelector('dialog') && document.querySelector('.processing-results')`);
   assert.equal(await evaluate(`bulkPosts.length`), 1);
@@ -929,13 +1051,14 @@ try {
   assert.match(await evaluate(`document.querySelector('.bulk-interrupted').textContent`), /1 volgens opdracht toegewezen.*2 open/);
   assert.equal(await evaluate(`bulkPosts.length`), 4, 'no automatic replay after a lost response');
   await evaluate(`document.querySelector('.bulk-interrupted button').click()`);
-  await waitFor(`document.querySelector('.bulk-progress')?.textContent === '2 van 2 deelnemers verdeeld'`);
+  await waitFor(`document.querySelector('.bulk-dialog .primary:enabled')`);
   await evaluate(`document.querySelector('.bulk-dialog .primary').click()`);
   await waitFor(`!document.querySelector('dialog') && document.querySelector('#result-title')?.textContent.includes('2 van de 2')`);
   assert.deepEqual(await evaluate(`bulkPosts[4].body.items`), await evaluate(`bulkPosts[3].body.items.slice(1)`));
   assert.notEqual(await evaluate(`bulkPosts[3].key`), await evaluate(`bulkPosts[4].key`));
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS: POC-22 filtered remaining scope, explicit selection, eligibility, manual edits and reset, cancellation, mixed result and targeted recovery, group success, layout and domain change');
+  console.log('PASS: POC-22 context-dependent tables, scope disclosure, row and checkbox selection, confirmation and compact/expanded layouts');
 } finally {
   socket?.close();
   browser.kill();

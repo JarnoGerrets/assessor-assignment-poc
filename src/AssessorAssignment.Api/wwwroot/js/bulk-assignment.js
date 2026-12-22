@@ -87,26 +87,45 @@ function tableWithHeaders(labels) {
   return table;
 }
 
+function scopeSummary(participations, kind, snapshot) {
+  const scope = node('div', undefined, 'bulk-scope');
+  const count = participations.length;
+  const noun = count === 1 ? 'deelnemer' : 'deelnemers';
+  const qualifier = { selection: ' geselecteerde', remaining: ' resterende', all: '' }[kind];
+  const roster = node('details', undefined, 'bulk-roster');
+  const list = node('ul');
+  for (const { student } of participations) {
+    const item = node('li', student?.displayName ?? 'Studentgegevens ontbreken');
+    if (student?.studentNumber) item.append(node('small', student.studentNumber));
+    list.append(item);
+  }
+  roster.append(node('summary', `${count}${qualifier} ${noun}`), list);
+  scope.append(roster);
+  if (!snapshot.complete) scope.append(node('p', 'Bestaande toewijzingen onbekend', 'hint'));
+  else if (snapshot.retained) {
+    scope.append(node('p', snapshot.retained === 1 ? '1 bestaande toewijzing blijft behouden' :
+      `${snapshot.retained} bestaande toewijzingen blijven behouden`, 'hint'));
+  }
+  return scope;
+}
+
 export function openBulkAssignment({ client, context, session, participations, snapshot, onResult,
-  trigger = document.activeElement, intended = new Map() }) {
+  trigger = document.activeElement, intended = new Map(), scopeKind = 'selection' }) {
   if (document.querySelector('dialog[open]')) return;
   const scope = context.capture();
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal, scope.signal]);
   const count = participations.length;
+  const showExisting = !snapshot.complete || snapshot.retained > 0;
   const { dialog, form, fields, status, cancel, confirm } = assignmentDialog({
-    title: 'Beoordelaars toewijzen', titleId: 'bulk-assignment-title', session,
+    title: 'Beoordelaars toewijzen', titleId: 'bulk-assignment-title', session, inlineContext: true,
     confirmText: count === 1 ? '1 deelnemer toewijzen' : `${count} deelnemers toewijzen`,
   });
   dialog.classList.add('bulk-dialog');
-  const summary = node('div', undefined, 'bulk-scope');
-  summary.append(node('strong', count === 1 ? '1 deelnemer zonder beoordelaar' : `${count} deelnemers zonder beoordelaar`),
-    node('p', snapshot.complete ? snapshot.retained === 1 ? '1 bestaande toewijzing blijft behouden.' :
-      `${snapshot.retained} bestaande toewijzingen blijven behouden.` : 'Het aantal bestaande toewijzingen is onbekend.', 'hint'));
   const controls = node('fieldset', undefined, 'bulk-controls');
-  const legend = node('legend', 'Selecteer beoordelaars');
+  const legend = node('legend', 'Selecteer beoordelaars', 'sr');
   const assessorList = node('div', undefined, 'bulk-scroll bulk-assessors');
-  const assessorTable = tableWithHeaders(['Beoordelaar', 'Bestaand', 'Nieuw', 'Totaal']);
+  const assessorTable = tableWithHeaders(showExisting ? ['Beoordelaar', 'Bestaand', 'Nieuw', 'Totaal'] : ['Beoordelaar', 'Verdeling']);
   const assessorBody = assessorTable.createTBody();
   assessorList.append(assessorTable);
   const balance = node('input');
@@ -115,6 +134,7 @@ export function openBulkAssignment({ client, context, session, participations, s
   balance.disabled = !snapshot.complete;
   const balanceLabel = node('label', undefined, 'bulk-balance');
   balanceLabel.append(balance, 'Houd rekening met bestaande toewijzingen');
+  balanceLabel.hidden = !showExisting;
   controls.append(legend, assessorList, balanceLabel);
 
   const progress = node('p', undefined, 'bulk-progress');
@@ -135,14 +155,14 @@ export function openBulkAssignment({ client, context, session, participations, s
   const participantTable = tableWithHeaders(['Studentnummer', 'Studentnaam', 'Voorgestelde beoordelaar']);
   const participantBody = participantTable.createTBody();
   list.append(participantTable);
-  details.append(node('summary', 'Individuele verdeling bekijken en aanpassen'), tools, list);
-  fields.append(summary, controls, status, details);
+  details.append(node('summary', 'Verdeling bekijken en aanpassen'), tools, list);
+  fields.append(scopeSummary(participations, scopeKind, snapshot), controls, status, details);
   confirm.parentElement.prepend(progress);
   controls.hidden = details.hidden = true;
   status.textContent = 'Beoordelaars laden…';
 
   const selected = new Set(), manual = new Map(), counters = new Map();
-  let candidates, assessors, eligibility, proposal = new Map(), busy = false, submitted = false;
+  let candidates, assessors, eligibility, reviewRequired, proposal = new Map(), busy = false, submitted = false;
   const close = () => { if (dialog.open) dialog.close(); };
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   dialog.addEventListener('close', () => {
@@ -159,14 +179,25 @@ export function openBulkAssignment({ client, context, session, participations, s
     for (const [id, { row, current, added, total }] of counters) {
       const existing = snapshot.existing.get(id) ?? 0;
       const newlyAssigned = counts.get(id) ?? 0;
-      current.textContent = snapshot.complete ? existing : '—';
       added.textContent = selected.has(id) ? newlyAssigned : '—';
-      total.textContent = snapshot.complete && selected.has(id) ? existing + newlyAssigned : '—';
+      if (showExisting) {
+        current.textContent = snapshot.complete ? existing : '—';
+        total.textContent = snapshot.complete && selected.has(id) ? existing + newlyAssigned : '—';
+      }
       row.classList.toggle('is-selected', selected.has(id));
     }
-    progress.textContent = `${proposal.size} van ${count} deelnemers verdeeld`;
+    const valid = !!assignmentItems(participations, proposal, candidates, selected, session.sessionId);
+    const missing = count - proposal.size;
+    if (valid) progress.textContent = '';
+    else if (!selected.size && assessors.size && !reviewRequired) progress.textContent = 'Selecteer minstens één beoordelaar.';
+    else if (missing && count === 1) progress.textContent = 'Deze deelnemer heeft nog geen beoordelaar.';
+    else if (missing === 1) progress.textContent = `1 van ${count} deelnemers heeft nog geen beoordelaar.`;
+    else if (missing) progress.textContent = `${missing} van ${count} deelnemers hebben nog geen beoordelaar.`;
+    else progress.textContent = 'Controleer de gegevens van de voorgestelde verdeling.';
+    details.hidden = !selected.size && !reviewRequired;
+    if (details.hidden) details.open = false;
     reset.disabled = !manual.size;
-    confirm.disabled = submitted || !assignmentItems(participations, proposal, candidates, selected, session.sessionId);
+    confirm.disabled = submitted || !valid;
   }
 
   function renderParticipants() {
@@ -248,7 +279,15 @@ export function openBulkAssignment({ client, context, session, participations, s
       check.checked = selected.has(id);
       label.append(check, node('span', name));
       row.insertCell().append(label);
-      counters.set(id, { row, current: row.insertCell(), added: row.insertCell(), total: row.insertCell() });
+      const current = showExisting ? row.insertCell() : null;
+      const added = row.insertCell();
+      const total = showExisting ? row.insertCell() : null;
+      counters.set(id, { row, current, added, total });
+      row.onclick = event => {
+        if (check.disabled || controls.disabled || event.target.closest('label, input')) return;
+        check.focus({ preventScroll: true });
+        check.click();
+      };
       check.onchange = () => {
         if (check.checked) selected.add(id);
         else {
@@ -264,10 +303,11 @@ export function openBulkAssignment({ client, context, session, participations, s
       };
     }
     controls.hidden = !assessors.size;
-    details.hidden = false;
     const blocked = [...candidates.values()].filter(entry => !entry.ids.size).length;
+    const changed = [...intended].some(([id, assessor]) => !eligibility.get(id)?.has(assessor));
+    reviewRequired = !!blocked || changed;
     status.textContent = blocked ? `Voor ${blocked} van de ${count} deelnemers is geen beoordelaar beschikbaar.` : '';
-    if ([...intended].some(([id, assessor]) => !eligibility.get(id)?.has(assessor))) {
+    if (changed) {
       status.textContent += `${status.textContent ? ' ' : ''} Een eerdere keuze is niet meer beschikbaar. Controleer de nieuwe verdeling.`;
       details.open = true;
     }

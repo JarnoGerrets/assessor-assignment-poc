@@ -7,15 +7,22 @@ function node(tag, text, className) {
   return element;
 }
 
-export function assignmentDialog({ title, titleId, session, confirmText, destructive = false }) {
+export function assignmentDialog({ title, titleId, session, confirmText, destructive = false, inlineContext = false }) {
   const dialog = node('dialog', '', 'assignment-dialog');
   dialog.setAttribute('aria-labelledby', titleId);
   const heading = node('div', '', 'assignment-dialog-heading');
   const name = node('h2', title);
   name.id = titleId;
   const assessment = [session.assessment?.code, session.assessment?.name].filter(Boolean).join(' – ');
-  heading.append(name, node('p', assessment || 'Toetsgegevens ontbreken', 'assignment-dialog-assessment'),
-    node('p', sessionTime(session), 'hint'));
+  const assessmentName = assessment || 'Toetsgegevens ontbreken';
+  const time = sessionTime(session);
+  if (inlineContext) {
+    const meta = node('p', '', 'hint');
+    meta.append(node('strong', assessmentName), ` · ${time}`);
+    heading.append(name, meta);
+  } else {
+    heading.append(name, node('p', assessmentName, 'assignment-dialog-assessment'), node('p', time, 'hint'));
+  }
 
   const form = node('form');
   const content = node('div', '', 'assignment-dialog-body');

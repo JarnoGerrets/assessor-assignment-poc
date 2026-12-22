@@ -185,15 +185,15 @@ export async function loadParticipants({ client, context, signal, exampleTools =
   const { session } = response;
   const items = checkSnapshot(response, sessionId);
   const snapshot = assignmentScope(session, items, scope.user);
-  function openBulk(participations, trigger, intended) {
+  function openBulk(participations, trigger, intended, scopeKind) {
     scope.assertCurrent();
-    openBulkAssignment({ client, context, session, participations, snapshot, onResult: scope.onResult, trigger, intended });
+    openBulkAssignment({ client, context, session, participations, snapshot, onResult: scope.onResult, trigger, intended, scopeKind });
   }
   let remainingAction;
   if (snapshot.remaining.length) {
     remainingAction = node('button', snapshot.retained ? 'Resterende deelnemers toewijzen' : 'Alle deelnemers toewijzen', 'primary');
     remainingAction.type = 'button';
-    remainingAction.onclick = () => openBulk(snapshot.remaining, remainingAction);
+    remainingAction.onclick = () => openBulk(snapshot.remaining, remainingAction, undefined, snapshot.retained ? 'remaining' : 'all');
   }
   let container = node('section', undefined, 'participants');
   container.append(backButton('Terug naar toetsmomenten', '#toetsmomenten'), sessionSummary(session, items, remainingAction));

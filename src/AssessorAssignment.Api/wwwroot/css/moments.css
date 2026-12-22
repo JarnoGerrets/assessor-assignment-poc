@@ -3,17 +3,22 @@
 .session-field{display:grid;gap:6px;flex:1;min-width:190px}
 .session-field input{font:inherit;border:1px solid #9695b0;border-radius:7px;background:white;color:var(--ink);padding:10px 12px;min-height:43px;max-width:100%;width:100%}
 .session-filters .primary{background:var(--purple);color:white}
-.session-results{min-width:0}
-.session-scroll{--session-row-hover:#f4f1fb;overflow:auto}
+.session-results{--session-table-inset:20px;min-width:0}
+:is(.session-results,.participant-table):has(> .session-scroll){padding-block-start:0;padding-inline:0;overflow:hidden}
+:is(.session-results,.participant-table):has(> .session-scroll) > .session-footer{padding-inline:var(--session-table-inset)}
+:is(.session-results,.participant-table) > .session-scroll:focus-visible{outline-offset:-3px}
+.session-scroll{--session-cell-inset:12px;--session-row-hover:#f4f1fb;overflow:auto}
 .session-scroll table{border-collapse:collapse;width:100%;font-size:15px;text-align:left}
-.session-scroll th,.session-scroll td{padding:13px 12px;border-bottom:1px solid #e3e2ed;vertical-align:middle}
+.session-scroll th,.session-scroll td{padding:13px var(--session-cell-inset);border-bottom:1px solid #e3e2ed;vertical-align:middle}
+:is(.session-results,.participant-table) > .session-scroll tr > :first-child{padding-inline-start:calc(var(--session-table-inset) + var(--session-cell-inset))}
+:is(.session-results,.participant-table) > .session-scroll tr > :last-child{padding-inline-end:calc(var(--session-table-inset) + var(--session-cell-inset))}
 .session-scroll thead th{background:#eeedf7;font-weight:700}
 .session-scroll tbody th{white-space:nowrap}
 .session-scroll tbody tr:hover{background:#faf9ff}
 .session-overview tbody tr{position:relative;cursor:pointer}
 .session-overview tbody tr:hover,.session-overview tbody tr:focus-within{background:var(--session-row-hover)}
 .session-overview tbody :is(th,td){padding-block:10px}
-.session-overview td:last-child{width:1%;text-align:right;padding-inline:12px}
+.session-overview td:last-child{--session-cell-inset:12px;width:1%;text-align:right}
 .session-row-link{display:inline-flex;align-items:center;color:var(--purple)}
 .session-row-link svg{width:18px;height:18px}
 .session-row-link::after{content:'';position:absolute;inset:0}
@@ -30,4 +35,7 @@
 .assignment-progress progress{display:block;width:140px;max-width:100%;height:7px;accent-color:var(--status-ink)}
 .session-open{color:var(--purple);font-weight:600;display:inline-block;padding:5px}
 .session-footer{font-size:14px;color:var(--muted);margin:16px 0 0}
-@media(max-width:1250px){.session-scroll th,.session-scroll td{padding:10px 8px}}
+@media(max-width:1250px){
+  .session-scroll{--session-cell-inset:8px}
+  .session-scroll th,.session-scroll td{padding-block:10px}
+}

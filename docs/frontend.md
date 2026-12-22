@@ -281,7 +281,14 @@ The checkbox and the selectable cells in its row update the same selection. Hove
 
 The browser checks cover both desktop sizes, multiple click positions, selection and deselection, more than one selected row, the visible selection state and the return from **Details** with valid selections intact. **Details** remains available for withdrawn participants even when their rows cannot be selected. A withdrawn participant with an active assignment can be selected individually for termination. The header checkbox still selects only visible enrolled participants.
 
-The screenshots show two selected rows, a third row under the pointer and a disabled checkbox for a withdrawn participant. [1366×768](images/poc35-s03-row-selection-1366.png) · [1920×1080](images/poc35-s03-row-selection-1920.png).
+The table headers, row backgrounds and dividers run to the inside edges of both the S02 and S03 cards. The first and last cells carry the content inset, and each card keeps its rounded corners and footer spacing. S03 uses a stronger purple tint and a 3px Windesheim-purple accent along the left edge of each selected row. The accent leaves the column widths fixed. Selected and unselected rows use distinct hover shades.
+
+Chromium checks cover no selection, one selection, adjacent and separated selections, all selectable rows, both hover states and keyboard focus at both desktop sizes. The S03 screenshots show two selected rows and a third row under the pointer. The S02 screenshots show a focused row spanning the full table width.
+
+| Screen | 1366×768 | 1920×1080 |
+|---|---|---|
+| S02 assessment sessions | [Screenshot](images/table-styling-s02-1366.png) | [Screenshot](images/table-styling-s02-1920.png) |
+| S03 participant selection | [Screenshot](images/poc35-s03-row-selection-1366.png) | [Screenshot](images/poc35-s03-row-selection-1920.png) |
 
 ### Acceptance evidence
 

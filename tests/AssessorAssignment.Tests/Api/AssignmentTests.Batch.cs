@@ -589,6 +589,68 @@ public sealed partial class AssignmentTests
     }
 
     [Fact]
+    public async Task Batch_TerminateAfterReplacement_RetriesOnlyTheChangedParticipation()
+    {
+        await SeedAsync();
+        await SeedReplacementAssessorAsync();
+        var secondId = await AddParticipationAsync("S002");
+
+        var created = await ExecuteBatchAsync("/api/assignments",
+            CreateBatchItem(_participationId),
+            CreateBatchItem(secondId));
+
+        var firstId = Assert.IsType<Guid>(created.Results.First().AssignmentId);
+        var originalId = Assert.IsType<Guid>(created.Results.Last().AssignmentId);
+
+        // A replacement is committed after the termination selection was made.
+        var change = await ExecuteBatchAsync("/api/assignments/replace",
+            ReplaceBatchItem(secondId, originalId));
+        var replacementId = Assert.IsType<Guid>(Assert.Single(change.Results).AssignmentId);
+        Assert.NotEqual(originalId, replacementId);
+
+        var result = await ExecuteBatchAsync("/api/assignments/terminate",
+            TerminateBatchItem(_participationId, firstId),
+            TerminateBatchItem(secondId, originalId));
+
+        Assert.Equal(1, result.Summary.ProcessedCount);
+        Assert.Equal(1, result.Summary.FailedCount);
+        Assert.Equal("processed", result.Results.First().Status);
+        Assert.Equal(2L, result.Results.First().CurrentRevision);
+
+        var failed = result.Results.Last();
+        Assert.Equal("failed", failed.Status);
+        Assert.Equal("revisionConflict", failed.ErrorCode);
+        Assert.Equal(2L, failed.CurrentRevision);
+        Assert.Equal(replacementId, failed.AssignmentId);
+
+        await using (var snapshot = _api.CreateContext())
+        {
+            var active = await snapshot.Assignments.SingleAsync(x => x.EndedAt == null);
+            Assert.Equal(replacementId, active.Id);
+            Assert.Equal(secondId, active.ParticipationId);
+            Assert.Equal(4, await snapshot.AssignmentAuditLogs.CountAsync());
+            Assert.Equal(4, await snapshot.OutboxMessages.CountAsync());
+        }
+
+        // Confirm only the failed participation against its current relationship.
+        var retry = await ExecuteBatchAsync("/api/assignments/terminate",
+            TerminateBatchItem(secondId, replacementId, expectedRevision: 2));
+
+        var retried = Assert.Single(retry.Results);
+        Assert.Equal("processed", retried.Status);
+        Assert.Equal(3L, retried.CurrentRevision);
+        Assert.Null(retried.AssignmentId);
+
+        await using var context = _api.CreateContext();
+        Assert.False(await context.Assignments.AnyAsync(x => x.EndedAt == null));
+        var revisions = await context.AssignmentRevisions.ToDictionaryAsync(x => x.ParticipationId, x => x.Revision);
+        Assert.Equal(2L, revisions[_participationId]);
+        Assert.Equal(3L, revisions[secondId]);
+        Assert.Equal(5, await context.AssignmentAuditLogs.CountAsync());
+        Assert.Equal(5, await context.OutboxMessages.CountAsync());
+    }
+
+    [Fact]
     public async Task Batch_DifferentSessions_ReturnsBadRequestWithoutChanges()
     {
         await SeedAsync();
@@ -625,9 +687,9 @@ public sealed partial class AssignmentTests
         {
             items = new[]
             {
-            CreateBatchItem(_participationId),
-            CreateBatchItem(secondParticipationId)
-        }
+                CreateBatchItem(_participationId),
+                CreateBatchItem(secondParticipationId)
+            }
         };
 
         using var response = await _client.PostAsJsonAsync("/api/assignments", request);

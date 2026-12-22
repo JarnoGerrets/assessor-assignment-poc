@@ -23,10 +23,47 @@ public static class ParticipationEndpoints
             .AddEndpointFilter<DemoUserFilter>()
             .AddEndpointFilter<DatabaseSnapshotFilter>();
 
+        endpoints.MapGet("/api/participations/{participationId}", GetDetailsAsync)
+            .AddEndpointFilter<DemoUserFilter>()
+            .AddEndpointFilter<DatabaseSnapshotFilter>();
+
         return endpoints;
     }
 
+    private static async Task<IResult> GetDetailsAsync(string participationId, HttpContext context,
+        SessionQueries sessionQueries, ParticipationQueries participationQueries, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParseExact(participationId, "D", out var id) || id == Guid.Empty || context.Request.Query.Count > 0)
+            return ApiErrors.InvalidRequest();
 
+        var user = (DemoUser)context.Items[typeof(DemoUser)]!;
+        var domainId = user.Domain.DomainId;
+        var asOf = DateTimeOffset.UtcNow;
+        var sessionId = await participationQueries.GetSessionIdAsync(domainId, id, cancellationToken);
+
+        if (sessionId is null)
+            return ApiErrors.ResourceNotFound();
+
+        var sessions = await sessionQueries.GetSessionsAsync(domainId, cancellationToken);
+        var session = sessions.SingleOrDefault(x => x.SessionId == sessionId.Value);
+
+        if (session is null)
+            return ApiErrors.ResourceNotFound();
+
+        var rows = await participationQueries.GetParticipationsAsync(domainId, sessionId.Value, cancellationToken, id);
+        var participation = rows.SingleOrDefault();
+
+        if (participation is null)
+            return ApiErrors.ResourceNotFound();
+
+        var transfers = await participationQueries.GetTransfersAsync(domainId, sessionId.Value, cancellationToken, id);
+        var message = transfers.OrderByDescending(x => x.CreatedAt).FirstOrDefault();
+        var actions = ParticipationMapper.GetAvailableActions(participation, session.Status);
+        var transfer = ParticipationMapper.MapTransfer(participation, message);
+        var item = ParticipationMapper.Map(participation, actions, transfer);
+
+        return Results.Ok(new DetailsResponse(SessionResponse.From(session), item, asOf));
+    }
 
     private static async Task<IResult> GetParticipationsAsync(string sessionId, HttpContext context, SessionQueries sessionQueries, ParticipationQueries participationQueries, CancellationToken cancellationToken)
     {

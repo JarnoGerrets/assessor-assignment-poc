@@ -7,14 +7,22 @@ namespace AssessorAssignment.Infrastructure.Queries;
 
 public sealed class ParticipationQueries(AssignmentDbContext context)
 {
-    public async Task<List<ParticipationOverview>> GetParticipationsAsync(Guid domainId, Guid sessionId, CancellationToken cancellationToken)
+    public Task<Guid?> GetSessionIdAsync(Guid domainId, Guid participationId, CancellationToken cancellationToken)
+    {
+        return DomainScope.Participations(context, domainId)
+            .Where(x => x.ParticipationId == participationId)
+            .Select(x => (Guid?)x.SessionId)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<List<ParticipationOverview>> GetParticipationsAsync(Guid domainId, Guid sessionId, CancellationToken cancellationToken, Guid? participationId = null)
     {
         var activeAssignments = context.Assignments
             .Where(x => x.EndedAt == null);
 
         var query =
             from participation in DomainScope.Participations(context, domainId)
-            where participation.SessionId == sessionId
+            where participation.SessionId == sessionId && (!participationId.HasValue || participation.ParticipationId == participationId)
 
             join session in context.AssessmentSessions
                 on participation.SessionId equals session.SessionId
@@ -86,10 +94,10 @@ public sealed class ParticipationQueries(AssignmentDbContext context)
         return await query.ToListAsync(cancellationToken);
     }
 
-    public async Task<List<OutboxMessage>> GetTransfersAsync(Guid domainId, Guid sessionId, CancellationToken cancellationToken)
+    public async Task<List<OutboxMessage>> GetTransfersAsync(Guid domainId, Guid sessionId, CancellationToken cancellationToken, Guid? participationId = null)
     {
         var participations = DomainScope.Participations(context, domainId)
-            .Where(x => x.SessionId == sessionId);
+            .Where(x => x.SessionId == sessionId && (!participationId.HasValue || x.ParticipationId == participationId));
 
         var query =
             from message in context.OutboxMessages

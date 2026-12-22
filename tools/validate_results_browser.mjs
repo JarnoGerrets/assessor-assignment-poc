@@ -84,31 +84,57 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
 
 
-  await navigate('/?adapter=examples#toetsmomenten/8d727e93-6e53-5f3a-b3c8-d17fab40a6b6');
+  await navigate('/?adapter=examples&tools=s08#toetsmomenten/8d727e93-6e53-5f3a-b3c8-d17fab40a6b6');
   await waitFor(`document.querySelector('#result-example')`);
-  for (const [name, count] of [['bulk-result',3], ['redacted-result',1], ['awaiting',1], ['transfer-failed',1]]) {
-    await evaluate(`document.querySelector('#result-example').value=${JSON.stringify(name)};document.querySelector('#result-example').nextElementSibling.click()`);
+  for (const [name, count] of [['bulk-result',3], ['redacted-result',1], ['awaiting',0], ['transfer-failed',0]]) {
+    await evaluate(`document.querySelector('.result-examples summary').click(); document.querySelector('#result-example').value=${JSON.stringify(name)};document.querySelector('#result-example').nextElementSibling.click()`);
     await waitFor(`document.querySelector('.processing-results')`);
     assert.equal(await evaluate(`document.querySelectorAll('tbody tr').length`),count);
     assert.ok(await evaluate(`!!document.querySelector('.processing-results [role=status]')`));
     if (name === 'bulk-result') {
       assert.equal(await evaluate(`document.querySelectorAll('tbody input:not(:disabled)').length`),1);
       await evaluate(`document.querySelector('tbody input:not(:disabled)').click()`);
-      assert.equal(await evaluate(`document.querySelectorAll('.processing-results button')[1].disabled`),false);
-      assert.match(await evaluate(`document.querySelector('[data-failed]').textContent`),/no longer qualified/);
+      assert.equal(await evaluate(`document.querySelector('.result-actions button').disabled`),false);
+      assert.match(await evaluate(`document.querySelector('[data-failed]').textContent`),/niet meer bevoegd/);
+      assert.equal(await evaluate(`document.querySelector('.result-disclosure').open`),false);
+      for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+        await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth &&
+          document.querySelector('.processing-results .back-button').getBoundingClientRect().bottom < innerHeight`),true);
+      }
+      await screenshot('poc20-after-s08-mixed-1920.png');
+      await evaluate(`document.querySelector('.result-disclosure summary').focus()`);
+      await key(' ', 'Space', 32);
+      assert.equal(await evaluate(`document.querySelector('.result-disclosure').open`),true);
     }
     if (name === 'redacted-result') {
       assert.equal(await evaluate(`document.querySelectorAll('tbody input:not(:disabled)').length`),0);
       assert.match(await evaluate(`document.querySelector('tbody').textContent`),/Afgeschermd/);
+      assert.equal(await evaluate(`document.querySelector('#result-title').textContent`),'Verwerking mislukt');
+      assert.equal(await evaluate(`document.querySelector('.result-actions')`),null);
     }
     if (name === 'awaiting' || name === 'transfer-failed') {
-      assert.match(await evaluate(`document.querySelector('tbody').textContent`),/Lokaal verwerkt/);
+      assert.equal(await evaluate(`document.querySelector('#result-title').textContent`),'Toewijzing verwerkt');
+      const transfer = name === 'awaiting' ? 'Wacht op terugmelding' : 'Externe verwerking mislukt';
+      assert.match(await evaluate(`document.querySelector('.result-facts').textContent`),new RegExp(transfer));
       assert.equal(await evaluate(`document.querySelectorAll('tbody input:not(:disabled)').length`),0);
     }
     await screenshot('s08-'+name+'.png');
-    await evaluate(`document.querySelector('.processing-results button').click()`);
+    await evaluate(`document.querySelector('.processing-results .back-button').click()`);
     await waitFor(`document.querySelector('#result-example')`);
   }
+  await evaluate(`(async () => {
+    const { renderResults } = await import('/js/results.js');
+    const { createContext } = await import('/js/context.js');
+    const response = await fetch('/examples/duplicate-result.json');
+    const result = await response.json();
+    const screen = renderResults({ result, context: createContext() });
+    document.querySelector('.participants').replaceWith(screen);
+  })()`);
+  assert.equal(await evaluate(`document.querySelector('#result-title').textContent`),'Geen nieuwe toewijzingen geregistreerd');
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.processing-results tbody tr'), row => row.cells[1].textContent)`),
+    ['Ongewijzigd', 'Overgeslagen']);
+  assert.equal(await evaluate(`document.querySelector('.result-actions')`),null);
   assert.equal(networkRequests.filter(r=>r.method==='POST').length,0);
   await key('Tab','Tab',9);
   assert.ok(await evaluate(`document.activeElement !== document.body`));

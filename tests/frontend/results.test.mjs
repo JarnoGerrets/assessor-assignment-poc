@@ -1,14 +1,29 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createRecoverySelection,transferLabels,summaryFields} from '../../src/AssessorAssignment.Api/wwwroot/js/results.js';
+import {confirmedAssessors, createRecoverySelection, transferLabels} from '../../src/AssessorAssignment.Api/wwwroot/js/results.js';
 const fixture=async name=>JSON.parse(await readFile(new URL(`../../docs/examples/${name}.json`,import.meta.url)));
 test('mixed operation preserves agreed summary and only failed IDs can enter recovery',async()=>{
  const result=await fixture('bulk-result'); const s=createRecoverySelection(result);
  for(const row of result.results) s.toggle(row.participationId,true);
  assert.deepEqual([...s.selected],[result.results[2].participationId]);
- assert.equal(result.summary.processedCount,2); assert.equal(Object.keys(summaryFields).length,5);
+ assert.equal(result.summary.processedCount,2);
  s.toggle(result.results[2].participationId,false); assert.equal(s.selected.size,0);
+});
+
+test('assessor names follow both the submitted row index and participation, for processed scoped rows only', async () => {
+  const { results } = await fixture('bulk-result');
+  const { items } = await fixture('bulk-request');
+  const command = { kind: 'assign', items, assessors: [{ next: 'Alex Example' }, { next: 'Blair Example' }, { next: 'Casey Example' }] };
+  assert.deepEqual(results.map(row => confirmedAssessors(row, command)), [{ next: 'Alex Example' }, { next: 'Blair Example' }, {}]);
+  assert.deepEqual(confirmedAssessors({ ...results[0], rowIndex: 1 }, command), {});
+  assert.deepEqual(confirmedAssessors({ ...results[0], student: null }, command), {});
+  for (const status of ['failed', 'skipped', 'unchanged']) {
+    assert.deepEqual(confirmedAssessors({ ...results[0], status }, command), {});
+  }
+  const recovery = createRecoverySelection({ results: [...results, { ...results[0], status: 'failed' }] });
+  recovery.toggle(results[0].participationId, true);
+  assert.equal(recovery.selected.size, 0);
 });
 test('redacted IDs are never eligible for recovery; external errors do not change local success',async()=>{
  const redacted=await fixture('redacted-result'); const s=createRecoverySelection(redacted);

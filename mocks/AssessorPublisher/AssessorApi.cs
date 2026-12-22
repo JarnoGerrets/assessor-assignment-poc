@@ -1,24 +1,39 @@
+using AssessorAssignment.Contracts.Incoming;
 using AssessorAssignment.Contracts.Sources;
 using SimulationData;
 using SourceHosting;
 
 namespace AssessorPublisher;
 
-public static class AssessorApi
+public sealed class AssessorApi
 {
-    public static WebApplication Build(string[] args) => SourceApi.Build(args, 5182, group =>
+    public static WebApplication Build(string[] args) => new AssessorApi().Create(args);
+
+    private readonly SourceRows<AssessorUpserted> staff = new(AssessorData.All);
+    private readonly SourceRows<AssessorQualificationUpserted> relations = new(QualificationData.All);
+
+    private WebApplication Create(string[] args) => SourceApi.Build(args, 5182, (app, group) =>
     {
-        group.MapGet("/assessors", (Guid domainId) => new Scope(domainId).Assessors.Values.ToArray());
+        app.MapPost("/simulation/assessors/{id:guid}/certification", (Guid id, Change change, HttpContext context) =>
+            staff.ChangeAsync(context, "assessor-events", "AssessorPublisher", a => a.AssessorId == id,
+                a => a with { IsCertified = change.Enabled }));
+        app.MapPost("/simulation/assessors/{id:guid}/qualifications/{assessment:guid}",
+            (Guid id, Guid assessment, Change change, HttpContext context) =>
+                relations.ChangeAsync(context, "assessor-events", "AssessorPublisher",
+                    q => q.AssessorId == id && q.AssessmentId == assessment,
+                    q => q with { IsQualified = change.Enabled }));
+
+        group.MapGet("/assessors", (Guid domainId) => new Scope(this, domainId).Assessors.Values.ToArray());
         group.MapGet("/assessors/{assessorId}", (Guid domainId, Guid assessorId) =>
-            SourceApi.One(new Scope(domainId).Assessors.GetValueOrDefault(assessorId))).Produces<AssessorFacts>();
+            SourceApi.One(new Scope(this, domainId).Assessors.GetValueOrDefault(assessorId))).Produces<AssessorFacts>();
         group.MapPost("/assessors/lookup", (Guid domainId, LookupRequest<Guid> request) =>
-            SourceApi.Lookup(request, keys => new Scope(domainId).Assessors.Values
+            SourceApi.Lookup(request, keys => new Scope(this, domainId).Assessors.Values
                 .Where(a => keys.Contains(a.AssessorId)), a => a.AssessorId))
             .Produces<LookupResponse<Guid, AssessorFacts>>();
 
         group.MapGet("/assessments/{assessmentId}/candidates", (Guid domainId, Guid assessmentId) =>
         {
-            var scope = new Scope(domainId);
+            var scope = new Scope(this, domainId);
             if (!scope.Assessments.Contains(assessmentId))
                 return Results.NotFound();
 
@@ -28,7 +43,7 @@ public static class AssessorApi
         }).Produces<CandidateFacts[]>();
 
         group.MapPost("/qualifications/lookup", (Guid domainId, LookupRequest<QualificationKey> request) =>
-            SourceApi.Lookup(request, keys => new Scope(domainId).Qualifications(keys), q => q.Key))
+            SourceApi.Lookup(request, keys => new Scope(this, domainId).Qualifications(keys), q => q.Key))
             .Produces<LookupResponse<QualificationKey, QualificationFacts>>();
     });
 
@@ -39,14 +54,14 @@ public static class AssessorApi
         public HashSet<Guid> Assessments { get; }
         public Dictionary<Guid, AssessorFacts> Assessors { get; }
 
-        public Scope(Guid domainId)
+        public Scope(AssessorApi api, Guid domainId)
         {
             Assessments = AssessmentData.All.Where(a => a.DomainId == domainId)
                 .Select(a => a.AssessmentId).ToHashSet();
-            _relations = QualificationData.All.Where(q => Assessments.Contains(q.AssessmentId))
+            _relations = api.relations.All.Where(q => Assessments.Contains(q.AssessmentId))
                 .ToDictionary(q => new QualificationKey(q.AssessorId, q.AssessmentId), q => q.IsQualified);
             var visible = _relations.Keys.Select(k => k.AssessorId).ToHashSet();
-            Assessors = AssessorData.All.Where(a => visible.Contains(a.AssessorId))
+            Assessors = api.staff.All.Where(a => visible.Contains(a.AssessorId))
                 .ToDictionary(a => a.AssessorId, a => new AssessorFacts(domainId, a.AssessorId,
                     a.EmployeeNumber, a.FirstName, a.LastName, a.IsCertified));
             if (Assessors.Count != visible.Count)

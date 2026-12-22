@@ -1,3 +1,5 @@
+using AssessorAssignment.Contracts.Common;
+using Azure.Messaging.ServiceBus;
 using AssessorAssignment.Contracts.Sources;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -7,7 +9,7 @@ namespace SourceHosting;
 
 internal static class SourceApi
 {
-    public static WebApplication Build(string[] args, int port, Action<RouteGroupBuilder> map)
+    public static WebApplication Build(string[] args, int port, Action<WebApplication, RouteGroupBuilder> map)
     {
         var builder = WebApplication.CreateBuilder(args);
         // Request URLs contain external participation and employee identifiers.
@@ -20,6 +22,9 @@ internal static class SourceApi
         builder.Services.ConfigureHttpJsonOptions(o => SourceHttp.Configure(o.SerializerOptions));
         builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 
+        var connection = builder.Configuration["SERVICE_BUS_CONNECTION_STRING"];
+        if (!string.IsNullOrWhiteSpace(connection))
+            builder.Services.AddSingleton(_ => new ServiceBusClient(connection));
         var app = builder.Build();
         app.Use(async (context, next) =>
         {
@@ -59,7 +64,7 @@ internal static class SourceApi
                 ? next(context)
                 : ValueTask.FromResult<object?>(Results.NotFound());
         });
-        map(group);
+        map(app, group);
         return app;
     }
 
@@ -80,5 +85,56 @@ internal static class SourceApi
         var keys = request.Keys.ToHashSet();
         var items = query(keys).ToArray();
         return Results.Ok(new LookupResponse<TKey, TItem>(items, keys.Except(items.Select(keyOf)).ToArray()));
+    }
+}
+
+internal sealed record Change(bool Enabled);
+
+// Each host owns its own snapshots. Readers can see a change while the send is in flight.
+internal sealed class SourceRows<T>(IEnumerable<T> initial) where T : class
+{
+    private volatile T[] rows = initial.ToArray();
+    public IEnumerable<T> All => rows;
+    private readonly SemaphoreSlim writes = new(1, 1);
+
+    public async Task<IResult> ChangeAsync(HttpContext context, string topic, string source,
+        Predicate<T> match, Func<T, T> update)
+    {
+        if (context.Connection.RemoteIpAddress is not { } address || !System.Net.IPAddress.IsLoopback(address))
+            return Results.StatusCode(403);
+
+        var client = context.RequestServices.GetService<ServiceBusClient>();
+        if (client is null)
+            return Results.StatusCode(503);
+
+        await writes.WaitAsync(context.RequestAborted);
+        try
+        {
+            var index = Array.FindIndex(rows, match);
+            if (index < 0)
+                return Results.NotFound();
+
+            var changed = update(rows[index]);
+            var envelope = new EventEnvelope<T>(Guid.NewGuid(), typeof(T).Name, 1, DateTimeOffset.UtcNow, source, changed);
+            var next = (T[])rows.Clone();
+            next[index] = changed;
+            rows = next;
+
+            try
+            {
+                await using var sender = client.CreateSender(topic);
+                await sender.SendMessageAsync(new ServiceBusMessage(EventJson.Serialize(envelope))
+                {
+                    MessageId = envelope.EventId.ToString(), Subject = envelope.EventType, ContentType = "application/json"
+                }, context.RequestAborted);
+                return Results.Ok(new { envelope.EventId, envelope.EventType });
+            }
+            catch (Exception ex) when (ex is ServiceBusException or TimeoutException or OperationCanceledException)
+            {
+                // A failed acknowledgement does not prove that the broker rejected the message.
+                return Results.Json(new { envelope.EventId, error = "publicationUnconfirmed" }, statusCode: 503);
+            }
+        }
+        finally { writes.Release(); }
     }
 }

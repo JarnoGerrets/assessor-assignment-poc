@@ -6,10 +6,18 @@ using SourceHosting;
 
 namespace StudentPublisher;
 
-public static class StudentApi
+public sealed class StudentApi
 {
-    public static WebApplication Build(string[] args) => SourceApi.Build(args, 5181, group =>
+    public static WebApplication Build(string[] args) => new StudentApi().Create(args);
+
+    private readonly SourceRows<ParticipationUpserted> rows = new(ParticipationData.All);
+
+    private WebApplication Create(string[] args) => SourceApi.Build(args, 5181, (app, group) =>
     {
+        app.MapPost("/simulation/participations/{id:guid}/enrollment", (Guid id, Change change, HttpContext context) =>
+            rows.ChangeAsync(context, "student-events", "StudentPublisher", p => p.ParticipationId == id,
+                p => p with { Status = change.Enabled ? EnrollmentStatus.Enrolled : EnrollmentStatus.Withdrawn }));
+
         group.MapGet("", (Guid domainId) => Domain(domainId));
         group.MapGet("/sessions", (Guid domainId) => Sessions(domainId).ToArray());
         group.MapGet("/sessions/{sessionId}", (Guid domainId, Guid sessionId) =>
@@ -35,14 +43,14 @@ public static class StudentApi
     private static DomainFacts Domain(Guid domainId) =>
         new(domainId, DomainData.All.Single(d => d.DomainId == domainId).Name);
 
-    private static IEnumerable<SessionFacts> Sessions(Guid domainId, Guid? sessionId = null)
+    private IEnumerable<SessionFacts> Sessions(Guid domainId, Guid? sessionId = null)
     {
         var domain = Domain(domainId);
         return from row in ScopedSessions(domainId)
                let session = row.Session
                let assessment = row.Assessment
                where sessionId == null || session.SessionId == sessionId
-               join enrolled in ParticipationData.All.Where(p => p.Status == EnrollmentStatus.Enrolled)
+               join enrolled in rows.All.Where(p => p.Status == EnrollmentStatus.Enrolled)
                    on session.SessionId equals enrolled.SessionId into enrollments
                select new SessionFacts(session.SessionId, domain,
                    new AssessmentFacts(assessment.AssessmentId, assessment.Code, assessment.Name),
@@ -56,7 +64,7 @@ public static class StudentApi
                    enrollments.Select(p => p.ParticipationId).ToArray());
     }
 
-    private static IEnumerable<ParticipationFacts> Participations(Guid domainId, Guid? sessionId = null,
+    private IEnumerable<ParticipationFacts> Participations(Guid domainId, Guid? sessionId = null,
         HashSet<Guid>? keys = null) =>
         from row in ScopedParticipations(domainId)
         where (sessionId == null || row.Session.SessionId == sessionId)
@@ -68,20 +76,20 @@ public static class StudentApi
             row.Session.SessionId, row.Session.AssessmentId, State(row.Session.Status),
             Enrollment(row.Participation.Status), row.Participation.IsResit);
 
-    private static IEnumerable<EnrollmentFacts> Enrollments(Guid domainId, HashSet<Guid> keys) =>
+    private IEnumerable<EnrollmentFacts> Enrollments(Guid domainId, HashSet<Guid> keys) =>
         from row in ScopedParticipations(domainId)
         where keys.Contains(row.Participation.ParticipationId)
         select new EnrollmentFacts(domainId, row.Participation.ParticipationId, Enrollment(row.Participation.Status));
 
-    private static IEnumerable<(AssessmentUpserted Assessment, AssessmentSessionUpserted Session)> ScopedSessions(Guid domainId) =>
+    private IEnumerable<(AssessmentUpserted Assessment, AssessmentSessionUpserted Session)> ScopedSessions(Guid domainId) =>
         from assessment in AssessmentData.All
         where assessment.DomainId == domainId
         join session in AssessmentSessionData.All on assessment.AssessmentId equals session.AssessmentId
         select (assessment, session);
 
-    private static IEnumerable<(AssessmentSessionUpserted Session, ParticipationUpserted Participation)> ScopedParticipations(Guid domainId) =>
+    private IEnumerable<(AssessmentSessionUpserted Session, ParticipationUpserted Participation)> ScopedParticipations(Guid domainId) =>
         from row in ScopedSessions(domainId)
-        join participation in ParticipationData.All on row.Session.SessionId equals participation.SessionId
+        join participation in rows.All on row.Session.SessionId equals participation.SessionId
         select (row.Session, participation);
 
     private static SessionState State(AssessmentSessionStatus status) => status switch

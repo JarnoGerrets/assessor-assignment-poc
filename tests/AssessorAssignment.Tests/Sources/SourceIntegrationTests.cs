@@ -63,8 +63,8 @@ public sealed class SourceIntegrationTests(SourceHosts hosts) : IClassFixture<So
             Assert.Equal("Healthy", await http.GetStringAsync($"{url}/health"));
             var spec = await http.GetFromJsonAsync<JsonElement>($"{url}/openapi/v1.json");
             var paths = spec.GetProperty("paths");
-            Assert.Equal(host == hosts.Student ? 7 : 5, paths.EnumerateObject().Count());
-            Assert.All(paths.EnumerateObject(), path => Assert.StartsWith("/api/domains/{domainId}", path.Name));
+            Assert.Equal(host == hosts.Student ? 7 : 5, paths.EnumerateObject().Count(p => p.Name.StartsWith("/api/domains/{domainId}")));
+            Assert.Equal(host == hosts.Student ? 1 : 2, paths.EnumerateObject().Count(p => p.Name.StartsWith("/simulation/")));
         }
     }
 

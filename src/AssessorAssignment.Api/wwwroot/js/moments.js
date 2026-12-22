@@ -1,12 +1,7 @@
-import { emptyState, errorState, loadingState } from './components.js';
+import { emptyState, errorState, lineIcon, loadingState } from './components.js';
+import { assignmentProgress, readinessLabels } from './assignment-status.js';
 
-export const readinessLabels = Object.freeze({
-  fullyAssigned: 'Volledig toegewezen',
-  partiallyAssigned: 'Deels toegewezen',
-  notAssigned: 'Niet toegewezen',
-  noParticipants: 'Geen deelnemers',
-  unavailable: 'Brongegevens onbeschikbaar',
-});
+export { readinessLabels } from './assignment-status.js';
 const dateTime = new Intl.DateTimeFormat('nl-NL', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Amsterdam',
 });
@@ -28,13 +23,17 @@ function sessionTable(items) {
   scroll.tabIndex = 0;
   scroll.setAttribute('role', 'region');
   scroll.setAttribute('aria-label', 'Toetsmomenten; horizontaal scrollbaar');
-  const table = node('table');
+  const table = node('table', undefined, 'session-overview');
   const caption = node('caption', 'Toetsmomenten en beoordelaarstoewijzing. Tijden: Europe/Amsterdam.', 'sr');
   const head = node('thead');
   const header = node('tr');
-  for (const label of ['Toetscode', 'Naam / moment', 'Type', 'Domein', 'Datum / tijd of deadline', 'Ingetekenden', 'Geldig toegewezen', 'Toewijzingsstatus', 'Actie']) {
+  for (const label of ['Toetscode', 'Toetsnaam', 'Type', 'Domein', 'Datum / tijd of deadline', 'Voortgang']) {
     const cell = node('th', label); cell.scope = 'col'; header.append(cell);
   }
+  const linkHeading = node('th');
+  linkHeading.scope = 'col';
+  linkHeading.setAttribute('aria-label', 'Toetsmoment openen');
+  header.append(linkHeading);
   head.append(header);
   const body = node('tbody');
   for (const session of items) {
@@ -43,29 +42,17 @@ function sessionTable(items) {
       const td = node('td'); td.append(typeof child === 'string' ? document.createTextNode(child) : child); row.append(td);
     };
     const code = node('th', session.assessment.code); code.scope = 'row'; row.append(code);
-    const identity = node('div');
-    identity.append(node('strong', session.assessment.name), node('small', `Moment ${session.sessionId}`, 'session-id'));
-    cell(identity);
-    cell(({ scheduled: 'Gepland', submission: 'Inlevering' })[session.type] || 'Onbekend');
+    const time = sessionTime(session);
+    const type = ({ scheduled: 'Gepland', submission: 'Inlevering' })[session.type] || 'Onbekend';
+    cell(node('strong', session.assessment.name));
+    cell(type);
     cell(session.domain.name);
-    cell(sessionTime(session));
-    cell(session.enrolledParticipantCount == null ? 'Onbekend' : String(session.enrolledParticipantCount));
-    cell(session.validAssignmentCount == null ? 'Onbekend' : String(session.validAssignmentCount));
-    const status = node('div');
-    // The server readiness is authoritative: do not infer a state from counts.
-    status.append(node('span', readinessLabels[session.readiness] || readinessLabels.unavailable, `session-status ${session.readiness}`));
-    if (session.sourceInformation !== 'complete') status.append(node('small', 'Broninformatie onvolledig', 'session-id'));
-    if (['fullyAssigned', 'partiallyAssigned', 'notAssigned'].includes(session.readiness) &&
-        session.enrolledParticipantCount > 0 && session.validAssignmentCount != null) {
-      const progress = node('progress');
-      progress.max = session.enrolledParticipantCount; progress.value = session.validAssignmentCount;
-      progress.setAttribute('aria-label', `${session.validAssignmentCount} van ${session.enrolledParticipantCount} deelnemers geldig toegewezen`);
-      status.append(progress);
-    }
-    cell(status);
-    const link = node('a', 'Openen', 'session-open');
+    cell(time);
+    cell(assignmentProgress(session));
+    const link = node('a', undefined, 'session-row-link');
     link.href = `#toetsmomenten/${session.sessionId}`;
-    link.setAttribute('aria-label', `Open ${session.assessment.code}, ${sessionTime(session)}, moment ${session.sessionId}`);
+    link.setAttribute('aria-label', `Open ${session.assessment.name}, ${session.assessment.code}, ${type}, ${time}, ${session.domain.name}`);
+    link.append(lineIcon('m9 6 6 6-6 6'));
     cell(link);
     body.append(row);
   }
@@ -95,7 +82,7 @@ export async function loadMoments({ client, context, signal }) {
   const results = node('section', undefined, 'panel session-results');
   results.setAttribute('aria-label', 'Zoekresultaten');
   const announcement = node('p', '', 'sr'); announcement.setAttribute('role', 'status');
-  container.append(node('p', 'Overzicht van toetsmomenten en de status van beoordelaarstoewijzingen.', 'hint'), form, announcement, results);
+  container.append(form, announcement, results);
   let controller;
   let version = 0;
   async function update() {

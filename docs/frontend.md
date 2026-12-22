@@ -81,11 +81,11 @@ Backend integration still needs same-origin frontend hosting and `GET /api/users
 
 Implements [issue #21](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/21), stacked on the frontend foundation in [PR #51](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/51). The implementation follows the supplied `Windesheim_demo_v2.html` and the S02 screen concept in `MDO_Functioneel_Ontwerp_v1.3.docx`: existing shell, purple/yellow palette, filter fields, white table panel, tinted headings and status labels. Programme, educational period and a domain selector are omitted because the HTTP contract supplies no programme/period data and the active fictional user determines scope.
 
-`js/moments.js` loads `GET /api/sessions` through `client.getSessions()`. `css/moments.css` styles this screen. HTTP remains the default; no business endpoint, API hosting, authentication, persistence or messaging changes are included. The table shows code/name, type, domain, scheduled date/time or submission deadline, enrolled and valid-assignment counts, server readiness and an Openen link. Full SessionId plus date/time distinguishes moments sharing an assessment. Times and snapshot date are explicitly displayed in Europe/Amsterdam.
+`js/moments.js` loads `GET /api/sessions` through `client.getSessions()`. `css/moments.css` styles the table, which shows the assessment code and name, type, domain, scheduled date and time or submission deadline, and assignment progress. These details distinguish moments that share an assessment. The chevron is a native link with a hit area across the row. Its accessible name includes the assessment, type, time and domain. SessionId is used internally in the route. Times and snapshot dates use Europe/Amsterdam.
 
-Use Toepassen or Enter in the search field to request a trimmed, case-insensitive code/name search (`q`) combined with `readiness` using AND. Wissen clears both inputs and results filters. Filtering does not recalculate session counts. Loading replaces previous rows immediately; failures show an explicit error/retry while retaining applied filters. Empty results, missing counts (`Onbekend`), missing time (`Tijdstip onbekend`), incomplete source information and unavailable example domains have separate presentations.
+Use Toepassen or Enter in the search field to request a trimmed, case-insensitive code/name search (`q`) combined with `readiness` using AND. Wissen clears both inputs and results filters. Filtering preserves the session counts. Loading replaces previous rows immediately. Failures show an error and retry while retaining the applied filters. Empty results, missing counts (`Voortgang onbekend`), missing time (`Tijdstip onbekend`), incomplete source information and unavailable example domains have separate presentations.
 
-Readiness labels map directly from the backend enum: `fullyAssigned` - Volledig toegewezen; `partiallyAssigned` - Deels toegewezen; `notAssigned` - Niet toegewezen; `noParticipants` - Geen deelnemers; `unavailable` - Brongegevens onbeschikbaar. Unknown enum values use an unavailable label. Counts never determine the status. Accessible progress bars accompany known positive participant counts in the three assignment states; zero participants and unavailable states never receive a completion bar or positive label. There is no assessment-release calculation.
+The filter keeps its server readiness values and existing labels. S02 and S03 use the same progress component to present valid assignments out of the known number of enrolled participants. A partially assigned session shows a labelled progress bar. Zero assignments use neutral text and full assignment uses green text with a checkmark. Empty sessions, unavailable source data and unknown progress each have a separate message.
 
 Opening a row navigates to `#toetsmomenten/{SessionId}`, now implemented as S03 below. The native return link and browser Back preserve the applied overview filters in memory. A reload starts with default filters. User switching clears filters, selected SessionId and old page data, replaces the current session URL, aborts pending requests and rejects late responses even if the transport ignores cancellation. Each subsequent HTTP request carries the current `X-Demo-User-Id`; frontend domain metadata does not authorize HTTP results.
 
@@ -104,7 +104,7 @@ Validation on 19 December 2026 for POC-09: 11/11 frontend tests, the complete br
 
 Implements [issue #23](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/23), based on S02 in [PR #52](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/52), which depends on the shell in [PR #51](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/51). Required merge order: #51, #52, then the participants PR. Until those dependencies merge, the participants PR targets `feature/poc-09-assessment-sessions`; retarget to `main` and add `Closes #23` after its parents merge.
 
-S03 shows the assessment, time or deadline, domain, progress and current readiness in a compact session summary. The progress bar uses the server's known enrolled and valid-assignment counts. Empty and incomplete sessions display their readiness without a progress bar. Search, filters and a compact action toolbar sit above the participant table. The toolbar shows one shared explanation for unavailable actions. Details opens from its participant row. The return link and browser Back preserve S02 search and readiness filters.
+S03 shows the assessment, time or deadline, domain and the same progress component as S02 in a compact session summary. The accessible progress bar accompanies the numeric label for partial assignment. Search, filters and a compact action toolbar sit above the participant table. The toolbar shows one shared explanation for unavailable actions. Clicking a selectable participant row toggles its checkbox, and the **Details** button in the **Actie** column opens the individual participation. The return link and browser Back preserve S02 search and readiness filters.
 
 The loader uses `client.getParticipations(SessionId)` for `GET /api/sessions/{id}/participations`, including the active `X-Demo-User-Id`. The contract supplies all unpaged rows and unfiltered session counts in one snapshot. Search/filtering runs locally over this snapshot with the contract's trimmed, case-insensitive substring/AND semantics; there are no duplicate per-filter HTTP reads or recalculated readiness counts. The client also supports the agreed `q`, `assignmentFilter` and `assessorId` HTTP queries for future callers. `assigned` means an active relationship, including invalid relationships; `notAssigned` means enrolled without an active relationship; `withdrawn` uses enrolment status. Assessor choices come from current relationships in the received snapshot.
 
@@ -245,3 +245,56 @@ The browser comparison uses baseline `9ea1e6b`. S06 and S08 share a purple back 
 | S05 change form, 1920×1080 | [Before](images/poc20-before-s05-1920.png) | [After](images/poc20-after-s05-1920.png) |
 | S08 individual confirmation, 1366×768 | [Before](images/poc20-before-s08-individual-1366.png) | [After](images/poc20-after-s08-individual-1366.png) |
 | S08 mixed result, 1920×1080 | [Before](images/poc20-before-s08-mixed-1920.png) | [After](images/poc20-after-s08-mixed-1920.png) |
+
+## Assignment screen consistency (POC-35)
+
+The browser baseline at `d441faf` showed different context and button placement across the three dialogs, warning colours on valid assignments and failure colours on ordinary unassigned rows. S06 spread the assessor and transfer across a wide panel while placing the start date and validity below the assessor. S08 displayed disabled recovery actions before any failed row was selected.
+
+The assignment screens use shared spacing, back navigation and semantic status treatments. The examples below use the same student, session and action before and after each change.
+
+The back control sits above the content on S03, S06 and S08, aligned with the left edge and separated by 18px. S03 centres the assessment facts and progress vertically. The shared S02/S03 component uses neutral text for zero assignments, an amber bar for partial assignments and green text with a checkmark for full assignments. The browser checks the layout at both desktop sizes and keeps missing source data, unknown progress and empty sessions distinct. [Zero assignments](images/poc35-s03-unassigned-1366.png), [partial assignments](images/poc35-s03-partial-1366.png), [full assignments](images/poc35-s03-full-1920.png), [incomplete source](images/poc35-s03-incomplete-1366.png).
+
+| Screen | Before | After |
+|---|---|---|
+| S03 participant list, 1366×768 | [Before](images/poc35-before-s03-1366.png) | [After](images/poc35-after-s03-1366.png) |
+| S04 individual assignment, 1366×768 | [Before](images/poc35-before-s04-1366.png) | [After](images/poc35-after-s04-1366.png) |
+| S05 group replacement, 1920×1080 | [Before](images/poc35-before-s05-1920.png) | [After](images/poc35-after-s05-1920.png) |
+| S06 current assignment, history and audit, 1920×1080 | [Before](images/poc35-before-s06-1920.png) | [After](images/poc35-after-s06-1920.png) |
+| S07 group termination, 1366×768 | [Before](images/poc35-before-s07-1366.png) | [After](images/poc35-after-s07-1366.png) |
+| S08 single success, 1366×768 | [Before](images/poc35-before-s08-single-1366.png) | [After](images/poc35-after-s08-single-1366.png) |
+| S08 mixed result, 1920×1080 | [Before](images/poc35-before-s08-mixed-1920.png) | [After](images/poc35-after-s08-mixed-1920.png) |
+
+### S02 row navigation and progress
+
+The comparison uses baseline `4142145` and the same example sessions at both widths. The browser checks pointer clicks on the left, centre and right of the same row, Tab and Enter, focus visibility, reduced motion and return with the applied search and status filter. The HTTP snapshots cover scheduled assessments and submissions, server ordering, zero and full assignment without a bar, partial assignment with a labelled bar, and messages for unavailable or unknown progress.
+
+| Viewport | Before | After |
+|---|---|---|
+| 1366×768 | [Before](images/poc35-before-s02-1366.png) | [After](images/poc35-after-s02-1366.png) |
+| 1920×1080 | [Before](images/poc35-before-s02-1920.png) | [After](images/poc35-after-s02-1920.png) |
+
+The controlled HTTP screenshots show [partial assignment](images/poc35-s02-partial-1366.png), [full assignment](images/poc35-s02-full-1920.png) and [incomplete source data](images/poc35-s02-incomplete-1366.png).
+
+### S03 participant row selection
+
+The checkbox and the selectable cells in its row update the same selection. Hover gives selectable cells a light purple background, and a darker tint and the checked checkbox keep selected rows visible after the pointer moves away. The brief hover transition respects reduced motion. The toolbar reserves room for its controls and one line of guidance to keep rows in place when a selection changes. The existing checkbox and **Details** button retain keyboard focus and operation. Clicking the space around **Details** leaves the selection and current page as they were.
+
+The browser checks cover both desktop sizes, multiple click positions, selection and deselection, more than one selected row, the visible selection state and the return from **Details** with valid selections intact. **Details** remains available for withdrawn participants even when their rows cannot be selected. A withdrawn participant with an active assignment can be selected individually for termination. The header checkbox still selects only visible enrolled participants.
+
+The screenshots show two selected rows, a third row under the pointer and a disabled checkbox for a withdrawn participant. [1366×768](images/poc35-s03-row-selection-1366.png) · [1920×1080](images/poc35-s03-row-selection-1920.png).
+
+### Acceptance evidence
+
+| Issue #61 acceptance criterion | Verification |
+|---|---|
+| Dialog structure, assessment session and participant details | S04, S05 and S07 share the heading, timestamp, identity display, field styles, validation area and fixed action footer. |
+| Individual and group presentation | Individual participants have a plain identity block. Groups show a scrollable selection with a count. Reviewed 25 participants with long student and assessor names, including keyboard focus on the last row. [1366×768 capture](images/poc35-large-group-1366.png) |
+| Consistent required explanation | S05 and S07 use **Toelichting**. Browser checks retain the whitespace-only validation. |
+| S06 information hierarchy | Current assessor, start date, validity and external transfer are aligned in one row at both desktop sizes. The checks span active, invalid, withdrawn, unassigned and ended relationships, plus missing source data. |
+| S06 action placement and independent disclosures | Actions sit below the current facts. History and audit remain independently expandable. Both were reviewed with three records. |
+| Status meanings, separation and contrast | S03 has separate enrolment, assignment and validity columns. S06 and S08 keep transfer separate from validity or registration. Text identifies every state. The new status colour pairs have at least 6.26:1 contrast against their corresponding tint or white. |
+| Wording and action-specific buttons | Dialogs use descriptive verbs. S05 changes the button when the selected operation changes. S07 describes its consequence in singular or plural and uses a red final confirmation. |
+| Back navigation and keyboard | The three assignment views share a back control. Browser checks cover Tab, Space, Escape, cancellation and when focus returns to the originating control. |
+| S08 context and relevant recovery | Individual assignment, replacement, correction and termination, group success, partial failure, full failure, unchanged and skipped rows remain covered. Recovery actions appear after an eligible failed row is selected. |
+| Desktop sizes, scenarios and screenshots | Chromium was inspected at 1366×768 and 1920×1080 before and after, with a second review of the revised screens. At 1366×768 the S03 example's four participant rows are visible. Scrolling the large modal selection or both expanded S06 timelines remains vertical. |
+| Regression, contract and documentation | Existing command, revision, audit, scope and selection assertions are retained, including the select-all fix. Only the presentation and browser checks changed. Bulk assignment is tracked in #34. |

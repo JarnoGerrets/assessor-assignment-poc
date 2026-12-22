@@ -2,6 +2,28 @@
 
 ## Getting Started
 
+### Run the source HTTP APIs independently (phase 1)
+
+With the .NET 10 SDK, open two PowerShell windows at the repository root.
+Run one command in each. These read-only modes work without Docker, SQLite,
+Service Bus or the full setup script.
+
+```powershell
+dotnet run --project .\mocks\StudentPublisher -- serve
+dotnet run --project .\mocks\AssessorPublisher -- serve
+```
+
+Check `/health` and `/openapi/v1.json` on `http://127.0.0.1:5181` (student)
+and `http://127.0.0.1:5182` (assessor). Without `serve`, the existing
+commands publish events to the configured broker.
+
+The central API still reads and validates against its local projections.
+Its new typed clients are registered for phase 2. See the
+[source HTTP guide](docs/source-apis.md) for routes, bulk examples, port
+overrides, error handling and migration constraints.
+
+### Full development setup
+
 This guide describes how to configure the local development
 environment on a Windows machine from scratch.
 
@@ -383,20 +405,15 @@ been validated against production OOAPI schemas.
 
 ## Automated Testing
 
-The latest verified local test run contains:
+Run the .NET suite, frontend tests and central HTTP example checks from the repository root.
+The source integration tests start two local Kestrel servers on dynamic loopback ports.
+Node.js 24 and Python 3 are needed for the frontend and example checks respectively.
 
-| Test category | Tests |
-|---|---:|
-| Message contract tests | 7 |
-| Synthetic dataset integrity tests | 13 |
-| Total | 20 |
-
-All twenty tests passed during the latest verified
-local execution.
-
-These tests currently validate technical behaviour
-and dataset integrity, rather than the functional
-acceptance criteria of the central application.
+```powershell
+dotnet test --configuration Release
+node --test tests/frontend/*.test.mjs
+.\tools\Validate-HttpContract.ps1
+```
 
 ## Development Workflow
 

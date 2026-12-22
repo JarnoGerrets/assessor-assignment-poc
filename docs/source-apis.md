@@ -1,10 +1,10 @@
 # Read-only source APIs and typed clients
 
-## Phase 1 boundary
+## Source ownership
 
 StudentPublisher owns education, enrolment and student facts. AssessorPublisher owns staff, certification and assessment relationships. Each program can either publish the existing fixture events or serve HTTP. Both modes use the same immutable [SimulationData](../mocks/SimulationData) identifiers and records. Publishing or replaying an event does not mutate the fixture.
 
-The central application still uses SQLite projections, the existing listeners and the same public routes. Only client registration and configuration have been added to its startup. Assignment decisions, progress, history, revisions, audit and outbox remain central. There is no source database, response cache, background refresh or local fallback.
+[Phase 2](phase-2.md) uses these typed clients throughout central reads, validation and assignment writes. Assignment decisions, progress, history, revisions, audit and outbox remain central. There is no source database, response cache, background refresh or local fallback. Optional listeners continue to maintain the old import tables until phase 3.
 
 ## Run locally
 
@@ -44,7 +44,7 @@ $env:Sources__Assessor__TimeoutSeconds = '10'
 dotnet run --project .\src\AssessorAssignment.Api --launch-profile http
 ```
 
-[appsettings.json](../src/AssessorAssignment.Api/appsettings.json) defaults to 5181 and 5182, with a 10-second timeout per request. Addresses must be absolute HTTP(S) URLs without credentials, query or fragment. Timeouts accept 1 to 300 seconds. The central HTTP profile listens on 5140. It still needs its usual local data to show sessions. See [student ingestion](student-listener.md) and [assessor ingestion](assessor-listener.md).
+[appsettings.json](../src/AssessorAssignment.Api/appsettings.json) defaults to 5181 and 5182, with a 10-second timeout per request. Addresses must be absolute HTTP(S) URLs without credentials, query or fragment. Timeouts accept 1 to 300 seconds. The central HTTP profile listens on 5140. It can start with empty source tables. For legacy import tests only see [student ingestion](student-listener.md) and [assessor ingestion](assessor-listener.md).
 
 To publish with the existing broker configuration, use the commands without `serve`. These send 900 and 100 events respectively and exit.
 
@@ -76,7 +76,7 @@ The source candidate list includes negative and missing relationships. The centr
 
 ## Scope and JSON
 
-These loopback mocks trust the internal caller's domain parameter. They do not authenticate end users. Keep them private. Phase 2 must take the domain from the server-resolved demo user, never from a browser-supplied domain. A participation belongs to the domain of its session's assessment. A student's other participations confer no access. An assessor is visible through **any** qualification relationship in this domain, including an explicit negative. Both sides of a requested pair must be visible.
+These loopback mocks trust the internal caller's domain parameter. They do not authenticate end users. Keep them private. The central API takes the domain from the server-resolved demo user, never from a browser-supplied domain. A participation belongs to the domain of its session's assessment. A student's other participations confer no access. An assessor is visible through **any** qualification relationship in this domain, including an explicit negative. Both sides of a requested pair must be visible.
 
 JSON uses camelCase names and string enums. Times are ISO 8601 with offset. All fields are required even when nullable. A scheduled type uses `startsAt`, a submission uses `deadline`. The two timestamps are nullable so the central readiness check can detect incomplete dates. A missing student profile is `student: null` with the original student ID retained. A visible assessor without a relationship to the target assessment has `isQualified: null`. A negative relationship has `false`. A known positive relationship has `true`, independently of `isCertified`.
 
@@ -147,7 +147,7 @@ The example response carries the two independent facts.
 
 [Contracts/Sources](../src/AssessorAssignment.Contracts/Sources) defines dedicated HTTP records, enums and JSON configuration. The publishers map fixture records into these types. They share linked hosting code in [SourceApi.cs](../mocks/SourceApi.cs). Only the tests reference both publishers and central code. [Infrastructure/Sources](../src/AssessorAssignment.Infrastructure/Sources) depends on Contracts and the HTTP stack. The [API composition root](../src/AssessorAssignment.Api/Sources/SourceClients.cs) registers the typed clients via `IHttpClientFactory`. It disables redirects, cookies and client request logging. No startup call is made.
 
-Example for a future request-scoped caller after validating the user's domain. Keep the results within this request.
+Example for a request-scoped caller after validating the user's domain. Keep the results within this request.
 
 ```csharp
 static async Task ReadAsync(IStudentSource students, IAssessorSource assessors,
@@ -175,7 +175,7 @@ Successful GETs return a record or an array, including `[]` for an empty collect
 
 Do not treat failures as empty results or approval. A visible row with a missing profile or relation remains a row. The central rule must handle its explicit nulls. No request observes a guaranteed atomic snapshot across two services and SQLite.
 
-## Phase 2 coverage and constraints
+## Phase 1 coverage analysis for phase 2
 
 | Existing operation | Source inputs available | Work that stays central |
 | --- | --- | --- |
@@ -194,6 +194,4 @@ Do not treat failures as empty results or approval. A visible row with a missing
 
 Fetch distinct source keys before the row loop. A session overview needs one student request and at most one qualification bulk request. A roster needs session metadata, participants and candidate facts, independent of student count. A mixed write batch can fetch participations and then the distinct target pairs. Do not retain source responses between requests. Keep network waits outside SQLite write transactions and handle source changes between reads and commit explicitly.
 
-**Remaining dependency.** Existing foreign keys from Assignments to Participations and Assessors, and from AssignmentRevisions and OutboxMessages to Participations, still require local rows. Phase 2 can replace functional reads and validation. Writes for IDs absent from SQLite remain blocked until the constraints are addressed in phase 3. Never seed shadow rows or fall back to local source facts to bypass this. Plan the cutover accordingly.
-
-Historical or active staff who lose every domain relationship cannot be resolved by these scoped routes. The fixed fixture has no such assignments. Phase 2 needs a safe unavailable/redaction policy for that case, especially where the current mapper expects a non-null employee number. No historical source snapshots or extra profile access are provided.
+**Phase 2 outcome.** The [new migration](phase-2.md#database-migration) removes the four external foreign keys. Writes accept IDs with no local source rows. An unresolved incumbent is displayed with a neutral name and no public profile identifiers. Scoped HTTP reads replace the old DomainScope queries. The central session candidate route shares facts for group changes. No changes were required to either source contract.

@@ -1,5 +1,7 @@
 # First assignment walkthrough (POC-16, #28)
 
+For the current branch follow the [phase 2 startup instructions](../phase-2.md#start-without-an-import) and continue at browser step 5. Sessions are available without import. The setup and counts below record the earlier broker-based run.
+
 Bas tested commit `6f6aaec` on 22 December 2026 using the local Service Bus emulator, the API in Development, SQLite and the default HTTP frontend. The browser steps were performed manually. The API and database were checked separately before and after the final restart.
 
 ## Reproduce the run

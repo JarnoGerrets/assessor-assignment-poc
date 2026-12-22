@@ -2,7 +2,7 @@
 
 ## Getting Started
 
-### Run the source HTTP APIs independently (phase 1)
+### Run the application without broker or import
 
 With the .NET 10 SDK, open two PowerShell windows at the repository root.
 Run one command in each. These read-only modes work without Docker, SQLite,
@@ -17,12 +17,21 @@ Check `/health` and `/openapi/v1.json` on `http://127.0.0.1:5181` (student)
 and `http://127.0.0.1:5182` (assessor). Without `serve`, the existing
 commands publish events to the configured broker.
 
-The central API still reads and validates against its local projections.
-Its new typed clients are registered for phase 2. See the
-[source HTTP guide](docs/source-apis.md) for routes, bulk examples, port
-overrides, error handling and migration constraints.
+Start the central application in a third PowerShell window using a fresh SQLite file.
+Keep this shell and connection string for restarts.
 
-### Full development setup
+```powershell
+$db = Join-Path $env:TEMP ("assignment-" + [guid]::NewGuid() + ".db")
+$env:ConnectionStrings__DefaultConnection = "Data Source=$db;Foreign Keys=True"
+dotnet run --project .\src\AssessorAssignment.Api --launch-profile http -- --SERVICE_BUS_CONNECTION_STRING=
+```
+
+Open [the application](http://localhost:5140/). The central API reads and validates
+against the two HTTP sources on demand. See the [phase 2 guide](docs/phase-2.md)
+for ownership, migration safety, test results and limitations, and the
+[source HTTP guide](docs/source-apis.md) for configuration and bulk contracts.
+
+### Optional messaging setup
 
 This guide describes how to configure the local development
 environment on a Windows machine from scratch.
@@ -218,9 +227,8 @@ assessors and individual assessment participations.
 
 ## Current Development Status
 
-The technical foundation and simulated source applications
-are operational. Development of the central application
-has not yet started.
+The source servers and central assignment workflow are operational.
+The legacy import path remains available through phase 2.
 
 | Component | Status |
 |---|---|
@@ -235,14 +243,15 @@ has not yet started.
 | AssessorPublisher | Operational |
 | AssessmentConsumer | In development |
 | Processing feedback infrastructure | Configured |
-| Central application database | Planned |
-| Central application backend | Planned |
-| Central application frontend | Planned |
+| Central application database | SQLite with EF migrations |
+| Central application backend | HTTP sources and transactional assignment writes |
+| Central application frontend | In development |
 | Continuous Delivery | Planned |
 
 ## Architecture
 
-The proof of concept follows an event-driven architecture.
+Assignment decisions use live HTTP reads. The existing message paths are
+shown separately, including the intended delivery and feedback flow.
 
 ```mermaid
 flowchart TD
@@ -252,10 +261,12 @@ flowchart TD
     POC[Central Assessor Assignment Application]
     AC[AssessmentConsumer]
 
-    SP -->|Student and assessment events| SB
-    AP -->|Assessor and qualification events| SB
-    SB -->|External source data| POC
-    POC -->|Assignment state changes| SB
+    POC -->|Scoped HTTP requests| SP
+    POC -->|Scoped HTTP requests| AP
+    SP -.->|Student and assessment events| SB
+    AP -.->|Assessor and qualification events| SB
+    SB -.->|Optional legacy import| POC
+    POC -.->|Assignment outbox| SB
     SB -->|Assignment events| AC
     AC -->|Processing feedback| SB
     SB -->|Processing results| POC
@@ -368,7 +379,7 @@ Invoke-WebRequest http://localhost:5300/health
 
 The health endpoint should return HTTP 200.
 
-### Publish Synthetic Source Data
+### Publish Synthetic Source Data for Legacy Import Tests
 
 Return to the repository root and configure the local
 emulator connection string as described in the
@@ -411,6 +422,7 @@ Node.js 24 and Python 3 are needed for the frontend and example checks respectiv
 
 ```powershell
 dotnet test --configuration Release
+python tools/validate_phase2.py
 node --test tests/frontend/*.test.mjs
 .\tools\Validate-HttpContract.ps1
 ```
@@ -455,7 +467,7 @@ configuration.
 - [ ] Complete the simulated receiving application
 - [ ] Implement runtime source mutations
 - [ ] Finalise technical architecture
-- [ ] Implement central application database
+- [x] Implement central application database
 - [ ] Implement central application backend
 - [ ] Implement central application frontend
 - [ ] Implement functional and integration tests

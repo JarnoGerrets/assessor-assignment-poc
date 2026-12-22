@@ -126,7 +126,12 @@ public static class ParticipationMapper
 
     public static TransferResponse MapTransfer(ParticipationOverview participation, OutboxMessage? message)
     {
-        if (message is null && participation.Revision > 0)
+        return MapTransfer(participation.ParticipationId, participation.Revision, message);
+    }
+
+    public static TransferResponse MapTransfer(Guid participationId, long revision, OutboxMessage? message)
+    {
+        if (message is null && revision > 0)
             throw new InvalidOperationException("Missing outbox message for the current revision.");
 
         var status = message switch
@@ -139,8 +144,8 @@ public static class ParticipationMapper
 
         return new TransferResponse
         {
-            ParticipationId = participation.ParticipationId,
-            Revision = participation.Revision,
+            ParticipationId = participationId,
+            Revision = revision,
             EventId = message?.EventId,
             Status = status,
             LastUpdatedAt = message?.PublishedAt ?? message?.CreatedAt,

@@ -1,0 +1,99 @@
+﻿using AssessorAssignment.Api.Access;
+using AssessorAssignment.Api.Requests;
+using AssessorAssignment.Api.Responses;
+using AssessorAssignment.Infrastructure.Assignments.Models;
+using AssessorAssignment.Infrastructure.Persistence.Entities;
+
+namespace AssessorAssignment.Api.Mappers;
+
+public static class AssignmentMapper
+{
+    public static CreateAssignmentCommand MapCommand(CreateAssignmentItem item, DemoUser user)
+    {
+        return new CreateAssignmentCommand
+        {
+            ParticipationId = item.ParticipationId,
+            AssessorId = item.AssessorId,
+            ExpectedRevision = item.ExpectedRevision,
+            DomainId = user.Domain.DomainId,
+            UserId = user.UserId
+        };
+    }
+
+    public static RowResult MapRow(int rowIndex, AssignmentWriteResult result, StudentRef? student)
+    {
+        return new RowResult
+        {
+            RowIndex = rowIndex,
+            ParticipationId = result.ParticipationId,
+            Student = result.Revision.HasValue ? student : null,
+
+            Status = result.Status,
+            ErrorCode = result.ErrorCode,
+            Message = GetMessage(result),
+
+            AssignmentId = result.AssignmentId,
+            CurrentRevision = result.Revision,
+
+            Transfer = result.Revision.HasValue
+                ? ParticipationMapper.MapTransfer(result.ParticipationId, result.Revision.Value, result.Transfer)
+                : null
+        };
+    }
+
+    public static CommandResult MapResult(Guid requestId, IReadOnlyList<RowResult> results)
+    {
+        return new CommandResult
+        {
+            RequestId = requestId,
+            Results = results,
+            Summary = new ResultSummary
+            {
+                TotalSubmitted = results.Count,
+                ProcessedCount = results.Count(x => x.Status == "processed"),
+                UnchangedCount = results.Count(x => x.Status == "unchanged"),
+                SkippedCount = results.Count(x => x.Status == "skipped"),
+                FailedCount = results.Count(x => x.Status == "failed")
+            }
+        };
+    }
+
+    private static string GetMessage(AssignmentWriteResult result)
+    {
+        return result.Status switch
+        {
+            "processed" => "Assignment registered.",
+            "unchanged" => "Assignment already registered.",
+            "skipped" => "Duplicate participation skipped.",
+            _ => GetErrorMessage(result.ErrorCode)
+        };
+    }
+
+    private static string GetErrorMessage(string? errorCode)
+    {
+        return errorCode switch
+        {
+            "resourceNotFound" => "Resource not found.",
+            "missingSourceData" => "Required source data is missing.",
+            "revisionConflict" => "The participation has changed. Refresh and try again.",
+            "assignmentAlreadyExists" => "An active assignment already exists.",
+            "participationNotEnrolled" => "The student is no longer enrolled.",
+            "sessionCancelled" => "The session has been cancelled.",
+            "sessionCompleted" => "The session has already been completed.",
+            "assessorNotFound" => "The assessor is unavailable.",
+            "assessorNotCertified" => "The assessor is no longer certified.",
+            "assessorNotQualified" => "The assessor is not qualified for this assessment.",
+            _ => "The assignment could not be registered."
+        };
+    }
+
+    public static StudentRef? MapStudent(Student? student)
+    {
+        if (student is null)
+            return null;
+
+        var displayName = $"{student.FirstName} {student.LastName}".Trim();
+
+        return new StudentRef(student.StudentId, student.StudentNumber, displayName);
+    }
+}

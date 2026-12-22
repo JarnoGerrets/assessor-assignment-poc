@@ -357,21 +357,6 @@ namespace AssessorAssignment.Infrastructure.Persistence.Migrations
                     b.ToTable("Students");
                 });
 
-            modelBuilder.Entity("AssessorAssignment.Domain.Models.Assignment", b =>
-                {
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.Assessor", null)
-                        .WithMany()
-                        .HasForeignKey("AssessorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.Participation", null)
-                        .WithMany()
-                        .HasForeignKey("ParticipationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.Assessment", b =>
                 {
                     b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.EducationalDomain", null)
@@ -410,24 +395,6 @@ namespace AssessorAssignment.Infrastructure.Persistence.Migrations
                     b.HasOne("AssessorAssignment.Domain.Models.Assignment", null)
                         .WithMany()
                         .HasForeignKey("AssignmentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.AssignmentRevision", b =>
-                {
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.Participation", null)
-                        .WithOne()
-                        .HasForeignKey("AssessorAssignment.Infrastructure.Persistence.Entities.AssignmentRevision", "ParticipationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.OutboxMessage", b =>
-                {
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.Participation", null)
-                        .WithMany()
-                        .HasForeignKey("ParticipationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

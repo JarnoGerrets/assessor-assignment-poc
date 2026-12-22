@@ -367,3 +367,16 @@ Live gebruik vereist de bestaande gescopeerde lijst- en kandidaatroutes en de bu
 Aanvullende situaties in Chromium zijn [twee geselecteerde deelnemers bij bestaande toewijzingen](images/poc22-ux-after-two-existing-1920.png), [alle 25 deelnemers zonder bestaande toewijzingen](images/poc22-ux-after-all-1366.png) en [een onvolledige verdeling](images/poc22-ux-after-incomplete-1366.png). Op 1366 × 600 blijven bij een uitgeklapte lijst met lange namen de bevestigingsknoppen zichtbaar terwijl de lijst scrolt.
 
 De UX-regressietests controleren de kolommen, verdeeloptie en aantallen bij nul, bekende en onbekende bestaande toewijzingen. Ze controleren ook beide verdeelmethoden, rijselectie, checkbox en toetsenbordbediening, de melding bij een onvolledige verdeling en de bevestigingsknop. Voor deze update zijn 38 frontendtests, alle drie Chromium-suites, 62 JSON-bestanden, 54 HTTP-uitwisselingen, vier getypeerde contracttests en de Release-build geslaagd. Bij de oorspronkelijke POC-22-implementatie slaagden ook alle 157 .NET-tests. De Release-build meldt de bestaande xUnit2031-waarschuwing in `DatasetIntegrityTests.cs`.
+
+#### Uitklapbare onderdelen
+
+Deelnemers, de individuele verdeling, beide tijdlijnen in S06 en de aanvullende verwerkingsresultaten in S08 gebruiken dezelfde lichtpaarse balk. De deelnemersbalk deelt het personenicoon met de navigatie. De inhoud sluit aan onder één scheidingslijn. In S04 toont de deelnemerslijst eerst het studentnummer en daarna de naam. Bij grotere groepen scrolt deze lijst binnen de dialoog en blijven de bevestigingsknoppen bereikbaar.
+
+`components.js` bouwt de native `details` en `summary` met twee decoratieve lijniconen. `app.css` verzorgt de chevron, hover, toetsenbordfocus en de instelling voor verminderde beweging. Onderdelen kunnen onafhankelijk open blijven. Chromium controleert de weergave en toetsenbordbediening op 1366 × 768 en 1920 × 1080. De browser controleert ook een scrollbare deelnemerslijst met 25 deelnemers en de actievoet bij beperkte hoogte.
+
+| Onderdeel | Chromium-screenshots |
+|---|---|
+| S04 deelnemerselectie | [Twee deelnemers, uitgeklapt op 1366 × 768](images/poc22-disclosure-s04-roster-1366.png) · [Ingeklapt op 1920 × 1080](images/poc22-ux-after-compact-1920.png) |
+| S04 grotere groep | [Beide balken uitgeklapt op 1366 × 768](images/poc22-disclosure-s04-group-1366.png) · [Beide uitgeklapt op 1920 × 1080](images/poc22-disclosure-s04-group-1920.png) |
+| S06 historie en wijzigingsoverzicht | [Beide uitgeklapt op 1366 × 768](images/poc22-disclosure-s06-1366.png) · [Beide uitgeklapt op 1920 × 1080](images/s06-history-audit-1920.png) |
+| S08 verwerkingsresultaten | [Uitgeklapt op 1366 × 768](images/poc22-disclosure-s08-1366.png) · [Uitgeklapt op 1920 × 1080](images/s08-bulk-result.png) |

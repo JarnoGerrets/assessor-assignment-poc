@@ -1,4 +1,4 @@
-import { backButton, detailFact } from './components.js';
+import { backButton, detailFact, disclosure } from './components.js';
 import { statusLabel, transferStatus } from './assignment-status.js';
 export { transferLabels } from './assignment-status.js';
 export const failureLabels = Object.freeze({
@@ -237,12 +237,12 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
     }
     const remaining = result.results.filter(row => row.status !== 'failed');
     if (remaining.length) {
-      const disclosure = node('details', undefined, 'result-disclosure');
-      const summary = node('summary', failures.length ? 'Overige resultaten' : 'Resultaten per deelnemer');
+      const { details, summary, content } = disclosure(failures.length ? 'Overige resultaten' : 'Resultaten per deelnemer',
+        'results', { className: 'result-disclosure' });
       summary.id = 'result-remaining';
-      disclosure.append(summary, resultTable(remaining, command, summary.id));
-      disclosure.open = !processedCount && !failedCount;
-      panel.append(disclosure);
+      content.append(resultTable(remaining, command, summary.id));
+      details.open = !processedCount && !failedCount;
+      panel.append(details);
     }
   }
   update();

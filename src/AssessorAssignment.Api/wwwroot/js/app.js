@@ -2,12 +2,12 @@ import { loadMoments } from './moments.js';
 import { loadParticipants } from './participants.js';
 import { createContext } from './context.js';
 import { createClient, createExampleAdapter, createHttpAdapter } from './client.js';
-import { closeDialogs, emptyState, errorState, loadingState, pageHeading } from './components.js';
+import { closeDialogs, emptyState, errorState, loadingState, pageHeading, participantsIconPath } from './components.js';
 
 const pages = {
   dashboard: { title: 'Dashboard', path: '<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>' },
   toetsmomenten: { title: 'Toetsmomenten', path: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>' },
-  toewijzingen: { title: 'Toewijzingen', path: '<circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v3"/>' },
+  toewijzingen: { title: 'Toewijzingen', path: `<path d="${participantsIconPath}"/>` },
   beoordelaars: { title: 'Beoordelaars', path: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3z"/>' },
 };
 

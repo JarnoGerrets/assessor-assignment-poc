@@ -194,12 +194,12 @@ try {
     await waitFor(`!!document.querySelector('.participants tbody')`);
     assert.equal(await evaluate(`document.activeElement.textContent`), 'Details');
   };
-  const captureDetails = async (name, width, height, historyOpen, auditOpen) => {
+  const captureDetails = async (name, width, height, historyOpen, auditOpen, scrollTop = 0) => {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const layout = await evaluate(`{
       document.querySelector('.details-history').open = ${historyOpen};
       document.querySelector('.details-audit').open = ${auditOpen};
-      window.scrollTo(0, 0);
+      window.scrollTo(0, ${scrollTop});
       const back = document.querySelector('.participation-details > .back-button').getBoundingClientRect();
       const identity = document.querySelector('.details-identity').getBoundingClientRect();
       ({ width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth,
@@ -213,6 +213,9 @@ try {
     assert.ok(layout.scrollWidth <= width && layout.identityTop > layout.shellBottom &&
       layout.historyBottom < height && layout.auditBottom < height, JSON.stringify(layout));
     assert.ok(layout.aligned && layout.gap >= 16 && layout.gap <= 20, JSON.stringify(layout));
+    await waitFor(`[...document.querySelectorAll('.participation-details .disclosure-summary')].every(summary =>
+      getComputedStyle(summary.lastElementChild).transform ===
+        (summary.parentElement.open ? 'matrix(-1, 0, 0, -1, 0, 0)' : 'none'))`);
     await screenshot(name);
   };
   const progress = async (count, total = 3) => {
@@ -396,6 +399,10 @@ try {
   await evaluate(`document.querySelector('.details-audit summary').focus()`);
   await key(' ', 'Space', 32);
   await waitFor(`document.querySelector('.details-audit').open`);
+  await evaluate(`document.querySelector('.details-history summary').focus()`);
+  await key(' ', 'Space', 32);
+  await waitFor(`document.querySelectorAll('.participation-details > details.disclosure[open]').length === 2`);
+  await captureDetails('poc22-disclosure-s06-1366.png', 1366, 768, true, true, 88);
   await captureDetails('s06-history-audit-1920.png', 1920, 1080, true, true);
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.details-audit tbody tr'), row => row.cells[0].textContent)`),
     ['Toegewezen', 'Vervangen', 'Gecorrigeerd']);
@@ -761,18 +768,44 @@ try {
   const bulkCounts = () => evaluate(`[...document.querySelectorAll('.bulk-assessors tbody tr')].map(row => row.lastElementChild.textContent)`);
   const bulkConfirm = () => evaluate(`document.querySelector('.bulk-dialog .primary').disabled`);
   const bulkProgress = () => evaluate(`document.querySelector('.bulk-progress').textContent`);
-  const bulkContext = () => evaluate(`document.querySelector('.bulk-roster summary').textContent`);
+  const bulkContext = () => evaluate(`document.querySelector('.bulk-roster .disclosure-label').textContent`);
   assert.deepEqual(await bulkHeaders(), ['Beoordelaar', 'Verdeling']);
   assert.equal(await bulkContext(), '2 geselecteerde deelnemers');
-  assert.equal(await evaluate(`document.querySelector('.bulk-scope p') === null &&
+  assert.equal(await evaluate(`document.querySelector('.bulk-roster .disclosure-note') === null &&
     document.querySelector('.bulk-balance').hidden && document.querySelector('.bulk-details').hidden`), true);
   assert.equal(await bulkConfirm(), true);
   assert.equal(await bulkProgress(), 'Selecteer minstens één beoordelaar.');
-  await evaluate(`document.querySelector('.bulk-roster summary').click()`);
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.bulk-roster li')].map(row => row.textContent)`), ['Ada ExampleHTTP-001', 'Ben ExampleHTTP-002']);
-  assert.equal(await evaluate(`document.querySelector('.bulk-details').hidden`), true);
-  await evaluate(`document.querySelector('.bulk-roster summary').click()`);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+  assert.equal(await evaluate(`{
+    const summary = document.querySelector('.bulk-roster summary');
+    const icons = summary.querySelectorAll('svg[aria-hidden="true"]');
+    icons.length === 2 && getComputedStyle(summary).listStyleType === 'none' &&
+      icons[0].querySelector('path').getAttribute('d') === document.querySelector('[data-page=toewijzingen] svg path').getAttribute('d');
+  }`), true);
+  const rosterFill = await evaluate(`getComputedStyle(document.querySelector('.bulk-roster summary')).backgroundColor`);
+  const rosterEdge = await evaluate(`{
+    const box = document.querySelector('.bulk-roster summary').getBoundingClientRect();
+    ({ x: box.right - 30, y: box.y + box.height / 2 })
+  }`);
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...rosterEdge });
+  await waitFor(`getComputedStyle(document.querySelector('.bulk-roster summary')).backgroundColor !== ${JSON.stringify(rosterFill)}`);
+  await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...rosterEdge, button: 'left', clickCount: 1 });
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...rosterEdge, button: 'left', clickCount: 1 });
+  await waitFor(`document.querySelector('.bulk-roster').open &&
+    getComputedStyle(document.querySelector('.bulk-roster summary svg:last-child')).transform === 'matrix(-1, 0, 0, -1, 0, 0)'`);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.bulk-roster li')].map(row =>
+    [...row.children].map(cell => cell.textContent))`), [['HTTP-001', 'Ada Example'], ['HTTP-002', 'Ben Example']]);
+  assert.equal(await evaluate(`document.querySelector('.bulk-details').hidden`), true);
+  await screenshot('poc22-disclosure-s04-roster-1366.png');
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await evaluate(`document.querySelector('.bulk-roster summary').focus()`);
+  await key(' ', 'Space', 32);
+  assert.equal(await evaluate(`{
+    const summary = document.querySelector('.bulk-roster summary');
+    !summary.parentElement.open && summary.matches(':focus-visible') && getComputedStyle(summary).outlineStyle === 'solid' &&
+      getComputedStyle(summary.lastElementChild).transitionDuration === '0s';
+  }`), true);
+  await cdp('Emulation.setEmulatedMedia', { features: [] });
   const firstAssessorCell = () => evaluate(`{
     const box = document.querySelector('.bulk-assessors tbody tr td:last-child').getBoundingClientRect();
     ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
@@ -900,7 +933,7 @@ try {
   await openAction('assign');
   await waitFor(`document.querySelectorAll('.bulk-assessors input').length === 4`);
   assert.deepEqual(await bulkHeaders(), ['Beoordelaar', 'Bestaand', 'Nieuw', 'Totaal']);
-  assert.match(await evaluate(`document.querySelector('.bulk-scope').textContent`), /Bestaande toewijzingen onbekend/);
+  assert.match(await evaluate(`document.querySelector('.bulk-roster .disclosure-note').textContent`), /Bestaande toewijzingen onbekend/);
   assert.equal(await evaluate(`!document.querySelector('.bulk-balance').hidden && document.querySelector('.bulk-balance input').disabled`), true);
   await selectAssessors([0]);
   assert.deepEqual(await evaluate(`[...document.querySelector('.bulk-assessors tr.is-selected').cells].slice(1).map(cell => cell.textContent)`), ['—', '2', '—']);
@@ -914,7 +947,7 @@ try {
   await screenshot('poc22-s03-remaining-1366.png');
   await openRemaining();
   assert.equal(await bulkContext(), '25 resterende deelnemers');
-  assert.match(await evaluate(`document.querySelector('.bulk-scope p').textContent`), /5 bestaande toewijzingen blijven behouden/);
+  assert.match(await evaluate(`document.querySelector('.bulk-roster .disclosure-note').textContent`), /5 bestaande toewijzingen blijven behouden/);
   assert.deepEqual(await bulkHeaders(), ['Beoordelaar', 'Bestaand', 'Nieuw', 'Totaal']);
   assert.equal(await evaluate(`!document.querySelector('.bulk-balance').hidden && document.querySelector('.bulk-balance input').checked`), true);
   assert.equal(await bulkConfirm(), true);
@@ -932,6 +965,20 @@ try {
   await screenshot('poc22-s04-proposal-1366.png');
   await evaluate(`document.querySelector('.bulk-details summary').click()`);
   await waitFor(`document.querySelectorAll('.bulk-participants select').length === 25`);
+  await evaluate(`document.querySelector('.bulk-roster summary').click()`);
+  await waitFor(`document.querySelectorAll('.bulk-dialog details.disclosure[open]').length === 2 &&
+    getComputedStyle(document.querySelector('.bulk-roster summary svg:last-child')).transform === 'matrix(-1, 0, 0, -1, 0, 0)'`);
+  for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await evaluate(`{
+      const roster = document.querySelector('.bulk-roster ul');
+      const confirm = document.querySelector('.bulk-dialog .primary');
+      roster.children.length === 25 && roster.scrollHeight > roster.clientHeight &&
+        confirm.getBoundingClientRect().bottom < innerHeight && !confirm.disabled;
+    }`), true);
+    await screenshot(`poc22-disclosure-s04-group-${width}.png`);
+  }
+  await evaluate(`document.querySelector('.bulk-roster summary').click()`);
   assert.equal(await evaluate(`document.querySelectorAll('.bulk-participants select')[2].options.length`), 2);
   await evaluate(`document.querySelector('.bulk-balance input').click()`);
   const newCounts = await evaluate(`[...document.querySelectorAll('.bulk-assessors tbody tr')].map(row => Number(row.cells[2].textContent))`);

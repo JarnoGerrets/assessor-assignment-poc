@@ -1,4 +1,5 @@
 import { assignmentDialog } from './assignment-dialog.js';
+import { disclosure } from './components.js';
 import { countAssignments, distribute } from './distribute.js';
 import { failureLabels } from './results.js';
 
@@ -88,25 +89,23 @@ function tableWithHeaders(labels) {
 }
 
 function scopeSummary(participations, kind, snapshot) {
-  const scope = node('div', undefined, 'bulk-scope');
   const count = participations.length;
   const noun = count === 1 ? 'deelnemer' : 'deelnemers';
   const qualifier = { selection: ' geselecteerde', remaining: ' resterende', all: '' }[kind];
-  const roster = node('details', undefined, 'bulk-roster');
+  let note;
+  if (!snapshot.complete) note = 'Bestaande toewijzingen onbekend';
+  else if (snapshot.retained === 1) note = '1 bestaande toewijzing blijft behouden';
+  else if (snapshot.retained) note = `${snapshot.retained} bestaande toewijzingen blijven behouden`;
+  const roster = disclosure(`${count}${qualifier} ${noun}`, 'participants', { className: 'bulk-roster', note });
   const list = node('ul');
   for (const { student } of participations) {
-    const item = node('li', student?.displayName ?? 'Studentgegevens ontbreken');
-    if (student?.studentNumber) item.append(node('small', student.studentNumber));
+    const item = node('li');
+    item.append(node('span', student?.studentNumber ?? 'Onbekend'),
+      node('span', student?.displayName ?? 'Studentgegevens ontbreken'));
     list.append(item);
   }
-  roster.append(node('summary', `${count}${qualifier} ${noun}`), list);
-  scope.append(roster);
-  if (!snapshot.complete) scope.append(node('p', 'Bestaande toewijzingen onbekend', 'hint'));
-  else if (snapshot.retained) {
-    scope.append(node('p', snapshot.retained === 1 ? '1 bestaande toewijzing blijft behouden' :
-      `${snapshot.retained} bestaande toewijzingen blijven behouden`, 'hint'));
-  }
-  return scope;
+  roster.content.append(list);
+  return roster.details;
 }
 
 export function openBulkAssignment({ client, context, session, participations, snapshot, onResult,
@@ -139,7 +138,8 @@ export function openBulkAssignment({ client, context, session, participations, s
 
   const progress = node('p', undefined, 'bulk-progress');
   progress.setAttribute('role', 'status');
-  const details = node('details', undefined, 'bulk-details');
+  const { details, summary: distributionSummary, content: distributionContent } =
+    disclosure('Verdeling bekijken en aanpassen', 'distribution', { className: 'bulk-details' });
   const tools = node('div', undefined, 'bulk-tools');
   const search = node('input');
   search.type = 'search';
@@ -155,7 +155,7 @@ export function openBulkAssignment({ client, context, session, participations, s
   const participantTable = tableWithHeaders(['Studentnummer', 'Studentnaam', 'Voorgestelde beoordelaar']);
   const participantBody = participantTable.createTBody();
   list.append(participantTable);
-  details.append(node('summary', 'Verdeling bekijken en aanpassen'), tools, list);
+  distributionContent.append(tools, list);
   fields.append(scopeSummary(participations, scopeKind, snapshot), controls, status, details);
   confirm.parentElement.prepend(progress);
   controls.hidden = details.hidden = true;
@@ -254,7 +254,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     if (!window.confirm('Handmatige keuzes wissen en opnieuw evenredig verdelen?')) return;
     manual.clear();
     recalculate();
-    details.querySelector('summary').focus();
+    distributionSummary.focus();
   };
   document.body.append(dialog);
   dialog.showModal();

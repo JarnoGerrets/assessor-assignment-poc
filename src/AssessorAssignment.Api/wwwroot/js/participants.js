@@ -2,7 +2,7 @@ import { renderResults } from './results.js';
 import { openAssignment } from './assign.js';
 import { assignmentScope, openBulkAssignment } from './bulk-assignment.js';
 import { changeAvailability, openAssignmentChange, openParticipationChange } from './change.js';
-import { backButton, emptyState, errorState, loadingState } from './components.js';
+import { backButton, disclosure, emptyState, errorState, loadingState } from './components.js';
 import { filterParticipations } from './client.js';
 import { sessionTime } from './moments.js';
 import { loadDetails } from './details.js';
@@ -65,8 +65,7 @@ function sessionSummary(session, items, remainingAction) {
 }
 
 function exampleResults(scope) {
-  const examples = node('details', undefined, 'panel result-examples');
-  examples.append(node('summary', 'S08-testvoorbeelden'));
+  const examples = disclosure('S08-testvoorbeelden', 'results', { className: 'result-examples' });
   const label = node('label', 'Kies een resultaat'); label.htmlFor = 'result-example';
   const choice = node('select'); choice.id = label.htmlFor;
   for (const [value, text] of [['assignment-result', 'Individueel geslaagd'], ['assignment-stale-result', 'Individueel mislukt'], ['bulk-result', 'Gemengde bulkuitkomst'], ['awaiting', 'Externe bevestiging afwachten'], ['transfer-failed', 'Externe overdracht mislukt'], ['redacted-result', 'Afgeschermde deelname']]) choice.append(new Option(text, value));
@@ -77,8 +76,8 @@ function exampleResults(scope) {
     try { const result = await scope.client.request(`/api/example-results?name=${choice.value}`); scope.assertCurrent(); await scope.onResult(result); }
     catch (error) { if (!scope.signal.aborted) { notice.textContent = error.message; show.disabled = false; } }
   };
-  examples.append(label, choice, show, notice);
-  return examples;
+  examples.content.append(label, choice, show, notice);
+  return examples.details;
 }
 
 export async function loadParticipants({ client, context, signal, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {

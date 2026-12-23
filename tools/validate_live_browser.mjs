@@ -11,7 +11,8 @@ import { chromium } from '../.artifacts/live-tools/node_modules/playwright-core/
 
 const bus = 'Endpoint=sb://localhost:5673;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;';
 const work = mkdtempSync(join(tmpdir(), 'poc73-'));
-const output = resolve('.artifacts/live');
+const dashboard = process.argv.includes('--dashboard');
+const output = resolve(dashboard ? '.artifacts/dashboard' : '.artifacts/live');
 mkdirSync(output, { recursive: true });
 const database = (...args) => execFileSync(process.env.PYTHON || 'python',
   ['tools/test_database.py', ...args], { encoding: 'utf8', windowsHide: true }).trim();
@@ -21,7 +22,8 @@ const errors = [];
 const executablePath = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 const browser = await chromium.launch({ executablePath });
-const dll = project => resolve(process.argv[2] || project + '/bin/Release/net10.0', basename(project) + '.dll');
+const bin = process.argv.slice(2).find(arg => !arg.startsWith('--'));
+const dll = project => resolve(bin || project + '/bin/Release/net10.0', basename(project) + '.dll');
 function launch(project, args, messaging) {
   const child = spawn('dotnet', [dll(project), ...args], { windowsHide: true, cwd: work,
     env: { ...process.env,
@@ -80,7 +82,7 @@ async function mutate(source, path, value) {
   await wait(() => api.child.log.includes('message ' + eventId));
 }
 let A, B, C;
-async function open(business = false, failFirst = false) {
+async function open(business = false, failFirst = false, home = false) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
@@ -104,14 +106,17 @@ async function open(business = false, failFirst = false) {
       constructor(...args) { super(...args); window.testSocket = this; }
     };
   });
-  await page.goto(api.url + '/#toetsmomenten');
-  await page.locator('.session-row-link').first().waitFor();
+  const started = performance.now();
+  await page.goto(api.url + (home ? '/' : '/#toetsmomenten'));
+  const loaded = home ? '.dashboard-metrics' : '.session-row-link';
+  await page.locator(loaded).first().waitFor();
+  stats.initialMs = Math.round(performance.now() - started);
   if (failFirst) await page.locator('#live-warning').filter({ hasText: 'Liveverbinding' }).waitFor();
   await wait(() => stats.ready > 0);
   if (business) {
     await page.selectOption('#user', { index: 1 });
     await wait(() => stats.ready === 2);
-    await page.locator('.session-row-link').first().waitFor();
+    await page.locator(loaded).first().waitFor();
   }
   return { context, page, stats };
 }
@@ -413,6 +418,11 @@ async function scopedChanges(session, items, candidate) {
 async function run() {
   student = await host('mocks/StudentPublisher', ['serve']);
   assessor = await host('mocks/AssessorPublisher', ['serve']);
+  if (dashboard) {
+    const { validateDashboard } = await import('./validate_dashboard_browser.mjs');
+    return validateDashboard({ student, assessor, host, wait, open, output,
+      setApi: service => { api = service; } });
+  }
   await central(false);
   A = await open();
   B = await open(false, true);

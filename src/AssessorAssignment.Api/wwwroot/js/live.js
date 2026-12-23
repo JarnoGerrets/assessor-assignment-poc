@@ -20,7 +20,8 @@ export function refreshQueue(read, failed, delay = 160) {
 }
 
 export function concernsSession(change, sessionId) {
-  return !sessionId || !change.sessionIds?.length || change.sessionIds.includes(sessionId);
+  if (!sessionId) return change.kind !== 'roster';
+  return !change.sessionIds?.length || change.sessionIds.includes(sessionId);
 }
 
 const backoff = attempt => [1000, 2000, 5000, 10000][attempt] ?? 30000;

@@ -21,6 +21,9 @@ test('150 selected, one withdrawal leaves the other 149 intact, including filter
 });
 
 test('session scope ignores other moments but accepts overview and identifier-free signals', () => {
+  assert.ok(!concernsSession({ kind: 'roster', sessionIds: ['current'] }, null));
+  assert.ok(!concernsSession({ kind: 'roster', sessionIds: [] }, null));
+  assert.ok(concernsSession({ kind: 'roster', sessionIds: ['current'] }, 'current'));
   assert.ok(!concernsSession({ sessionIds: ['other'] }, 'current'));
   assert.ok(concernsSession({ sessionIds: ['other', 'current'] }, 'current'));
   assert.ok(concernsSession({ sessionIds: ['other'] }, null));

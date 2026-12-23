@@ -19,7 +19,7 @@ public sealed class LiveDispatcher(LiveDomains domains, IServiceScopeFactory sco
             lastChange = Environment.TickCount64;
             if (pending.Count == 0) available.Release();
             // Fall back to an identifier-free reread during sustained overload.
-            if (pending.Count >= 1024) pending = [new ScreenChange.Student()];
+            if (pending.Count >= 1024) pending = [new ScreenChange.Overflow()];
             pending.Add(change);
         }
     }
@@ -61,7 +61,7 @@ public sealed class LiveDispatcher(LiveDomains domains, IServiceScopeFactory sco
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning("Cannot determine screen impact: {Failure}", ex.GetType().Name);
-            update = new("source", []);
+            update = LiveImpact.Fallback(domain, batch);
         }
         if (update is null) return;
         try

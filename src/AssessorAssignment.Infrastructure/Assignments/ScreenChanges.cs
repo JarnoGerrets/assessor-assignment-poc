@@ -10,17 +10,20 @@ public abstract record ScreenChange
     public sealed record Domain(Guid DomainId) : ScreenChange;
     public sealed record Session(Guid SessionId) : ScreenChange;
     public sealed record Participation(Guid ParticipationId) : ScreenChange;
-    public sealed record Student : ScreenChange;
+    public sealed record Student(Guid StudentId) : ScreenChange;
+    public sealed record Assessment(Guid DomainId, Guid AssessmentId) : ScreenChange;
+    public sealed record Incumbent(Guid DomainId, Guid SessionId, bool Enrolled) : ScreenChange;
+    public sealed record Overflow : ScreenChange;
     public sealed record Assessor(Guid AssessorId) : ScreenChange;
     public sealed record Qualification(Guid AssessorId, Guid AssessmentId) : ScreenChange;
 
     public static ScreenChange FromSource(object data) => data switch
     {
         DomainUpserted d => new Domain(d.DomainId),
-        AssessmentUpserted a => new Domain(a.DomainId),
+        AssessmentUpserted a => new Assessment(a.DomainId, a.AssessmentId),
         AssessmentSessionUpserted s => new Session(s.SessionId),
         ParticipationUpserted p => new Participation(p.ParticipationId),
-        StudentUpserted => new Student(),
+        StudentUpserted s => new Student(s.StudentId),
         AssessorUpserted a => new Assessor(a.AssessorId),
         AssessorQualificationUpserted q => new Qualification(q.AssessorId, q.AssessmentId),
         _ => throw new ArgumentOutOfRangeException(nameof(data))

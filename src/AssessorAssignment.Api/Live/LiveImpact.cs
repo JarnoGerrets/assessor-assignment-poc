@@ -6,38 +6,89 @@ namespace AssessorAssignment.Api.Live;
 
 public sealed class LiveImpact(IStudentSource students, IAssessorSource assessors)
 {
+    public static ScreenUpdate Fallback(Guid domain, IReadOnlySet<ScreenChange> changes)
+    {
+        var overview = changes.Any(change => change switch
+        {
+            ScreenChange.Overflow or ScreenChange.Session or ScreenChange.Participation => true,
+            ScreenChange.Domain d => d.DomainId == domain,
+            ScreenChange.Assessment a => a.DomainId == domain,
+            ScreenChange.Assignment a => a.DomainId == domain,
+            ScreenChange.Incumbent i => i.DomainId == domain && i.Enrolled,
+            _ => false
+        });
+        return new(overview ? "source" : "roster", []);
+    }
+
     public async Task<ScreenUpdate?> ResolveAsync(Guid domain, IReadOnlySet<ScreenChange> changes, CancellationToken ct)
     {
-        // Student profiles can span domains. There is no reverse student lookup in v1.
-        if (changes.Any(x => x is ScreenChange.Student) || changes.Contains(new ScreenChange.Domain(domain)))
-            return new("source", []);
-
-        var staff = changes.OfType<ScreenChange.Assessor>().Select(x => x.AssessorId).ToArray();
-        if (staff.Length > 0 && (await assessors.LookupAssessorsAsync(domain, staff, ct)).Items.Length > 0)
-            return new("source", []);
-
-        var keys = changes.OfType<ScreenChange.Qualification>()
-            .Select(q => new QualificationKey(q.AssessorId, q.AssessmentId)).ToArray();
-        if (keys.Length > 0 && (await assessors.LookupQualificationsAsync(domain, keys, ct)).Items.Length > 0)
+        if (changes.Contains(new ScreenChange.Overflow()) || changes.Contains(new ScreenChange.Domain(domain)))
             return new("source", []);
 
         var sessions = new HashSet<Guid>();
-        var ids = changes.OfType<ScreenChange.Participation>().Select(x => x.ParticipationId).ToArray();
-        if (ids.Length > 0)
+        var keys = new HashSet<SessionLinkKey>();
+        var staff = new HashSet<Guid>();
+        var overview = false;
+        var local = false;
+        foreach (var change in changes)
         {
-            var rows = await students.LookupParticipationsAsync(domain, ids, ct);
-            foreach (var row in rows.Items) sessions.Add(row.SessionId);
+            switch (change)
+            {
+                case ScreenChange.Assignment a when a.DomainId == domain:
+                    sessions.Add(a.SessionId);
+                    local = overview = true;
+                    break;
+                case ScreenChange.Incumbent i when i.DomainId == domain:
+                    sessions.Add(i.SessionId);
+                    overview |= i.Enrolled;
+                    break;
+                case ScreenChange.Assessment a when a.DomainId == domain:
+                    keys.Add(new(SessionLinkKind.Assessment, a.AssessmentId));
+                    break;
+                case ScreenChange.Session s:
+                    keys.Add(new(SessionLinkKind.Session, s.SessionId));
+                    break;
+                case ScreenChange.Participation p:
+                    keys.Add(new(SessionLinkKind.Participation, p.ParticipationId));
+                    break;
+                case ScreenChange.Student s:
+                    keys.Add(new(SessionLinkKind.Student, s.StudentId));
+                    break;
+                case ScreenChange.Assessor a:
+                    staff.Add(a.AssessorId);
+                    break;
+                case ScreenChange.Qualification q:
+                    // The event pair survives revocation, even if the candidate is now absent.
+                    keys.Add(new(SessionLinkKind.Assessment, q.AssessmentId));
+                    break;
+            }
         }
 
-        foreach (var change in changes.OfType<ScreenChange.Session>())
+        if (staff.Count > 0)
         {
-            try { sessions.Add((await students.GetSessionAsync(domain, change.SessionId, ct)).SessionId); }
-            catch (SourceException ex) when (ex.Failure == SourceFailure.NotFound) { }
+            var links = await assessors.LookupAssessmentLinksAsync(domain, staff.ToArray(), ct);
+            foreach (var id in links.Items.SelectMany(link => link.AssessmentIds))
+                keys.Add(new(SessionLinkKind.Assessment, id));
         }
 
-        var kind = sessions.Count > 0 ? "source" : "assignment";
-        foreach (var change in changes.OfType<ScreenChange.Assignment>().Where(x => x.DomainId == domain))
-            sessions.Add(change.SessionId);
-        return sessions.Count == 0 ? null : new(kind, sessions.ToArray());
+        if (keys.Count > 0)
+        {
+            var links = await students.LookupSessionLinksAsync(domain, keys.ToArray(), ct);
+            foreach (var item in links.Items)
+            {
+                var candidatesOnly = item.Key.Kind == SessionLinkKind.Assessment &&
+                    !changes.Contains(new ScreenChange.Assessment(domain, item.Key.Id));
+                foreach (var session in item.Sessions)
+                {
+                    if (candidatesOnly && (session.Status != SessionState.Scheduled || !session.HasEnrollments))
+                        continue;
+                    sessions.Add(session.SessionId);
+                    overview |= !candidatesOnly && item.Key.Kind != SessionLinkKind.Student;
+                }
+            }
+        }
+
+        if (sessions.Count == 0) return null;
+        return new(!overview ? "roster" : local ? "assignment" : "source", sessions.ToArray());
     }
 }

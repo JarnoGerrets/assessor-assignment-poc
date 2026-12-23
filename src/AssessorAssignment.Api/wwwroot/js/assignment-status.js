@@ -41,15 +41,18 @@ export function assignmentProgress(session) {
     container.append(statusLabel('Voortgang onbekend', 'warning'));
   } else {
     const text = `${assigned} van ${total} toegewezen`;
+    const complete = assigned === total;
     const count = document.createElement('span');
     count.className = 'assignment-progress-count';
-    count.textContent = text;
+    count.textContent = assigned === 0 ? 'Nog niet toegewezen' : complete ? readinessLabels.fullyAssigned : text;
     container.append(count);
-    if (assigned === 0) {
-      container.classList.add('tone-neutral');
-    } else if (assigned === total) {
-      container.classList.add('tone-positive');
-      count.append(lineIcon('m5 12 4 4L19 6'));
+    if (assigned === 0 || complete) {
+      container.classList.add(complete ? 'tone-positive' : 'tone-neutral');
+      if (complete) count.prepend(lineIcon('m5 12 4 4L19 6'));
+      const actualCount = document.createElement('span');
+      actualCount.className = 'sr';
+      actualCount.textContent = ` (${text})`;
+      container.append(actualCount);
     } else {
       container.classList.add('tone-warning');
       const bar = document.createElement('progress');

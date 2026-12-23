@@ -38,5 +38,24 @@ button:disabled,select:disabled{opacity:.6;cursor:not-allowed}
 .skip-link{position:fixed;top:8px;left:8px;transform:translateY(-200%);z-index:10;background:white;padding:10px;color:var(--purple)}
 .skip-link:focus{transform:translateY(0)}
 svg{width:23px;height:23px;flex:none;vertical-align:middle}
+.disclosure{min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--white)}
+.disclosure-summary{display:flex;align-items:center;gap:8px;min-height:34px;padding:5px 10px;border-radius:7px;list-style:none;background:#f4f1fb;color:var(--purple);font-size:14px;font-weight:600;cursor:pointer}
+.disclosure-summary::marker{content:''}
+.disclosure-summary::-webkit-details-marker{display:none}
+.disclosure-summary:hover{background:#ebe5f7}
+.disclosure-summary:focus-visible{outline-offset:-3px}
+.disclosure-summary svg{width:18px;height:18px}
+.disclosure-summary svg:last-child{margin-inline-start:auto}
+.disclosure-label{overflow-wrap:anywhere}
+.disclosure-note{margin-inline-start:auto;max-inline-size:52%;color:var(--muted);font-size:13px;font-weight:400;text-align:end}
+.disclosure-note + svg:last-child{margin-inline-start:0}
+.disclosure[open] > .disclosure-summary{border-radius:7px 7px 0 0}
+.disclosure[open] > .disclosure-summary svg:last-child{transform:rotate(180deg)}
+.disclosure-content{border-top:1px solid var(--line);border-radius:0 0 7px 7px;overflow:hidden}
+.disclosure-content > [tabindex]:focus-visible{outline-offset:-3px}
+@media(prefers-reduced-motion:no-preference){
+  .disclosure-summary{transition:background-color .15s ease-out}
+  .disclosure-summary svg:last-child{transition:transform .18s ease-out}
+}
 @media(max-width:1250px){aside,.brand{width:195px}main{margin-left:195px;padding:25px 22px}.headtitle{margin-left:22px}.user{margin-right:20px}.user select{max-width:370px}}
 @media(max-width:900px){aside,.brand{width:170px}main{margin-left:170px}.brand img{width:145px}.headtitle{font-size:18px}.user{gap:4px;padding-left:8px;margin-right:12px}.user label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.user select{max-width:300px}}

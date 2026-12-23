@@ -113,7 +113,8 @@ async function open(business = false, failFirst = false) {
   return { context, page, stats };
 }
 const row = id => 'tr[data-participation-id="' + id + '"]';
-const progress = (page, count, total = 29) => page.getByText(count + ' van ' + total + ' toegewezen', { exact: true }).waitFor();
+const progress = (page, count, total = 29) => page.locator('.participant-meta .assignment-progress')
+  .filter({ hasText: new RegExp('(?:^|[^0-9])' + count + ' van ' + total + ' toegewezen') }).waitFor();
 function reset() {
   for (const { stats } of [A, B, C]) { stats.changes.length = stats.reads.length = 0; }
 }
@@ -153,9 +154,11 @@ async function largeBatch(session, candidate) {
   const source = await (await fetch(student.url + path)).json();
   const template = (await (await fetch(student.url + path + '/participations')).json()).find(p => p.enrollmentStatus === 'enrolled');
   const rows = Array.from({ length: 300 }, (_, i) => ({ ...template, participationId: crypto.randomUUID(),
-    studentId: crypto.randomUUID(), student: { ...template.student, studentNumber: 'LIVE-' + i } }));
+    studentId: crypto.randomUUID(), student: { ...template.student, studentNumber: 'LIVE-' + String(i).padStart(3, '0') } }));
   source.enrolledParticipationIds = rows.map(r => r.participationId);
+  const studentReads = [];
   const controlled = createServer(async (req, res) => {
+    studentReads.push(req.url);
     res.setHeader('Content-Type', 'application/json');
     let body;
     if (req.url === root + '/sessions') body = [source];
@@ -189,39 +192,103 @@ async function largeBatch(session, candidate) {
     assert.equal(B.stats.reads.length, 1);
     report('300 controlled participations');
 
+    // Keep 300 real relationships and add a third enrolment after the two-row proposal opens.
+    const addRow = i => {
+      const current = { ...template, participationId: crypto.randomUUID(), studentId: crypto.randomUUID(),
+        student: { ...template.student, studentNumber: 'NEW-' + i } };
+      rows.push(current);
+      source.enrolledParticipationIds.push(current.participationId);
+    };
+    const roster = 'sessions/' + session.sessionId + '/participations';
+    const preserved = async () => (await call(roster)).items.slice(0, 300)
+      .map(row => [row.participationId, row.activeAssignment.assignmentId, row.revision]);
+    const before = await preserved();
+    addRow(1);
+    addRow(2);
+    const page = B.page;
+    await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+    await progress(page, 300, 302);
+    await page.click('#assign-remaining');
+    await page.locator('.bulk-assessors input').first().check();
+    addRow(3);
+    const refreshed = page.waitForResponse('**/candidates?purpose=assign');
+    await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+    await refreshed;
+    await progress(page, 300, 303);
+    await page.waitForSelector('dialog [type=submit]:enabled');
+    assert.equal(await page.isVisible('.review-change'), false);
+    const submitted = page.waitForRequest('**/api/assignments');
+    await page.click('dialog [type=submit]');
+    assert.deepEqual((await submitted).postDataJSON().items.map(r => r.participationId),
+      rows.slice(300, 302).map(r => r.participationId));
+    await page.click('.processing-results .back-button');
+    await progress(page, 302, 303);
+    assert.deepEqual(await preserved(), before);
+    console.log('PASS frozen group, 302/303 after late enrolment, 300 active IDs and revisions preserved');
+    rows.length = 300;
+
     // Fresh controlled roster for the partial result. The ordinary 300-row case above remains independent.
     for (const item of rows) item.participationId = crypto.randomUUID();
     source.enrolledParticipationIds = rows.map(r => r.participationId);
-    await recoverLockedRow(rows, candidate, session.sessionId);
+    await recoverLockedRow(rows, studentReads, session.sessionId);
   } finally { controlled.close(); }
 }
 
-async function recoverLockedRow(rows, candidate, sessionId) {
+async function recoverLockedRow(rows, studentReads, sessionId) {
   const { page, stats } = B;
   const blocked = rows[149].participationId;
   await page.reload();
   await progress(page, 0, 300);
-  await openAssign(page, blocked);
-  await page.selectOption('#assignment-assessor', candidate.assessorId);
-  // S04 on this branch submits one creation. Expand only this first request at the
-  // transport boundary. S08 receives the real API response and owns the entire retry.
+  await sleep(600);
   const path = '**/api/assignments';
-  const items = rows.map(r => create(r.participationId, candidate.assessorId));
-  await page.route(path, route => route.continue({ postData: JSON.stringify({ items }) }), { times: 1 });
+  const measure = () => {
+    stats.reads.length = 0;
+    studentReads.length = 0;
+    const offset = assessor.child.log.length;
+    return label => {
+      const assessorReads = assessor.child.log.slice(offset).split('\n').filter(line => line.includes("Executing endpoint 'HTTP:"));
+      console.log(label, { browserGets: stats.reads.length, student: studentReads.length, assessor: assessorReads.length });
+      assert.equal(studentReads.length, 1);
+      assert.equal(assessorReads.length, 1);
+    };
+  };
   const posts = [];
   page.on('request', request => {
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/assignments') posts.push(request);
   });
+  const candidates = measure();
+  const groupPath = '/api/sessions/' + sessionId + '/candidates';
+  const groupResponse = page.waitForResponse('**' + groupPath + '?purpose=assign');
+  await page.click('#assign-remaining');
+  assert.equal((await (await groupResponse).json()).totalCount, 300);
+  const choices = page.locator('.bulk-assessors input');
+  await choices.nth(0).check();
+  await choices.nth(1).check();
+  const selected = await choices.evaluateAll(inputs => inputs.filter(i => i.checked).map(i => i.value));
+  assert.deepEqual(await page.locator('.bulk-assessors .is-selected .bulk-quantity-value').allTextContents(), ['150', '150']);
+  assert.deepEqual(stats.reads, [groupPath]);
+  assert.equal(posts.length, 0);
+  candidates('300 candidates');
+  await page.screenshot({ path: join(output, 'poc22-live-300.png') });
   database('lock', schema, blocked);
+  let items;
   try {
+    const writes = measure();
     const response = page.waitForResponse(path, { timeout: 60000 });
     await page.click('dialog [type=submit]');
     const result = await (await response).json();
+    writes('300 assignments');
+    assert.equal(posts.length, 1);
+    items = posts[0].postDataJSON().items;
+    assert.deepEqual(items.map(i => i.participationId), rows.map(r => r.participationId));
+    assert.ok(items.every(i => i.expectedRevision === 0));
+    for (const id of selected) assert.equal(items.filter(i => i.assessorId === id).length, 150);
     assert.deepEqual(result.summary, { totalSubmitted: 300, processedCount: 299, failedCount: 1,
       skippedCount: 0, unchangedCount: 0 });
     assert.equal(result.results[149].errorCode, 'temporaryWriteConflict');
     await page.waitForSelector('.processing-results [data-failed]');
     assert.equal(await page.locator('.processing-results tbody input').count(), 1);
+    await page.screenshot({ path: join(output, 'poc22-live-299.png') });
     assert.match(await page.innerText(row(blocked)), /LIVE-149.*gelijktijdige verwerking/s);
   } finally { database('recover', schema); }
 
@@ -231,7 +298,7 @@ async function recoverLockedRow(rows, candidate, sessionId) {
   await page.waitForSelector('#assignment-assessor:enabled');
   assert.ok(stats.reads.includes('/api/sessions/' + sessionId + '/participations'));
   assert.ok(stats.reads.includes('/api/participations/' + blocked + '/candidates'));
-  await page.selectOption('#assignment-assessor', candidate.assessorId);
+  await page.selectOption('#assignment-assessor', items[149].assessorId);
   assert.equal(posts.length, 1, 'recovery must wait for confirmation');
   await page.click('dialog [type=submit]');
   await page.waitForSelector('.processing-results.result-success');
@@ -240,6 +307,11 @@ async function recoverLockedRow(rows, candidate, sessionId) {
   assert.deepEqual(posts[1].postDataJSON().items, [items[149]]);
   await page.click('.processing-results .back-button');
   await progress(page, 300, 300);
+  execFileSync(process.env.PYTHON || 'python', ['tools/test_database.py', 'verify-bulk', schema],
+    { input: JSON.stringify(rows.map(r => r.participationId)), windowsHide: true });
+  const actual = (await call('sessions/' + sessionId + '/participations')).items;
+  assert.deepEqual(actual.map(r => r.activeAssignment.assessor.assessorId), items.map(r => r.assessorId));
+  console.log('PASS 300 matching active assignments, audits, revisions and outbox rows');
   console.log('PASS S08 299/300, fresh roster and candidates, confirmed retry of row 150 only');
 }
 
@@ -412,6 +484,53 @@ async function run() {
 
   const enrollment = id => 'participations/' + id + '/enrollment';
   const qualification = 'assessors/' + a.assessorId + '/qualifications/' + session.assessment.assessmentId;
+  // SignalR and the actual source mutations drive the open group dialog.
+  await bp.click('#assign-remaining');
+  const choose = id => bp.locator('.bulk-assessors input[value="' + id + '"]');
+  await choose(a.assessorId).check();
+  await choose(b.assessorId).check();
+  await bp.locator('.bulk-assessors .is-selected .bulk-increase').first().click();
+  const totals = () => bp.locator('.bulk-assessors .is-selected .bulk-quantity-value').allTextContents();
+  const pinned = await totals();
+  await bp.click('.bulk-details summary');
+  const individual = bp.locator('.bulk-participants select').first();
+  const manual = (await individual.inputValue()) === a.assessorId ? b.assessorId : a.assessorId;
+  await individual.selectOption(manual);
+  assert.equal(await individual.inputValue(), manual);
+  const refreshGroup = async (server, path, enabled) => {
+    const read = bp.waitForResponse('**/candidates?purpose=assign');
+    await mutate(server, path, enabled);
+    await read;
+    await bp.waitForFunction(() => !document.querySelector('.bulk-controls').disabled);
+  };
+  await refreshGroup(student, enrollment(extra), true);
+  await progress(bp, 0, 30);
+  await bp.waitForSelector('.bulk-dialog [type=submit]:enabled');
+  assert.equal(await bp.isVisible('.review-change'), false);
+  assert.deepEqual(await totals(), pinned);
+  assert.equal(await individual.inputValue(), manual);
+  await bp.click('.bulk-details summary');
+  assert.equal(await bp.innerText('.bulk-roster .disclosure-label'), '29 deelnemers');
+  await refreshGroup(student, enrollment(q), false);
+  await bp.locator('.bulk-roster .disclosure-label').filter({ hasText: '28 deelnemers' }).waitFor();
+  assert.ok(await bp.isDisabled('dialog [type=submit]'));
+  await bp.check('.review-change');
+  await bp.waitForSelector('dialog [type=submit]:enabled');
+  await refreshGroup(assessor, qualification, false);
+  await choose(a.assessorId).waitFor({ state: 'detached' });
+  assert.equal(await bp.isChecked('.review-change'), false);
+  assert.ok(await bp.isDisabled('dialog [type=submit]'));
+  assert.ok(await choose(b.assessorId).isChecked());
+  await bp.screenshot({ path: join(output, 'poc22-live-review.png') });
+  await refreshGroup(assessor, qualification, true);
+  await choose(a.assessorId).waitFor();
+  await bp.click('dialog .assignment-dialog-actions button[type=button]');
+  await mutate(student, enrollment(q), true);
+  await progress(bp, 0, 30);
+  await mutate(student, enrollment(extra), false);
+  await progress(bp, 0);
+  assert.ok(await bp.isVisible('#assign-remaining'));
+  console.log('PASS S04 live enrolment, withdrawal, manual quantities, qualification loss and review');
   await bp.locator(row(q) + ' input').check();
   await bp.locator(row(r) + ' input').check();
   await bp.fill('#participant-search', 'STU');
@@ -506,6 +625,15 @@ async function run() {
     report('simulated HTTP failure ' + status);
   }
 
+  await bp.click('#assign-remaining');
+  await choose(b.assessorId).check();
+  await bp.route('**/api/' + roster, route => route.fulfill({ status: 503,
+    json: { error: { code: 'sourceUnavailable' } } }), { times: 1 });
+  await bp.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await bp.locator('.assignment-dialog-status').filter({ hasText: 'verversen mislukt' }).waitFor();
+  assert.ok(await bp.isDisabled('dialog [type=submit]'));
+  await bp.waitForSelector('dialog [type=submit]:enabled');
+  assert.ok(await choose(b.assessorId).isChecked());
   const prior = B.stats.ready;
   await B.context.setOffline(true);
   await bp.evaluate(() => window.testSocket.close());
@@ -517,6 +645,12 @@ async function run() {
   await wait(() => B.stats.ready > prior);
   await progress(bp, 1, 28);
   await bp.waitForSelector('#live-warning', { state: 'hidden' });
+  await bp.waitForSelector('.review-change');
+  assert.ok(await bp.isDisabled('dialog [type=submit]'));
+  assert.equal(await bp.innerText('.bulk-roster .disclosure-label'), '27 deelnemers');
+  assert.ok(await choose(b.assessorId).isChecked());
+  await bp.click('dialog .assignment-dialog-actions button[type=button]');
+  assert.equal(await bp.innerText('#assign-remaining'), 'Resterende deelnemers toewijzen');
   report('offline + reconnect');
   await bp.evaluate(() => Object.defineProperty(document, 'hidden', { value: true, configurable: true }));
   await command('', [create(u, b.assessorId)]);

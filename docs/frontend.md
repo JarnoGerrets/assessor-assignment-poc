@@ -66,9 +66,11 @@ With the preview running **without** `--api-url`, run the browser checks:
 
 ```powershell
 node tools/validate_frontend_browser.mjs
+node tools/validate_assignment_browser.mjs
+node tools/validate_results_browser.mjs
 ```
 
-The browser script uses installed Chrome/Edge headlessly through the native DevTools protocol, without npm packages. Set `CHROME_PATH` if needed and `FRONTEND_URL` for another preview origin. It checks all four destinations using Enter, Tab/focus outlines, five native-selector choices, example indicator, original images, desktop overflow, default HTTP errors without fixture requests, loading/error/retry, empty user discovery, dialog/selection/data cleanup, navigation during discovery, stale responses and the actual outgoing business-request header. Screenshots are saved to ignored `.artifacts/frontend/`. Controlled loaders and delayed transports validate the lifecycle without introducing business functionality into the production UI.
+The browser scripts use installed Chrome/Edge headlessly through the native DevTools protocol, without npm packages. Set `CHROME_PATH` if needed and `FRONTEND_URL` for another preview origin. The frontend suite checks all four destinations using Enter, Tab/focus outlines, five native-selector choices, example indicator, original images, desktop overflow, default HTTP errors without fixture requests, loading/error/retry, empty user discovery, dialog/selection/data cleanup, navigation during discovery, stale responses and the actual outgoing business-request header. Screenshots are saved to ignored `.artifacts/frontend/`. Controlled loaders and delayed transports validate the lifecycle without introducing business functionality into the production UI.
 
 Validation on 19 December 2026: all six frontend tests, all browser checks and all 108 existing .NET tests passed (0 failed/skipped); 62 JSON files/54 exchanges passed contract validation; the Release solution build succeeded with the existing xUnit2031 warning in `DatasetIntegrityTests.cs`. An isolated local proxy check also verified canonical fixture serving, module MIME type, default HTTP errors, path isolation and upstream header/query/status/error preservation. Screenshots include `example-dashboard.png`, `example-fifth-user.png`, `example-desktop-1024.png`, `http-unavailable.png`, `loading.png` and `page-error.png`.
 
@@ -126,13 +128,13 @@ Run the validation commands above. Six additional Node tests cover query contrac
 
 Retained browser captures: [overview](images/s03-overview.png), [hidden mixed selection](images/s03-hidden-mixed-selection.png), [open selection and prepared action](images/s03-unassigned-selection.png), [empty filter](images/s03-empty-filter.png), [empty session](images/s03-empty-session.png), [incomplete source](images/s03-incomplete-source.png), [HTTP failure](images/s03-http-error.png), [loading](images/s03-loading.png), [1024px desktop](images/s03-desktop-1024.png). Full-page S03 captures retain the table below the session metadata. They were visually reviewed against the demo and FO S03.
 
-Backend dependencies: same-origin static hosting, user discovery, scoped session-list reads and `GET /api/sessions/{id}/participations` with the agreed snapshot, source/validity/action semantics and server-side domain enforcement. No backend endpoint, authorization, database or messaging change is included. Assignment/replacement/termination/history integrations remain #25/#30/#32; bulk distribution remains #34.
+Backend dependencies: same-origin static hosting, user discovery, scoped session-list reads and `GET /api/sessions/{id}/participations` with the agreed snapshot, source/validity/action semantics and server-side domain enforcement. No backend endpoint, authorization, database or messaging change is included. Assignment/replacement/termination/history integrations remain #25/#30/#32; see [group creation](#s04-group-assignment-poc-22) for #34.
 
 Validation on 19 December 2026 for POC-11: 17/17 frontend tests, the complete browser checks, 62 JSON files/54 contract exchanges and 108/108 Release .NET tests passed (0 failed/skipped). Release build succeeded with the pre-existing xUnit2031 warning in `DatasetIntegrityTests.cs`. These results cover the frontend and agreed example contracts; live backend interoperability remains dependent on the read endpoints and hosting above.
 
 ## S04 individual assignment (POC-13)
 
-S03 opens S04 for exactly one enrolled participant with the API-provided `assign` action and no active assignment. The modal follows the original Windesheim demo and Functional Design v1.3 S04: assessment/session context, student identity, qualified candidate selector and explicit confirmation. Bulk selection remains unavailable for assignment in this issue.
+S03 opens S04 for exactly one enrolled participant with the API-provided `assign` action and no active assignment. The modal follows the original Windesheim demo and Functional Design v1.3 S04: assessment/session context, student identity, qualified candidate selector and explicit confirmation. Multiple selected participations use the group dialog below.
 
 `assign.js` owns the modal and result wording. Candidates come exclusively from `GET /api/participations/{id}/candidates`; the confirmation uses that snapshot's revision. `client.assign` sends the common `{ items: [{ participationId, assessorId, expectedRevision }] }` command with the active `X-Demo-User-Id` and a fresh UUID `Idempotency-Key`. No draft is saved. The backend must recheck authorization, enrollment, eligibility, active relationships and revision atomically.
 
@@ -160,11 +162,48 @@ Backend dependencies remain the documented candidate/assignment routes, authorit
 Release validation for POC-13: contract validation passed (62 JSON files, 54 exchanges and 4 typed contract tests); Release build succeeded; all 108 solution tests passed with no failures or skips. The existing xUnit2031 warning appeared during the initial contract-test build. These checks do not prove live backend mutation or messaging behavior.
 
 
+## S04 group assignment (POC-22)
+
+Open **DEMO-BULK** in Technology with the [example adapter](#preview). Five active relationships and 25 open participations share a session. The withdrawn participant is excluded. Select several open rows, or use **Resterende deelnemers toewijzen** next to progress. **Alle deelnemers toewijzen** appears when no active relationship exists. Both buttons use the complete, unfiltered roster. A single explicit selection still opens individual S04. An incomplete roster, hidden assessor or inconsistent count disables automatic distribution. An individually eligible row remains assignable.
+
+### Proposal and adjustments
+
+[distribute.js](../src/AssessorAssignment.Api/wwwroot/js/distribute.js) retains the algorithm from [#65](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/65). It orders IDs consistently and balances the resulting totals across the selected assessors, including existing active relationships in this session. Progress counts valid assignments. An invalid active relationship still contributes to workload and stays outside the command.
+
+Select all four demo assessors. Existing loads of 4, 1, 0, 0 give 4, 7, 7, 7 new rows. Increase the first quantity to move one from the heaviest eligible donor. Decreasing uses the lightest eligible recipient. Both prefer the shortest path, including indirect moves. A change pins the new quantity. Search the collapsed individual distribution by name or number to make a manual choice. The buttons protect individual choices and other pinned quantities. Infeasible edits are blocked. **Opnieuw evenredig verdelen** asks before clearing both kinds of adjustment and keeps the selected assessors.
+
+### Refresh and recovery
+
+[bulk-proposal.js](../src/AssessorAssignment.Api/wwwroot/js/bulk-proposal.js) matches one session candidate response by participation ID and checks active IDs and revisions against the roster. A mismatched read blocks submission. Each row keeps its own eligible set. [bulk-assignment.js](../src/AssessorAssignment.Api/wwwroot/js/bulk-assignment.js) retains the original group across SignalR refreshes and reconnects. Later enrolments stay outside it without a prompt. Withdrawals and competing assignments remove affected rows. Changed revisions, eligibility or workload require review. The dialog keeps valid manual choices and feasible pinned quantities in edit order. A failed refresh blocks confirmation until current data is available.
+
+Only confirmation sends a single [assignment command](http-api.md). The server checks source facts again and serializes writes per participation. Simultaneous disjoint groups can produce a less balanced combined outcome. See [transaction and source timing limits](phase-5.md#database-invariants-and-concurrency). S08 keeps its original results. Recovery reads fresh facts for the selected scoped failures, carries only their choices into group recovery and requires a new confirmation. If the response was lost, S03 compares the submitted rows with the roster. Only still-open rows at the original revision are offered again. There is no automatic replay.
+
+### Browser evidence
+
+| Scenario | Current capture |
+|---|---|
+| Filtered S03 and complete scope | [1366 × 768](images/poc22-s03-remaining-1366.png) |
+| Automatic proposal and quantity change | [Automatic](images/poc22-quantities-automatic-1366.png) and [manual](images/poc22-quantities-manual-1366.png) |
+| Individual edit and single scroll area | [1920 × 1080](images/poc22-quantities-individual-1920.png) and [1366 × 600](images/poc22-scroll-after-s04-250-1366x600.png) |
+| Live qualification change requiring review | [S04](images/poc22-live-review.png) |
+| Live 300-row proposal and one temporary conflict | [S04](images/poc22-live-300.png) and [S08](images/poc22-live-299.png) |
+
+Run the three preview suites above and the [live suite](phase-4.md#reproduction). The latter uses actual Chromium, the central API, SignalR, MariaDB and the assessor service. The standard fixture only has 29 enrolled students. The large case therefore supplies distinct student records via a controlled HTTP source, with broker delivery disabled for that case. The separate source mutation tests use the isolated Service Bus emulator.
+
+The 300-row test measures requests after the roster is ready. It counts browser traffic, requests to the controlled student server and assessor API endpoint logs separately. The table excludes initial navigation, hub traffic, recovery and subsequent refreshes.
+
+| Phase | Browser | Student source | Assessor source |
+|---|---|---:|---:|
+| Open S04 and select two assessors | 1 session candidate GET | 1 | 1 |
+| Confirm the 150/150 proposal | 1 assignments POST | 1 | 1 |
+
+A MariaDB trigger injects error 1205 for row 150. S08 reports 299 processed and offers just the failed row. A fresh confirmation sends one row with a new key. The test verifies 300 active relationships, audit entries, revision counters at one and outbox records at revision one. A separate run adds two open rows alongside 300 active assignments, then a late enrolment. S03 shows 302/303 and the original 300 IDs and revisions remain intact.
+
 ## S08 processing results (POC-15)
 
 S04, S05 and S07 open the reusable S08 screen with the returned operation snapshot. A single processed row shows the action, student, available assessor names and the separate transfer status. The result table is collapsed for successful groups. A mixed or failed operation shows the failed rows and their reasons immediately, with remaining rows in a separate disclosure. Unchanged and skipped rows are labelled according to the HTTP summary and result rows.
 
-The HTTP `RowResult` contains an assignment ID and the transfer status. The dialogs retain the selected assessor and, where available, the assessor from the relationship targeted by the confirmed command. S08 matches the command data by `rowIndex` and `ParticipationId` and displays the names only for processed rows with a scoped student. This works with both adapters. Standalone contract examples have no confirmed command metadata, so S08 displays the available student, registration and transfer information.
+The HTTP `RowResult` contains an assignment ID and the transfer status. The dialogs retain the selected assessor and, where available, the assessor from the relationship targeted by the confirmed command. S08 matches the command data by `rowIndex` and `ParticipationId` and displays the names for processed rows with a scoped student. For a failed group creation it also displays the submitted choice under **Bevestigde keuze** when the scoped student and command row match. This works with both adapters. Standalone contract examples have no confirmed command metadata, so S08 displays the available student, registration and transfer information.
 
 Only scoped failed rows can enter the recovery selection. Single-row recovery refreshes the participation, checks current actions and requires explicit confirmation. Eligible failed rows can also be taken back to S03. Returning refreshes the origin with GET, keeping the S03 filters or reopening the same participation in S06. A failed row shows any transfer state of the existing assignment under **Bestaande overdracht**. User switching clears the screen and drops delayed responses.
 

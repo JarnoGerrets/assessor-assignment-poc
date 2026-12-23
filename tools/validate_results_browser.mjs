@@ -113,6 +113,16 @@ try {
       await evaluate(`document.querySelector('.result-disclosure summary').focus()`);
       await key(' ', 'Space', 32);
       assert.equal(await evaluate(`document.querySelector('.result-disclosure').open`),true);
+      await waitFor(`getComputedStyle(document.querySelector('.result-disclosure summary svg:last-child')).transform === 'matrix(-1, 0, 0, -1, 0, 0)'`);
+      assert.equal(await evaluate(`{
+        const summary = document.querySelector('.result-disclosure summary');
+        summary.matches(':focus-visible') && summary.querySelectorAll('svg[aria-hidden=true]').length === 2 &&
+          getComputedStyle(summary).listStyleType === 'none';
+      }`), true);
+      for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+        await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        await screenshot(`poc22-disclosure-s08-${width}.png`);
+      }
     }
     if (name === 'redacted-result') {
       assert.equal(await evaluate(`document.querySelectorAll('tbody input:not(:disabled)').length`),0);

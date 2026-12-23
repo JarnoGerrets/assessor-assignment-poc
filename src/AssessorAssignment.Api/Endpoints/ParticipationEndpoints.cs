@@ -32,7 +32,7 @@ public static class ParticipationEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> GetDetailsAsync(string participationId, HttpContext context, ParticipationQueries queries, CancellationToken cancellationToken)
+    private static async Task<IResult> GetDetailsAsync(string participationId, HttpContext context, ParticipationQueries queries, TransferMapper transfers, CancellationToken cancellationToken)
     {
         if (!Guid.TryParseExact(participationId, "D", out var id) || id == Guid.Empty || context.Request.Query.Count > 0)
             return ApiErrors.InvalidRequest();
@@ -47,13 +47,13 @@ public static class ParticipationEndpoints
 
         var message = roster.Transfers.Where(x => x.ParticipationId == id).MaxBy(x => x.CreatedAt);
         var actions = ParticipationMapper.GetAvailableActions(row, roster.Session.Status);
-        var transfer = ParticipationMapper.MapTransfer(row, message);
+        var transfer = transfers.Map(id, row.Revision, message, asOf);
         var details = ParticipationMapper.Map(row, actions, transfer);
 
         return Results.Ok(new DetailsResponse(SessionResponse.From(roster.Session), details, asOf));
     }
 
-    private static async Task<IResult> GetParticipationsAsync(string sessionId, HttpContext context, ParticipationQueries participationQueries, CancellationToken cancellationToken)
+    private static async Task<IResult> GetParticipationsAsync(string sessionId, HttpContext context, ParticipationQueries participationQueries, TransferMapper transfers, CancellationToken cancellationToken)
     {
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
         var domainId = user.Domain.DomainId;
@@ -78,7 +78,7 @@ public static class ParticipationEndpoints
             transferLookup.TryGetValue(participation.ParticipationId, out var message);
 
             var actions = ParticipationMapper.GetAvailableActions(participation, session.Status);
-            var transfer = ParticipationMapper.MapTransfer(participation, message);
+            var transfer = transfers.Map(participation.ParticipationId, participation.Revision, message, asOf);
 
             return ParticipationMapper.Map(participation, actions, transfer);
         });

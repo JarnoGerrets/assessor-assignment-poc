@@ -7,10 +7,11 @@ namespace AssessorAssignment.Infrastructure.Extensions;
 
 public static class AssignmentMessaging
 {
-    public static IServiceCollection AddAssignmentPublisher(this IServiceCollection services)
+    public static IServiceCollection AddAssignmentMessaging(this IServiceCollection services)
     {
         services.AddSingleton(sp => sp.GetRequiredService<ServiceBusClient>().CreateSender("assignment-events"));
-        services.AddSingleton<OutboxSignal>();
+        services.AddScoped<FeedbackHandler>();
+        services.AddHostedService<FeedbackListener>();
         services.AddScoped<AssignmentPublicationBatch>();
         return services.AddHostedService<AssignmentPublisher>();
     }

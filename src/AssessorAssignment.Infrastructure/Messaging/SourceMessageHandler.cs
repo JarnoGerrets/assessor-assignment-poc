@@ -3,6 +3,7 @@ using AssessorAssignment.Infrastructure.Assignments;
 namespace AssessorAssignment.Infrastructure.Messaging;
 
 public abstract class SourceMessageHandler(AssignmentRevalidation revalidation, ScreenChanges? changes = null)
+    : IIncomingMessageHandler
 {
     protected abstract IncomingSourceEvent Parse(string json);
 

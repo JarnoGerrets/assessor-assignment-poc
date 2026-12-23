@@ -1,4 +1,4 @@
-﻿using AssessorAssignment.Api.Endpoints;
+using AssessorAssignment.Api.Endpoints;
 using AssessorAssignment.Domain.Services;
 using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Persistence;
@@ -21,7 +21,7 @@ internal sealed class RecordingQueue : IScreenChangeQueue
     public void Enqueue(ScreenChange change)
     {
         if (Fail) throw new IOException();
-        Items.Add(change);
+        lock (Items) Items.Add(change);
     }
 }
 

@@ -116,8 +116,11 @@ test('session candidates in example mode respect scope and only intersect the se
   assert.deepEqual(await loadChangeCandidates(client, items.slice(0, 3), 'replace'), []);
   assert.deepEqual(await loadChangeCandidates(client, items.slice(0, 2), 'replace'), [casey]);
   assert.deepEqual(await loadChangeCandidates(client, [items[0]], 'replace'), [blair, casey]);
-  await assert.rejects(client.getSessionCandidates(sessionId, 'assign'), { status: 400 });
+  const initial = await client.getSessionCandidates(sessionId, 'assign');
+  assert.deepEqual(initial.items, await Promise.all(items.map(row => client.getCandidates(row.participationId))));
+  await assert.rejects(client.getSessionCandidates(sessionId, 'unknown'), { status: 400 });
   context.switchUser(users[1]);
+  await assert.rejects(client.getSessionCandidates(sessionId, 'assign'), { status: 404 });
   await assert.rejects(client.getSessionCandidates(sessionId, 'correct'), { status: 404 });
 });
 

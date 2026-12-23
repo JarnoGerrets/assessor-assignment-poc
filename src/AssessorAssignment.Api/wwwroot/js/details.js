@@ -1,6 +1,6 @@
 import { preserveView } from './live.js';
 import { changeAvailability, openParticipationChange } from './change.js';
-import { backButton, detailFact, errorState } from './components.js';
+import { backButton, detailFact, disclosure, errorState } from './components.js';
 import { sessionTime } from './moments.js';
 import { enrollmentStatus, statusLabel, transferStatus, validityStatus } from './assignment-status.js';
 
@@ -46,21 +46,19 @@ function timeline(title, headings, rows) {
 }
 
 function renderHistory(history) {
-  const assignments = node('details', undefined, 'panel details-history');
-  assignments.append(node('summary', 'Toewijzingshistorie'));
-  assignments.append(history.assignments.length ? timeline('Toewijzingshistorie', ['Beoordelaar', 'Begonnen', 'Geëindigd', 'Reden'], history.assignments.map(assignment => [
+  const assignments = disclosure('Toewijzingshistorie', 'history', { className: 'details-history' });
+  assignments.content.append(history.assignments.length ? timeline('Toewijzingshistorie', ['Beoordelaar', 'Begonnen', 'Geëindigd', 'Reden'], history.assignments.map(assignment => [
     assignment.assessor.displayName, timestamp(assignment.startedAt),
     assignment.endedAt ? timestamp(assignment.endedAt) : statusLabel('Actief'),
     assignment.endReason ?? '—',
   ])) : node('p', 'Voor deze deelname zijn nog geen beoordelaars toegewezen.', 'hint'));
 
-  const audit = node('details', undefined, 'panel details-audit');
-  audit.append(node('summary', 'Wijzigingsoverzicht'));
-  audit.append(history.audit.length ? timeline('Wijzigingsoverzicht', ['Actie', 'Uitgevoerd door', 'Tijdstip', 'Reden'], history.audit.map(entry => [
+  const audit = disclosure('Wijzigingsoverzicht', 'audit', { className: 'details-audit' });
+  audit.content.append(history.audit.length ? timeline('Wijzigingsoverzicht', ['Actie', 'Uitgevoerd door', 'Tijdstip', 'Reden'], history.audit.map(entry => [
     auditActions[entry.action] ?? 'Onbekende actie', entry.actor.displayName, timestamp(entry.occurredAt), entry.reason ?? '—',
   ])) : node('p', 'Er zijn nog geen wijzigingen vastgelegd.', 'hint'));
 
-  return [assignments, audit];
+  return [assignments.details, audit.details];
 }
 
 function historyContent(history, participation, onRetry) {

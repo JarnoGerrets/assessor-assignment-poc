@@ -15,7 +15,10 @@ function examples() {
 
 test('canonical sessions retain separate SessionIds and unmodified counts; search code/name and AND readiness', async () => {
   const { client } = examples();
-  assert.deepEqual(await client.getSessions(), sessions);
+  const overview = await client.getSessions();
+  assert.deepEqual(overview.items.filter(item => item.assessment.code !== 'DEMO-BULK'), sessions.items);
+  assert.equal(overview.asOf, sessions.asOf);
+  assert.equal(overview.totalCount, sessions.totalCount + 1);
   for (const q of [' http-sYs ', 'SYSTEMS design']) {
     const found = await client.getSessions({ q });
     assert.equal(found.totalCount, 2);
@@ -24,7 +27,7 @@ test('canonical sessions retain separate SessionIds and unmodified counts; searc
     assert.deepEqual((await client.getSessions({ q, readiness: 'notAssigned' })).items, [sessions.items[0], sessions.items[2]]);
   }
   assert.equal((await client.getSessions({ q: 'portfolio', readiness: 'fullyAssigned' })).totalCount, 0);
-  assert.equal((await client.getSessions({ q: '  ' })).totalCount, 3);
+  assert.deepEqual(await client.getSessions({ q: '  ' }), overview);
 });
 
 test('example adapter accepts agreed enums, rejects invalid ones, and never fabricates another domain snapshot', async () => {

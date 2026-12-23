@@ -79,6 +79,20 @@ if __name__ == "__main__":
                        "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='rollback'",
                "recover": "DROP TRIGGER FailLive",
                "drop": f"DROP DATABASE `{schema}`"}
+        if action == "verify-bulk":
+            ids = [str(uuid.UUID(key)) for key in json.load(sys.stdin)]
+            assert len(ids) == len(set(ids)) == 300
+            keys = ",".join(f"'{key}'" for key in ids)
+            for table, field, conditions in [
+                ("Assignments", "ParticipationId", "EndedAt IS NULL"),
+                ("AssignmentAuditLogs l JOIN Assignments a ON a.Id=l.AssignmentId", "a.ParticipationId", "1"),
+                ("AssignmentRevisions", "ParticipationId", "Revision=1"),
+                ("OutboxMessages", "ParticipationId", "Revision=1")
+            ]:
+                result = execute(f"SELECT COUNT(*),COUNT(DISTINCT {field}),SUM({conditions}) "
+                                 f"FROM {table} WHERE {field} IN ({keys})", schema)
+                assert result == ["300\t300\t300"], (table, result)
+            sys.exit(0)
         if action == "lock":
             participation = uuid.UUID(sys.argv[3])
             sql[action] = ("DELIMITER //\nCREATE TRIGGER FailLive BEFORE INSERT ON OutboxMessages FOR EACH ROW "

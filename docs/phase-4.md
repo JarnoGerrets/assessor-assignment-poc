@@ -128,7 +128,7 @@ A user switch aborts scoped HTTP, discards old selections, filters and screens, 
 |---|---|
 | S02 | Rereads sessions using applied filters and server order. Preserves draft search input, scroll and row focus. No new sort control. |
 | S03 | Reads only the open session. Updates progress, status, validity and actions. Preserves filter controls and valid participation IDs, including hidden selections. Explains removed selections. |
-| S04 | Refreshes eligible candidates for the selected participant. Blocks an invalid assessor or competing assignment. First assignment remains individual on this parent branch. |
+| S04 | Refreshes eligible candidates for the selected participant. Blocks an invalid assessor or competing assignment. The [group dialog](frontend.md#s04-group-assignment-poc-22) refreshes the original selection with one session candidate read and requires review for relevant changes. |
 | S05 and S07 | Retains the open dialog, action, reason and valid subset. Recomputes candidates for the explicit group. A changed target or excluded row requires review before confirmation. Server revision and active-ID checks still decide. |
 | S06 | Uses the scoped roster for the current participant and available actions. Live detail and history endpoints are absent in #70. The separate example and injected history flows retain their expandable timelines. |
 | S08 | Preserves original results and recovery actions. No transfer feed exists. Return and recovery use current HTTP data. An in-flight submit owns its own result. |

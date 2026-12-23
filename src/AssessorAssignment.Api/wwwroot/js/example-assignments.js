@@ -1,3 +1,5 @@
+import { bulkExample } from './example-bulk.js';
+
 const collection = items => ({ items, totalCount: items.length });
 const byId = (items, key) => new Map(items.map(item => [item[key], item]));
 const named = ({ firstName, lastName }) => `${firstName} ${lastName}`;
@@ -43,8 +45,17 @@ function validCommand(action, body, key) {
 }
 
 /** In-memory example mode, initialized from the baseline source facts. */
-export function createExampleAssignments({ sourceFacts, exampleClock }) {
-  const { sessions, assessments, domains, students, assessors, participations, qualifications } = sourceFacts;
+export function createExampleAssignments({ sourceFacts, exampleClock }, users = []) {
+  const example = bulkExample(sourceFacts);
+  const demoUser = users.find(user => user.domain.domainId === example?.assessment.domainId);
+  const demo = demoUser ? example : null;
+  const { domains } = sourceFacts;
+  const sessions = [...sourceFacts.sessions, ...(demo ? [demo.session] : [])];
+  const assessments = [...sourceFacts.assessments, ...(demo ? [demo.assessment] : [])];
+  const students = [...sourceFacts.students, ...(demo?.students ?? [])];
+  const assessors = [...sourceFacts.assessors, ...(demo?.assessors ?? [])];
+  const participations = [...sourceFacts.participations, ...(demo?.participations ?? [])];
+  const qualifications = [...sourceFacts.qualifications, ...(demo?.qualifications ?? [])];
   const sessionById = byId(sessions, 'sessionId');
   const assessmentById = byId(assessments, 'assessmentId');
   const domainById = byId(domains, 'domainId');
@@ -177,6 +188,13 @@ export function createExampleAssignments({ sourceFacts, exampleClock }) {
     state.revision = nextRevision;
     state.transfer = nextTransfer;
     return rowResult(state, rowIndex, 'processed', null, auditAction);
+  }
+
+  if (demo) {
+    const { userId, displayName } = demoUser;
+    const actor = { type: 'demoUser', userId, displayName };
+    time -= demo.seeded.length * 1000;
+    for (const [index, item] of demo.seeded.entries()) processRow(states.get(item.participationId), index, item, 'assign', actor);
   }
 
   return {

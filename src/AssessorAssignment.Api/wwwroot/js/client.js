@@ -73,7 +73,7 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
       const url = new URL(path, 'http://examples.local');
       if (!state) {
         const manifest = await readExample('scenarios.json', signal);
-        state ??= createExampleAssignments(manifest);
+        state ??= createExampleAssignments(manifest, users.items);
       }
       signal.throwIfAborted();
       if (method === 'GET' && url.pathname === '/api/example-results') {
@@ -104,7 +104,7 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
       const sessionCandidates = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/candidates$/);
       if (method === 'GET' && sessionCandidates) {
         const purpose = url.searchParams.get('purpose');
-        if (!['replace', 'correct'].includes(purpose)) throw invalid();
+        if (!['assign', 'replace', 'correct'].includes(purpose)) throw invalid();
         const roster = state.participations(sessionCandidates[1], user);
         if (!roster) throw missing();
         const items = roster.items.map(row => state.candidates(row.participationId, purpose, user));

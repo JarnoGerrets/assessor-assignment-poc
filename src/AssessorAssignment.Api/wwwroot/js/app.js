@@ -1,5 +1,6 @@
 import { connectLive } from './live.js';
 import { loadMoments } from './moments.js';
+import { loadDashboard } from './dashboard.js';
 import { loadParticipants } from './participants.js';
 import { createContext } from './context.js';
 import { createClient, createExampleAdapter, createHttpAdapter } from './client.js';
@@ -13,6 +14,7 @@ const pages = {
 };
 
 async function shellPage(scope) {
+  if (scope.page === 'dashboard') return loadDashboard(scope);
   if (scope.page === 'toetsmomenten') {
     return scope.context.sessionId ? loadParticipants(scope) : loadMoments(scope);
   }
@@ -46,6 +48,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     stopLive = connectLive({
       userId: currentUser.userId,
       sessionId: () => context.sessionId,
+      dashboard: () => context.page === 'dashboard',
       report(message) {
         notice.textContent = message;
         notice.hidden = !message;
@@ -54,7 +57,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
         const scope = context.capture();
         await loading;
         scope.assertCurrent();
-        if (context.page !== 'toetsmomenten') return;
+        if (!['dashboard', 'toetsmomenten'].includes(context.page)) return;
         const screen = page.lastElementChild;
         const dialog = document.querySelector('dialog[open]');
         if (dialog?.dataset.submitted) return;
@@ -95,7 +98,11 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       if (link.dataset.page === (context.sessionId ? 'toewijzingen' : context.page)) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
-    return pageHeading(title, context.user);
+    const headings = pageHeading(title, context.user);
+    if (context.page === 'dashboard' && context.user) {
+      for (const heading of headings) heading.classList.add('sr');
+    }
+    return headings;
   }
 
   async function refresh() {

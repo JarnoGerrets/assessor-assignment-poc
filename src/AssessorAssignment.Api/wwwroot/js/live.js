@@ -1,6 +1,7 @@
 // One running read and at most one trailing read, also during a sustained burst.
 export function refreshQueue(read, failed, delay = 160) {
   let timer, running = false, dirty = false, disposed = false;
+  let lastRead = -Infinity, interval = 0;
   function schedule() {
     if (disposed || running || timer || !dirty || document.hidden) return;
     timer = setTimeout(async () => {
@@ -8,13 +9,20 @@ export function refreshQueue(read, failed, delay = 160) {
       if (disposed || document.hidden) return;
       running = true;
       dirty = false;
+      lastRead = performance.now();
       try { await read(); }
       catch (error) { if (!disposed && error.name !== 'AbortError') failed(error); }
       finally { running = false; schedule(); }
-    }, delay);
+    }, Math.max(delay, interval - (performance.now() - lastRead)));
   }
   return {
-    request() { dirty = true; schedule(); },
+    request(minInterval = 0) {
+      // Reconnect and return-to-tab reads take precedence over a delayed bulk refresh.
+      if (timer && minInterval < interval) { clearTimeout(timer); timer = null; }
+      interval = dirty ? Math.min(interval, minInterval) : minInterval;
+      dirty = true;
+      schedule();
+    },
     dispose() { disposed = true; clearTimeout(timer); },
   };
 }
@@ -26,7 +34,7 @@ export function concernsSession(change, sessionId) {
 
 const backoff = attempt => [1000, 2000, 5000, 10000][attempt] ?? 30000;
 
-export function connectLive({ userId, sessionId, read, report, signalR = globalThis.signalR }) {
+export function connectLive({ userId, sessionId, dashboard = () => false, read, report, signalR = globalThis.signalR }) {
   const events = new AbortController();
   const { signal } = events;
   let connected = false, warning = '', failure = '', broker = '';
@@ -68,7 +76,7 @@ export function connectLive({ userId, sessionId, read, report, signalR = globalT
     queue.request();
   };
   const changed = change => {
-    if (!signal.aborted && concernsSession(change, sessionId())) queue.request();
+    if (!signal.aborted && concernsSession(change, sessionId())) queue.request(dashboard() ? 3000 : 0);
   };
   const connection = signalR && new signalR.HubConnectionBuilder()
     .withUrl('/live/assignments?' + new URLSearchParams({ userId }))

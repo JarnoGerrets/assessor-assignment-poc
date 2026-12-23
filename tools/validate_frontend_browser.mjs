@@ -143,10 +143,11 @@ try {
   console.log('PASS: example mode, original images, four keyboard destinations, focus, five users, desktop widths');
 
   await navigate('/?adapter=examples&s02#toetsmomenten');
-  await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
+  await waitFor(`document.querySelectorAll('tbody tr').length === 4`);
   assert.equal(await evaluate(`Array.from(document.querySelectorAll('.session-overview .assignment-progress'), cell => cell.textContent)
     .filter(text => text === 'Geen deelnemers').length`), 1);
-  assert.equal(await evaluate(`document.querySelectorAll('.session-overview :is(progress,.tone-positive)').length`), 0);
+  assert.equal(await evaluate(`document.querySelectorAll('.session-overview progress').length`), 1);
+  assert.match(await evaluate(`document.querySelector('.session-overview tbody tr:last-child').textContent`), /DEMO-BULK.*5 van 30/);
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.session-overview thead th'), cell => cell.textContent)`),
     ['Toetscode', 'Toetsnaam', 'Type', 'Domein', 'Datum / tijd of deadline', 'Voortgang', '']);
   assert.equal(await evaluate(`Array.from(document.querySelectorAll('.session-overview tbody tr')).every(row => {
@@ -226,7 +227,7 @@ try {
   await waitFor(`document.querySelector('.session-results').textContent.includes('Geen toetsmomenten gevonden')`);
   await screenshot('s02-empty.png');
   await evaluate(`document.querySelector('[type=reset]').click()`);
-  await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
+  await waitFor(`document.querySelectorAll('tbody tr').length === 4`);
   assert.equal(await evaluate(`document.activeElement.id`), 'session-search');
   await evaluate(`document.querySelector('#session-search').focus()`);
   await key('Tab', 'Tab', 9);
@@ -246,7 +247,7 @@ try {
   await screenshot('s02-unavailable-domain.png');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
   await navigate('/?adapter=examples&width=1024#toetsmomenten');
-  await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
+  await waitFor(`document.querySelectorAll('tbody tr').length === 4`);
   assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
   await screenshot('s02-desktop-1024.png');
   await evaluate(`Array.from(document.querySelectorAll('tbody tr')).find(row => row.textContent.includes('HTTP-PORT')).querySelector('a').click()`);
@@ -342,11 +343,12 @@ try {
   assert.equal(await evaluate(`document.querySelector('#page').getAttribute('aria-busy')`), 'true');
   await screenshot('s02-loading.png');
   const snapshots = [
-    ['sessions-response', '0 van 3 toegewezen', 'neutral', null, false, 'unassigned'],
+    ['sessions-response', 'Nog niet toegewezen', 'neutral', null, false, 'unassigned', '0 van 3 toegewezen'],
     ['sessions-after-bulk-response', '2 van 3 toegewezen', 'warning', [2, 3, '2 van 3 toegewezen'], false, 'partial'],
-    ['sessions-fully-assigned-response', '3 van 3 toegewezen', 'positive', null, true, 'full'],
+    ['sessions-fully-assigned-response', 'Volledig toegewezen', 'positive', null, true, 'full', '3 van 3 toegewezen'],
     ['sessions-incomplete-response', 'Brongegevens onbeschikbaar', 'warning', null, false, 'incomplete'],
   ];
+  const progressLayouts = new Map();
   for (let i = 0; i < snapshots.length; i++) {
     if (i) {
       await evaluate(`sessionApp.context.navigate('toetsmomenten')`);
@@ -356,14 +358,21 @@ try {
     await waitFor(`document.querySelectorAll('tbody tr').length === 3`);
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.session-overview tbody tr'), row => row.dataset.sessionId)`),
       await evaluate(`snapshots[${JSON.stringify(snapshots[i][0])}].items.map(session => session.sessionId)`));
-    const [, label, tone, bar, checkmark, state] = snapshots[i];
+    const [, label, tone, bar, checkmark, state, actualCount = null] = snapshots[i];
     assert.deepEqual(await evaluate(`{
       const cell = document.querySelector('tbody .assignment-progress');
       const bar = cell.querySelector('progress');
-      [cell.textContent, cell.matches('.tone-${tone}') || !!cell.querySelector('.tone-${tone}'),
+      [cell.firstElementChild.textContent, cell.matches('.tone-${tone}') || !!cell.querySelector('.tone-${tone}'),
         bar ? [bar.value, bar.max, bar.getAttribute('aria-label')] : null,
-        !!cell.querySelector('svg[aria-hidden=true]'), cell.children.length];
-    }`), [label, true, bar, checkmark, bar ? 2 : 1]);
+        !!cell.querySelector('svg[aria-hidden=true]'), cell.querySelector('.sr')?.textContent.trim() ?? null];
+    }`), [label, true, bar, checkmark, actualCount ? `(${actualCount})` : null]);
+    if (i === 0) {
+      assert.equal(await evaluate(`{
+        const [zero, empty] = document.querySelectorAll('tbody .assignment-progress');
+        getComputedStyle(zero.firstElementChild).color === getComputedStyle(document.body).color &&
+          getComputedStyle(empty.firstElementChild).color !== getComputedStyle(zero.firstElementChild).color;
+      }`), true);
+    }
     assert.equal(await evaluate(`document.querySelector('tbody tr:nth-child(2) progress') === null`), true);
     assert.equal(await evaluate(`document.querySelector('tbody tr:nth-child(2) .assignment-progress .tone-neutral').textContent`), 'Geen deelnemers');
     if (i === 1) {
@@ -371,13 +380,20 @@ try {
     }
     if (i === 2) await screenshot('s02-fully-assigned.png');
     if (i === 3) await screenshot('s02-incomplete-source.png');
-    for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    for (const [width, height] of [[1366, 600], [1366, 768], [1920, 1080]]) {
       await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       assert.equal(await evaluate(`{
         const viewport = document.querySelector('.session-results .session-scroll');
         viewport.scrollWidth <= viewport.clientWidth && viewport.getBoundingClientRect().bottom < innerHeight;
       }`), true);
-      await screenshot(`poc35-s02-${state}-${width}.png`);
+      const progressBounds = await evaluate(`{
+        const cell = document.querySelector('tbody .assignment-progress');
+        const column = cell.closest('td').getBoundingClientRect();
+        [column.left, column.width, cell.closest('tr').getBoundingClientRect().height];
+      }`);
+      if (i === 0) progressLayouts.set(`${width}x${height}`, progressBounds);
+      else assert.deepEqual(progressBounds, progressLayouts.get(`${width}x${height}`));
+      if (height !== 600) await screenshot(`poc35-s02-${state}-${width}.png`);
     }
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   }
@@ -778,7 +794,7 @@ try {
   console.log('PASS: S03 select-all tracks visible enrolled participants and preserves explicit withdrawn selections for termination');
   await participantSearch('', 'notAssigned');
   await evaluate(`document.querySelector('#participant-select-all').click()`);
-  assert.equal(await evaluate(`document.querySelector('[data-action=assign]').disabled`), true);
+  assert.equal(await evaluate(`document.querySelector('[data-action=assign]').disabled`), false);
   assert.equal(await evaluate(`participantRequests.length`), 1, 'prepared actions must never send a command');
   await screenshot('s03-unassigned-selection.png');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });

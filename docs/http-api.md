@@ -4,9 +4,9 @@ Contract proposal for [issue #13](https://github.com/JarnoGerrets/assessor-assig
 
 ## Phase 2 implementation
 
-[Phase 3](phase-3.md) also uses the assignment writer for system terminations. The [outbox publisher](assignment-publisher.md) sends the final state. Current reads distinguish pending publication, publication failure and waiting for feedback. Inbound feedback, transfer timeouts and manual retry in section 6 remain backlog work.
+[Phase 3](phase-3.md) also uses the assignment writer for system terminations. The [outbox publisher](assignment-publisher.md) sends the final state. The [feedback listener and transfer endpoints](assignment-feedback.md) implement section 6. The default experiment uses 60 seconds from successful publication.
 
-The current [central endpoints](../src/AssessorAssignment.Api/Endpoints) cover users, sessions, participants, candidates and assignment commands. Live participation detail and history endpoints are tracked separately in PR #68. See [phase 2](phase-2.md) for transaction boundaries, verification and the scope of each lookup.
+The current [central endpoints](../src/AssessorAssignment.Api/Endpoints) cover users, sessions, participants, details, history, candidates, assignment commands and transfers. See [phase 2](phase-2.md) for transaction boundaries, verification and the scope of each lookup.
 
 - `GET /api/sessions/{sessionId}/candidates?purpose=assign` also accepts `purpose=replace` and `purpose=correct`. For group creation keep the candidates per participation, including separate blockers and revisions. Only submit open rows in the original group. This read requires the demo user header and exactly one purpose. It returns `{ "items": [CandidatesResponse, ...], "totalCount": n }` with one entry per scoped participation. Match by participation ID. The individual rules, unavailable reasons and active-assignment exclusions apply to each entry. Unknown or foreign sessions return 404. Group dialogs use this endpoint to avoid a request per participant.
 - When a stored assignment's assessor profile is inaccessible, the assignment remains visible to authorized users with `{ "assessorId": null, "employeeNumber": null, "displayName": "Beoordelaar niet meer beschikbaar" }`. Candidate entries always retain their IDs and employee numbers. Filtering by a hidden assessor ID cannot reveal the relationship.

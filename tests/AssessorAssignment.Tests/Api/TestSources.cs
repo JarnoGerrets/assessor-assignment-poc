@@ -26,7 +26,7 @@ internal sealed class TestSources
 
     private sealed class Handler(TestSources sources, AssignmentDbContext db) : HttpMessageHandler
     {
-        private static readonly JsonSerializerOptions Json = new();
+        internal static readonly JsonSerializerOptions Json = new();
 
         static Handler() => SourceHttp.Configure(Json);
 
@@ -91,7 +91,7 @@ internal sealed class TestSources
         async Task<TKey[]> Keys<TKey>()
         {
             Assert.Equal(HttpMethod.Post, request.Method);
-            var lookup = await request.Content!.ReadFromJsonAsync<LookupRequest<TKey>>(token);
+            var lookup = await request.Content!.ReadFromJsonAsync<LookupRequest<TKey>>(Handler.Json, token);
             Assert.NotNull(lookup);
             Assert.NotEmpty(lookup.Keys);
             Assert.Distinct(lookup.Keys);
@@ -121,6 +121,30 @@ internal sealed class TestSources
                 return assessments.ContainsKey(assessmentId)
                     ? staff.Values.Select(a => Candidate(a, assessmentId)).ToArray()
                     : null;
+            case ["assessment-links", "lookup"]:
+                var staffIds = await Keys<Guid>();
+                var assessmentsByStaff = qualifications.Where(q => staffIds.Contains(q.Key.AssessorId) && q.Value == true)
+                    .GroupBy(q => q.Key.AssessorId, q => q.Key.AssessmentId)
+                    .Select(g => new AssessmentLinks(domainId, g.Key, g.ToArray())).ToArray();
+                return new LookupResponse<Guid, AssessmentLinks>(assessmentsByStaff,
+                    staffIds.Except(assessmentsByStaff.Select(x => x.AssessorId)).ToArray());
+            case ["session-links", "lookup"]:
+                var requested = await Keys<SessionLinkKey>();
+                var links = new List<SessionLinks>();
+                foreach (var key in requested)
+                {
+                    var found = sessions.Values.Where(s => key.Kind switch
+                    {
+                        SessionLinkKind.Session => s.SessionId == key.Id,
+                        SessionLinkKind.Assessment => s.AssessmentId == key.Id,
+                        SessionLinkKind.Student => rows.Values.Any(p => p.StudentId == key.Id && p.SessionId == s.SessionId),
+                        _ => rows.GetValueOrDefault(key.Id)?.SessionId == s.SessionId
+                    }).Select(s => new SessionLink(s.SessionId, Session(s).Status,
+                        Session(s).EnrolledParticipationIds.Length > 0)).ToArray();
+                    if (found.Length > 0) links.Add(new SessionLinks(domainId, key, found));
+                }
+                return new LookupResponse<SessionLinkKey, SessionLinks>(links.ToArray(),
+                    requested.Except(links.Select(x => x.Key)).ToArray());
             case ["qualifications", "lookup"]:
                 var keys = await Keys<QualificationKey>();
                 var items = keys.Where(k => staff.ContainsKey(k.AssessorId) && assessments.ContainsKey(k.AssessmentId))

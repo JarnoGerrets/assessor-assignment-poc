@@ -10,10 +10,16 @@ public sealed class StudentApi
 {
     public static WebApplication Build(string[] args) => new StudentApi().Create(args);
 
+    private readonly SourceRows<StudentUpserted> profiles = new(StudentData.All);
     private readonly SourceRows<ParticipationUpserted> rows = new(ParticipationData.All);
 
     private WebApplication Create(string[] args) => SourceApi.Build(args, 5181, (app, group) =>
     {
+        app.MapPost("/simulation/students/{id:guid}/name", (Guid id, NameChange change, HttpContext context) =>
+            string.IsNullOrWhiteSpace(change.FirstName) ? Task.FromResult(Results.BadRequest()) :
+                profiles.ChangeAsync(context, "student-events", "StudentPublisher", s => s.StudentId == id,
+                    s => s with { FirstName = change.FirstName.Trim() }));
+
         app.MapPost("/simulation/participations/{id:guid}/enrollment", (Guid id, Change change, HttpContext context) =>
             rows.ChangeAsync(context, "student-events", "StudentPublisher", p => p.ParticipationId == id,
                 p => p with { Status = change.Enabled ? EnrollmentStatus.Enrolled : EnrollmentStatus.Withdrawn }));
@@ -35,10 +41,42 @@ public sealed class StudentApi
         group.MapPost("/participations/lookup", (Guid domainId, LookupRequest<Guid> request) =>
             SourceApi.Lookup(request, keys => Participations(domainId, keys: keys), p => p.ParticipationId))
             .Produces<LookupResponse<Guid, ParticipationFacts>>();
+        group.MapPost("/session-links/lookup", (Guid domainId, LookupRequest<SessionLinkKey> request) =>
+            SourceApi.Lookup(request, keys => Links(domainId, keys), item => item.Key))
+            .Produces<LookupResponse<SessionLinkKey, SessionLinks>>();
         group.MapPost("/enrollments/lookup", (Guid domainId, LookupRequest<Guid> request) =>
             SourceApi.Lookup(request, keys => Enrollments(domainId, keys), p => p.ParticipationId))
             .Produces<LookupResponse<Guid, EnrollmentFacts>>();
     });
+
+    private IEnumerable<SessionLinks> Links(Guid domainId, HashSet<SessionLinkKey> keys)
+    {
+        var matches = new Dictionary<SessionLinkKey, HashSet<SessionLink>>();
+        void Add(SessionLinkKind kind, Guid id, SessionLink session)
+        {
+            var key = new SessionLinkKey(kind, id);
+            if (!keys.Contains(key)) return;
+            if (!matches.TryGetValue(key, out var set)) matches[key] = set = [];
+            set.Add(session);
+        }
+
+        var roster = rows.All.ToLookup(p => p.SessionId);
+        foreach (var (_, session) in ScopedSessions(domainId))
+        {
+            var participants = roster[session.SessionId];
+            var link = new SessionLink(session.SessionId, State(session.Status),
+                participants.Any(p => p.Status == EnrollmentStatus.Enrolled));
+            Add(SessionLinkKind.Session, session.SessionId, link);
+            Add(SessionLinkKind.Assessment, session.AssessmentId, link);
+            // S03 also shows withdrawn participants and separate attempts.
+            foreach (var row in participants)
+            {
+                Add(SessionLinkKind.Student, row.StudentId, link);
+                Add(SessionLinkKind.Participation, row.ParticipationId, link);
+            }
+        }
+        return matches.Select(entry => new SessionLinks(domainId, entry.Key, entry.Value.ToArray()));
+    }
 
     private static DomainFacts Domain(Guid domainId) =>
         new(domainId, DomainData.All.Single(d => d.DomainId == domainId).Name);
@@ -69,7 +107,7 @@ public sealed class StudentApi
         from row in ScopedParticipations(domainId)
         where (sessionId == null || row.Session.SessionId == sessionId)
             && (keys == null || keys.Contains(row.Participation.ParticipationId))
-        join student in StudentData.All on row.Participation.StudentId equals student.StudentId into students
+        join student in profiles.All on row.Participation.StudentId equals student.StudentId into students
         from student in students.DefaultIfEmpty()
         select new ParticipationFacts(domainId, row.Participation.ParticipationId, row.Participation.StudentId,
             student is null ? null : new StudentProfile(student.StudentNumber, student.FirstName, student.LastName),

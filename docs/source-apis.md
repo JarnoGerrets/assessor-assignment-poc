@@ -66,6 +66,8 @@ Both hosts serve `GET /health` and `GET /openapi/v1.json`. All business paths be
 | Student | GET | `/participations/{participationId}` | GetParticipationAsync | One participation, including assessment ID and session status |
 | Student | POST | `/participations/lookup` | LookupParticipationsAsync | Participation facts for selected IDs across sessions |
 | Student | POST | `/enrollments/lookup` | LookupEnrollmentsAsync | Only domain, participation ID and current enrolment state |
+| Student | POST | `/session-links/lookup` | LookupSessionLinksAsync | Sessions per student, participation, assessment or session key, with status and enrolment presence |
+| Assessor | POST | `/assessment-links/lookup` | LookupAssessmentLinksAsync | Assessment IDs per assessor with a positive qualification, including uncertified assessors |
 | Assessor | GET | `/assessors` | GetAssessorsAsync | Visible staff, employee numbers, names and certification |
 | Assessor | GET | `/assessors/{assessorId}` | GetAssessorAsync | One visible profile |
 | Assessor | POST | `/assessors/lookup` | LookupAssessorsAsync | Selected visible profiles |
@@ -142,6 +144,29 @@ The example response carries the two independent facts.
   "notFound": []
 }
 ```
+
+### Reverse lookups for [live updates](phase-4.md#external-changes)
+
+The dispatcher combines all key kinds for a domain into one student request. An assessor profile batch can first supply assessment IDs through one staff request. Both operations use the existing read-only lookup envelope. Try these after the local setup above.
+
+```powershell
+$person = (Invoke-RestMethod "$student/api/domains/$domain/sessions/$($session.sessionId)/participations")[0]
+$keys = @(
+    @{ kind = 'student'; id = $person.studentId }
+    @{ kind = 'participation'; id = $person.participationId }
+    @{ kind = 'assessment'; id = $session.assessment.assessmentId }
+    @{ kind = 'session'; id = $session.sessionId }
+)
+$body = @{ keys = $keys } | ConvertTo-Json -Depth 4
+Invoke-RestMethod "$student/api/domains/$domain/session-links/lookup" -Method Post -ContentType application/json -Body $body
+$staff = Invoke-RestMethod "$assessor/api/domains/$domain/assessors"
+$body = @{ keys = @($staff[0].assessorId) } | ConvertTo-Json
+Invoke-RestMethod "$assessor/api/domains/$domain/assessment-links/lookup" -Method Post -ContentType application/json -Body $body
+```
+
+- Student items have `domainId`, the original `key` with `kind` and `id`, and a nonempty `sessions` array. Each entry contains `sessionId`, `status` and boolean `hasEnrollments` for the whole session. Student and participation keys include withdrawn attempts. The same session can match several keys.
+- Staff items have `domainId`, `assessorId` and a nonempty, distinct `assessmentIds` array. Certification is deliberately independent of the relationship so that certification loss remains discoverable. Qualification events already carry the assessment ID even on revocation.
+- Every distinct key must appear exactly once in `items` or `notFound`. A key with no scoped link goes in `notFound`, including an assessor with only negative qualifications. An empty successful result suppresses this signal. The client rejects incomplete coverage, duplicate links, wrong domains and malformed responses. Those failures trigger the same bounded recovery as transport errors.
 
 ## Client integration and failures
 

@@ -77,6 +77,7 @@ internal static class SourceApi
         if (request.Keys.Length == 0 || request.Keys.Any(key => key switch
         {
             Guid id => id == Guid.Empty,
+            SessionLinkKey link => !Enum.IsDefined(link.Kind) || link.Id == Guid.Empty,
             QualificationKey pair => pair.AssessorId == Guid.Empty || pair.AssessmentId == Guid.Empty,
             _ => true
         }))
@@ -89,6 +90,7 @@ internal static class SourceApi
 }
 
 internal sealed record Change(bool Enabled);
+internal sealed record NameChange(string FirstName);
 
 // Each host owns its own snapshots. Readers can see a change while the send is in flight.
 internal sealed class SourceRows<T>(IEnumerable<T> initial) where T : class

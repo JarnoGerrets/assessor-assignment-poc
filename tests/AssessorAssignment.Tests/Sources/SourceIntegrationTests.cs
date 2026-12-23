@@ -63,9 +63,32 @@ public sealed class SourceIntegrationTests(SourceHosts hosts) : IClassFixture<So
             Assert.Equal("Healthy", await http.GetStringAsync($"{url}/health"));
             var spec = await http.GetFromJsonAsync<JsonElement>($"{url}/openapi/v1.json");
             var paths = spec.GetProperty("paths");
-            Assert.Equal(host == hosts.Student ? 7 : 5, paths.EnumerateObject().Count(p => p.Name.StartsWith("/api/domains/{domainId}")));
-            Assert.Equal(host == hosts.Student ? 1 : 2, paths.EnumerateObject().Count(p => p.Name.StartsWith("/simulation/")));
+            Assert.Equal(host == hosts.Student ? 8 : 6, paths.EnumerateObject().Count(p => p.Name.StartsWith("/api/domains/{domainId}")));
+            Assert.Equal(host == hosts.Student ? 2 : 3, paths.EnumerateObject().Count(p => p.Name.StartsWith("/simulation/")));
         }
+    }
+
+    [Fact]
+    public async Task Reverse_links_cover_multiple_domains_and_sessions_without_profiles()
+    {
+        var student = new SessionLinkKey(SessionLinkKind.Student, StudentData.All[52].StudentId);
+        var unknown = new SessionLinkKey(SessionLinkKind.Student, Guid.NewGuid());
+        var tech = await _students.LookupSessionLinksAsync(Technology, [student, unknown, student], default);
+        var business = await _students.LookupSessionLinksAsync(Business, [student], default);
+        Assert.Equal(unknown, Assert.Single(tech.NotFound));
+        var withdrawn = Assert.Single(tech.Items);
+        Assert.Equal(3, withdrawn.Sessions.Length);
+        Assert.All(withdrawn.Sessions, link => Assert.Contains(ParticipationData.All,
+            p => p.SessionId == link.SessionId && p.StudentId == student.Id &&
+                 p.Status == AssessorAssignment.Contracts.Enums.EnrollmentStatus.Withdrawn));
+        var home = Assert.Single(business.Items);
+        Assert.Equal(6, home.Sessions.Length);
+        Assert.Empty(home.Sessions.Intersect(withdrawn.Sessions));
+
+        var id = AssessorData.All[0].AssessorId;
+        var staff = await _assessors.LookupAssessmentLinksAsync(Technology, [id, id], default);
+        Assert.Equal(3, Assert.Single(staff.Items).AssessmentIds.Length);
+        Assert.Empty((await _assessors.LookupAssessmentLinksAsync(Business, [id], default)).Items);
     }
 
     [Fact]

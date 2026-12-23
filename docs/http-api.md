@@ -70,6 +70,7 @@ Routes use the agreed proposal unchanged. `{id}` is the UUID of the resource in 
 | GET `/api/users` | No context required | UsersResponse / [users](examples/users-response.json) |
 | GET `/api/sessions` | Context; optional q, readiness, type, status | SessionsResponse / [baseline sessions](examples/sessions-response.json) |
 | GET `/api/sessions/{id}/participations` | Context; optional q, assignmentFilter, assessorId | ParticipationsResponse / [main session](examples/participations-response.json), [independent resit](examples/resit-participations-response.json) |
+| GET `/api/sessions/{id}/candidates` | Context and required purpose of assign, replace or correct | Collection of CandidatesResponse per participation, including blocked rows |
 | GET `/api/participations/{id}/candidates` | Context; purpose=assign (default), replace or correct | CandidatesResponse / [new](examples/candidates-response.json), [replacement](examples/replacement-candidates-response.json), [empty](examples/candidates-empty-response.json) |
 | GET `/api/participations/{id}` | Context | DetailsResponse / [ended relationship details](examples/participation-details-response.json) |
 | GET `/api/participations/{id}/history` | Context | HistoryResponse / [relationships and audit](examples/history-response.json) |

@@ -11,6 +11,7 @@
 
         public DateTimeOffset CreatedAt { get; set; }
         public DateTimeOffset? PublishedAt { get; set; }
+        public DateTimeOffset? NextAttemptAt { get; set; }
 
         public int RetryCount { get; set; }
         public string? LastError { get; set; }

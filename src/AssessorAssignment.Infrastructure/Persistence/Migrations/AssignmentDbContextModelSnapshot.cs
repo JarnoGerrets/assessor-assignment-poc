@@ -125,6 +125,9 @@ namespace AssessorAssignment.Infrastructure.Persistence.Migrations
                     b.Property<string>("LastError")
                         .HasColumnType("longtext");
 
+                    b.Property<long?>("NextAttemptAt")
+                        .HasColumnType("bigint");
+
                     b.Property<Guid>("ParticipationId")
                         .HasColumnType("char(36)");
 
@@ -143,9 +146,9 @@ namespace AssessorAssignment.Infrastructure.Persistence.Migrations
 
                     b.HasKey("EventId");
 
-                    b.HasIndex("PublishedAt");
-
                     b.HasIndex("ParticipationId", "Revision");
+
+                    b.HasIndex("PublishedAt", "NextAttemptAt");
 
                     b.ToTable("OutboxMessages");
                 });

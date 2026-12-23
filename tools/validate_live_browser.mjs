@@ -1,12 +1,11 @@
 // Run after a Release build with the isolated emulator on 5673. See docs/phase-4.md.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve, join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
-import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from '../.artifacts/live-tools/node_modules/playwright-core/index.mjs';
 
@@ -14,6 +13,9 @@ const bus = 'Endpoint=sb://localhost:5673;SharedAccessKeyName=RootManageSharedAc
 const work = mkdtempSync(join(tmpdir(), 'poc73-'));
 const output = resolve('.artifacts/live');
 mkdirSync(output, { recursive: true });
+const database = (...args) => execFileSync(process.env.PYTHON || 'python',
+  ['tools/test_database.py', ...args], { encoding: 'utf8', windowsHide: true }).trim();
+const schema = database('create');
 const processes = new Set();
 const errors = [];
 const executablePath = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -22,7 +24,11 @@ const browser = await chromium.launch({ executablePath });
 const dll = project => resolve(process.argv[2] || project + '/bin/Release/net10.0', basename(project) + '.dll');
 function launch(project, args, messaging) {
   const child = spawn('dotnet', [dll(project), ...args], { windowsHide: true, cwd: work,
-    env: { ...process.env, DOTNET_ENVIRONMENT: 'Development', SERVICE_BUS_CONNECTION_STRING: messaging ? bus : '' } });
+    env: { ...process.env,
+      ConnectionStrings__DefaultConnection: project.endsWith('.Api')
+        ? `Server=127.0.0.1;Port=${process.env.ASSIGNMENT_TEST_PORT || 3316};Database=${schema};User ID=assignment_test;Password=${process.env.ASSIGNMENT_TEST_PASSWORD}`
+        : '',
+      DOTNET_ENVIRONMENT: 'Development', SERVICE_BUS_CONNECTION_STRING: messaging ? bus : '' } });
   processes.add(child);
   child.log = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', data => child.log += data);
@@ -59,7 +65,6 @@ async function central(messaging) {
   if (api) await stop(api.child);
   api = await host('src/AssessorAssignment.Api', [
     '--webroot=' + resolve('src/AssessorAssignment.Api/wwwroot'),
-    '--ConnectionStrings:DefaultConnection=Data Source=live.db;Foreign Keys=True',
     '--Sources:Student:TimeoutSeconds=10', '--Sources:Assessor:TimeoutSeconds=10',
     '--Sources:Student:BaseAddress=' + student.url + '/', '--Sources:Assessor:BaseAddress=' + assessor.url + '/',
   ], messaging, api?.url);
@@ -413,11 +418,9 @@ async function run() {
   await bp.locator(row(s)).filter({ hasText: 'Uitgetekend' }).waitFor();
   report('automatic termination after withdrawal');
 
-  const db = new DatabaseSync(join(work, 'live.db'));
-  db.exec("CREATE TRIGGER FailLive BEFORE INSERT ON OutboxMessages BEGIN SELECT RAISE(ABORT, 'rollback'); END");
+  database('fail', schema);
   assert.equal(await call('assignments', [create(t, a.assessorId)]), 500);
-  db.exec('DROP TRIGGER FailLive');
-  db.close();
+  database('recover', schema);
   await sleep(1100);
   assert.equal(B.stats.changes.length, 0);
   report('rollback');
@@ -579,5 +582,6 @@ catch (error) {
 } finally {
   await browser.close();
   await Promise.all([...processes].map(stop));
+  database('drop', schema);
   rmSync(work, { recursive: true, force: true });
 }

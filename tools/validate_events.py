@@ -6,6 +6,7 @@ import os
 import subprocess
 import tempfile
 import threading
+import test_database
 import time
 import uuid
 from contextlib import contextmanager
@@ -83,7 +84,6 @@ def student_proxy(port):
 def run(work, output, student, assessor, consumer, proxy, offline, restart):
     def central():
         return host(work, output, "src/AssessorAssignment.Api",
-                    "--ConnectionStrings:DefaultConnection=Data Source=phase2.db;Foreign Keys=True",
                     "--Sources:Student:TimeoutSeconds=10", "--Sources:Assessor:TimeoutSeconds=10",
                     f"--Sources:Student:BaseAddress=http://127.0.0.1:{proxy}/",
                     f"--Sources:Assessor:BaseAddress=http://127.0.0.1:{assessor}/",
@@ -158,7 +158,7 @@ def run(work, output, student, assessor, consumer, proxy, offline, restart):
         print("3 PASS: reenrolled and explicitly assigned at revision 3")
         revoked = settled(assessor, qualification, False)
         data = check([r], 7)
-        assert sum(x["SourceEventId"] == revoked.upper() for x in data["AssignmentAuditLogs"]) == 2
+        assert sum((x["SourceEventId"] or "").lower() == revoked for x in data["AssignmentAuditLogs"]) == 2
         assert api(path)["session"]["validAssignmentCount"] == 1
         settled(assessor, qualification, True)
         check([r], 7)
@@ -256,7 +256,7 @@ if __name__ == "__main__":
     probe("check")
     with tempfile.TemporaryDirectory(prefix="assignment-bus-") as directory:
         work = Path(directory)
-        with host(work, output, "mocks/StudentPublisher", "serve", bus=BUS) as student, \
+        with test_database.database(work), host(work, output, "mocks/StudentPublisher", "serve", bus=BUS) as student, \
                 host(work, output, "mocks/AssessorPublisher", "serve", bus=BUS) as assessor, \
                 host(work, output, "mocks/AssessmentConsumer", bus=BUS) as consumer, \
                 student_proxy(student[0]) as (proxy, offline):

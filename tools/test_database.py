@@ -1,0 +1,82 @@
+"""Disposable schemas on the isolated MariaDB Compose service, never the developer database."""
+import json
+import os
+import re
+import subprocess
+import sys
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+COMPOSE = ["docker", "compose", "-f", str(Path(__file__).resolve().parents[1] /
+                                         "infrastructure/docker-compose.mariadb-test.yml")]
+
+
+def execute(sql, name=None):
+    if name and not re.fullmatch("poc_test_[0-9a-f]{32}", name):
+        raise ValueError("Invalid test database name")
+    command = COMPOSE + ["exec", "-T", "database", "sh", "-c",
+                         'export MYSQL_PWD="$MARIADB_PASSWORD"; exec mariadb -uassignment_test '
+                         '--default-character-set=utf8mb4 --batch --raw --skip-column-names "$@"', "mariadb"]
+    if name:
+        command.append(name)
+    return subprocess.check_output(command, input=sql.encode(), timeout=45).decode().splitlines()
+
+
+def connection(name):
+    password = os.environ["ASSIGNMENT_TEST_PASSWORD"]
+    if not re.fullmatch("[a-zA-Z0-9]+", password):
+        raise ValueError("Use an alphanumeric test password")
+    port = int(os.environ.get("ASSIGNMENT_TEST_PORT", "3316"))
+    return f"Server=127.0.0.1;Port={port};Database={name};User ID=assignment_test;Password={password}"
+
+
+def create():
+    name = "poc_test_" + uuid.uuid4().hex
+    execute(f"CREATE DATABASE {name} CHARACTER SET utf8mb4")
+    return name
+
+
+@contextmanager
+def database(work):
+    name = create()
+    try:
+        (work / "schema").write_text(name)
+        yield name
+    finally:
+        execute(f"DROP DATABASE {name}")
+
+
+def snapshot(work):
+    name = (work / "schema").read_text()
+    schema = execute("SELECT TABLE_NAME, COLUMN_NAME, ENGINE FROM information_schema.COLUMNS "
+                     "JOIN information_schema.TABLES USING (TABLE_SCHEMA, TABLE_NAME) "
+                     "WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION", name)
+    tables = {}
+    for line in schema:
+        table, field, engine = line.split("\t")
+        assert engine == "InnoDB" and re.fullmatch(r"\w+", table) and re.fullmatch(r"\w+", field)
+        tables.setdefault(table, []).append(field)
+    data = {t: [] for t in tables}
+    queries = ["START TRANSACTION WITH CONSISTENT SNAPSHOT"]
+    for table, fields in tables.items():
+        pairs = ",".join(f"'{field}', `{field}`" for field in fields)
+        queries.append(f"SELECT '{table}', JSON_OBJECT({pairs}) FROM `{table}` ORDER BY 2")
+    for line in execute(";\n".join(queries) + "; COMMIT;", name):
+        table, row = line.split("\t", 1)
+        data[table].append(json.loads(row))
+    return data
+
+
+if __name__ == "__main__":
+    # The browser test needs its own schema and an injected transaction failure.
+    action = sys.argv[1]
+    if action == "create":
+        print(create())
+    else:
+        schema = sys.argv[2]
+        sql = {"fail": "CREATE TRIGGER FailLive BEFORE INSERT ON OutboxMessages FOR EACH ROW "
+                       "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='rollback'",
+               "recover": "DROP TRIGGER FailLive",
+               "drop": f"DROP DATABASE `{schema}`"}
+        execute(sql[action], schema)

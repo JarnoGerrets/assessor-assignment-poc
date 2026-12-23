@@ -3,7 +3,7 @@ import argparse
 import json
 import os
 import re
-import sqlite3
+import test_database
 import subprocess
 import tempfile
 import time
@@ -33,6 +33,8 @@ def host(work, output, project, *args, bus=None):
     env = {k: v for k, v in os.environ.items() if k.upper() in {
         "PATH", "DOTNET_ROOT", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR"}}
     env.update(DOTNET_ENVIRONMENT="Development", NO_PROXY="127.0.0.1")
+    if name == "AssessorAssignment.Api":
+        env["ConnectionStrings__DefaultConnection"] = test_database.connection((work / "schema").read_text())
     if bus:
         env["SERVICE_BUS_CONNECTION_STRING"] = bus
     log = work / (name + ".log")
@@ -83,8 +85,7 @@ def calls(source):
 
 @contextmanager
 def central(work, output, student, assessor):
-    args = ["--ConnectionStrings:DefaultConnection=Data Source=phase2.db;Foreign Keys=True",
-            "--SERVICE_BUS_CONNECTION_STRING="]
+    args = ["--SERVICE_BUS_CONNECTION_STRING="]
     for name, source in [("Student", student), ("Assessor", assessor)]:
         args += [f"--Sources:{name}:BaseAddress=http://127.0.0.1:{source[0]}/",
                  f"--Sources:{name}:TimeoutSeconds=10"]
@@ -120,16 +121,10 @@ def central(work, output, student, assessor):
 
 
 def snapshot(work):
-    # Open only the temporary database in read-only mode. Include EF's own tables.
-    with closing(sqlite3.connect((work / "phase2.db").as_uri() + "?mode=ro", uri=True)) as db:
-        assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
-        assert not db.execute("PRAGMA foreign_key_check").fetchall()
-        tables = [t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
-        db.row_factory = sqlite3.Row
-        data = {t: [dict(row) for row in db.execute(f'SELECT * FROM "{t}" ORDER BY rowid')] for t in tables}
+    data = test_database.snapshot(work)
     assert not (SOURCES | {"SourceEvents", "SourceEventPositions"}) & data.keys()
     assert set(data) == {"Assignments", "AssignmentRevisions", "AssignmentAuditLogs", "OutboxMessages",
-                         "__EFMigrationsHistory", "__EFMigrationsLock"}
+                         "__EFMigrationsHistory"}
     migrations = ROOT / "src/AssessorAssignment.Infrastructure/Persistence/Migrations"
     expected = {p.stem for p in migrations.glob("[0-9]*.cs") if not p.name.endswith(".Designer.cs")}
     assert {row["MigrationId"] for row in data["__EFMigrationsHistory"]} == expected
@@ -248,7 +243,7 @@ def verify(data, user, roster, history):
         assert person["transfer"]["status"] == "pendingPublication"
 
 
-def run(work, output, student, assessor):
+def run(work, output, student, assessor, restart=False):
     with central(work, output, student, assessor) as api:
         before = snapshot(work)
         assert all(not rows for name, rows in before.items() if name != "__EFMigrationsHistory")
@@ -269,6 +264,9 @@ def run(work, output, student, assessor):
         assert updated["session"] == current
         saved = snapshot(work)
         verify(saved, user, updated["items"], history)
+    if restart:
+        subprocess.run(test_database.COMPOSE + ["restart", "database"], check=True, timeout=90)
+        subprocess.run(test_database.COMPOSE + ["up", "-d", "--wait"], check=True, timeout=90)
     with central(work, output, student, assessor) as api:
         assert api("Restarted sessions", "sessions", user)["items"] == sessions
         assert api("Restarted roster", path, user, (2, 1))["items"] == updated["items"]
@@ -289,9 +287,11 @@ if __name__ == "__main__":
         raise RuntimeError("Run without Python optimization to enable assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin", type=Path, help="Optional common directory containing all three built DLLs")
-    output = parser.parse_args().bin
+    parser.add_argument("--restart-test-database", action="store_true", help="Restart only the isolated test container between API runs")
+    args = parser.parse_args()
+    output = args.bin
     with tempfile.TemporaryDirectory(prefix="assignment-http-") as directory:
         work = Path(directory)
-        with host(work, output, "mocks/StudentPublisher", "serve") as student, \
+        with test_database.database(work), host(work, output, "mocks/StudentPublisher", "serve") as student, \
                 host(work, output, "mocks/AssessorPublisher", "serve") as assessor:
-            run(work, output, student, assessor)
+            run(work, output, student, assessor, args.restart_test_database)

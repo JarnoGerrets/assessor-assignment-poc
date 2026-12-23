@@ -8,11 +8,12 @@ using AssessorAssignment.Infrastructure.Queries;
 using AssessorAssignment.Infrastructure.Queries.Models;
 using AssessorAssignment.Infrastructure.Sources;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 
 namespace AssessorAssignment.Infrastructure.Assignments;
 
 public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource students,
-    CandidateQueries candidateQueries, AssignmentValidator validator, AssignmentWriteGate gate,
+    CandidateQueries candidateQueries, AssignmentValidator validator,
     ScreenChanges? changes = null)
 {
     private sealed record PreparedRow(ParticipationFacts Facts, string? SourceError);
@@ -62,9 +63,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         if (commands.Count == 0)
             return [];
 
-        // Dispose after the lease, including when cancellation interrupts the next row.
         using var batch = new ScreenChanges.Batch(changes);
-        using var lease = await gate.EnterAsync(token);
         var rows = await PrepareAsync(commands, token);
         var processed = new Dictionary<Guid, AssignmentWriteResult>();
         var results = new List<(AssignmentWriteResult, ParticipationFacts?)>(commands.Count);
@@ -95,7 +94,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
     {
         try
         {
-            return await ExecuteAsync(command, facts, sourceError, token);
+            return await ExecuteWithRetryAsync(command, facts, sourceError, token);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -109,7 +108,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         }
     }
 
-    // The revalidation caller holds the same gate as WriteAsync, including during source checks.
+    // Revalidate both the observed ID and revision under the row lock. Redelivery reads fresh facts.
     internal async Task EndFromSourceAsync(ParticipationFacts facts, Guid assignmentId, long revision,
         Guid eventId, string reason, CancellationToken token)
     {
@@ -121,7 +120,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         };
         try
         {
-            var result = await ExecuteAsync(command, facts, null, token, eventId);
+            var result = await ExecuteWithRetryAsync(command, facts, null, token, eventId);
             if (result.Status != "processed")
                 throw new DbUpdateConcurrencyException("Recheck current assignment on redelivery.");
             changes?.Publish(new ScreenChange.Assignment(facts.DomainId, facts.SessionId));
@@ -129,10 +128,35 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         finally { context.ChangeTracker.Clear(); }
     }
 
+    private async Task<AssignmentWriteResult> ExecuteWithRetryAsync(AssignmentCommand command,
+        ParticipationFacts facts, string? sourceError, CancellationToken token, Guid? eventId = null)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return await ExecuteAsync(command, facts, sourceError, token, eventId);
+            }
+            // Only replay a fully disposed transaction on a known lock error, never an ambiguous commit.
+            catch (Exception ex) when (attempt < 2 && ex.GetBaseException() is MySqlException { Number: 1205 or 1213 })
+            {
+                context.ChangeTracker.Clear();
+                await Task.Delay(Random.Shared.Next(20, 60) * (attempt + 1), token);
+            }
+        }
+    }
+
     private async Task<AssignmentWriteResult> ExecuteAsync(AssignmentCommand command, ParticipationFacts facts,
         string? sourceError, CancellationToken cancellationToken, Guid? eventId = null)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        // Acquire the exact PK before the first consistent read. A new zero row rolls
+        // back with rejected commands. Concurrent first writers wait on the same key.
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO AssignmentRevisions (ParticipationId, Revision)
+            VALUES ({command.ParticipationId}, 0)
+            ON DUPLICATE KEY UPDATE Revision = Revision
+            """, cancellationToken);
         var participation = await candidateQueries.GetLocalContextAsync(facts, cancellationToken);
         var errorCode = AssignmentValidator.ValidateLocal(command, participation, sourceError);
 
@@ -147,7 +171,11 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         var (activeAssignment, auditLog) = await ApplyChangeAsync(command, now, cancellationToken, eventId);
         auditLog.SourceEventId = eventId;
 
-        var revision = await IncrementRevisionAsync(command.ParticipationId, cancellationToken);
+        var counter = context.AssignmentRevisions.Attach(new AssignmentRevision
+        {
+            ParticipationId = command.ParticipationId, Revision = participation.Revision
+        }).Entity;
+        var revision = ++counter.Revision;
 
         var outboxMessage = AssignmentEventFactory.Create(facts, activeAssignment, revision, now);
 
@@ -239,29 +267,6 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
                 x.EndedAt == null, cancellationToken);
 
         return assignment ?? throw new DbUpdateConcurrencyException("The active assignment has changed.");
-    }
-
-    private async Task<long> IncrementRevisionAsync(Guid participationId, CancellationToken cancellationToken)
-    {
-        var revision = await context.AssignmentRevisions
-            .SingleOrDefaultAsync(x => x.ParticipationId == participationId, cancellationToken);
-
-        if (revision is null)
-        {
-            revision = new AssignmentRevision
-            {
-                ParticipationId = participationId,
-                Revision = 1
-            };
-
-            context.AssignmentRevisions.Add(revision);
-        }
-        else
-        {
-            revision.Revision++;
-        }
-
-        return revision.Revision;
     }
 
     private static AssignmentAuditLog CreateAuditLog(Guid assignmentId, AssignmentAction action, string actor, DateTimeOffset now, string? reason = null)

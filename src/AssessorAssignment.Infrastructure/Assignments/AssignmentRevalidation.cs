@@ -10,7 +10,7 @@ namespace AssessorAssignment.Infrastructure.Assignments;
 public sealed record RevalidationDomains(Guid[] Ids);
 
 public sealed class AssignmentRevalidation(AssignmentDbContext db, AssignmentWriter writer,
-    AssignmentWriteGate gate, IStudentSource students, IAssessorSource assessors,
+    IStudentSource students, IAssessorSource assessors,
     RevalidationDomains domains, ILogger<AssignmentRevalidation> logger, ScreenChanges? changes = null)
 {
     public async Task CheckAsync(Guid eventId, object change, CancellationToken ct)
@@ -18,7 +18,6 @@ public sealed class AssignmentRevalidation(AssignmentDbContext db, AssignmentWri
         if (change is DomainUpserted or StudentUpserted or AssessmentUpserted)
             return;
 
-        using var lease = await gate.EnterAsync(ct);
         var active = db.Assignments.AsNoTracking().Where(a => a.EndedAt == null);
         switch (change)
         {

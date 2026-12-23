@@ -1,4 +1,4 @@
-﻿using AssessorAssignment.Api.Access;
+using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Common;
 using AssessorAssignment.Contracts.Enums;
@@ -427,9 +427,7 @@ public sealed partial class AssignmentTests : IAsyncLifetime
         {
             await db.Database.ExecuteSqlRawAsync("""
                 CREATE TRIGGER FailOutbox AFTER INSERT ON OutboxMessages
-                BEGIN
-                    SELECT RAISE(ABORT, 'Forced outbox failure');
-                END;
+                FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Forced outbox failure';
                 """);
         }
 
@@ -460,6 +458,7 @@ public sealed partial class AssignmentTests : IAsyncLifetime
         var success = Assert.Single(rows, row => row.Status == "processed");
         var conflict = Assert.Single(rows, row => row.Status == "failed");
 
+        Assert.Single(_api.Notifications.Items);
         Assert.Equal("revisionConflict", conflict.ErrorCode);
         Assert.Equal(1L, conflict.CurrentRevision);
         Assert.Equal(success.AssignmentId, conflict.AssignmentId);

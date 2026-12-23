@@ -9,6 +9,7 @@ using AssessorAssignment.Tests.Sources;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -29,6 +30,7 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
 {
     private readonly TestDatabase _database = new();
     private WebApplication? _app;
+    internal IInterceptor[] Interceptors { get; set; } = [];
     internal RecordingQueue Notifications { get; } = new();
     internal TestSources Sources { get; } = new();
     public Func<Task>? BeforeAssignment { get; set; }
@@ -40,7 +42,7 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
 
-        builder.Services.AddScoped(_ => _database.CreateContext());
+        builder.Services.AddScoped(_ => _database.CreateContext(Interceptors));
         if (hosts is null)
         {
             builder.Services.AddScoped(sp => Sources.CreateClient(sp.GetRequiredService<AssignmentDbContext>()));
@@ -56,7 +58,6 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         builder.Services.AddScoped<ParticipationQueries>();
         builder.Services.AddScoped<CandidateQueries>();
         builder.Services.AddScoped<AssignmentEligibilityService>();
-        builder.Services.AddSingleton<AssignmentWriteGate>();
         builder.Services.AddSingleton(new RevalidationDomains([AssessorAssignment.Api.Access.DemoUserDirectory.GetAll()[0].Domain.DomainId]));
         builder.Services.AddScoped<AssignmentRevalidation>();
         builder.Services.AddSingleton<IScreenChangeQueue>(Notifications);

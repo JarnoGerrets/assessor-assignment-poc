@@ -4,7 +4,7 @@ Contract proposal for [issue #13](https://github.com/JarnoGerrets/assessor-assig
 
 ## Phase 2 implementation
 
-[Phase 3](phase-3.md) also uses the assignment writer for system terminations. The outbox records the final state. Dispatch, inbound feedback and controlled retries in section 6 remain backlog work.
+[Phase 3](phase-3.md) also uses the assignment writer for system terminations. The [outbox publisher](assignment-publisher.md) sends the final state. Current reads distinguish pending publication, publication failure and waiting for feedback. Inbound feedback, transfer timeouts and manual retry in section 6 remain backlog work.
 
 The current [central endpoints](../src/AssessorAssignment.Api/Endpoints) cover users, sessions, participants, candidates and assignment commands. Live participation detail and history endpoints are tracked separately in PR #68. See [phase 2](phase-2.md) for transaction boundaries, verification and the scope of each lookup.
 

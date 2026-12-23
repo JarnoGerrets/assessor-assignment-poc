@@ -15,11 +15,14 @@ flowchart LR
     L --> W[Assignment writer]
     API --> W
     W -->|One transaction per change| D[(MariaDB assignments, revisions, audit, outbox)]
-    D -.->|Pending dispatcher #36| T[assignment-events]
+    D -->|Committed outbox| P[AssignmentPublisher]
+    P --> T[assignment-events]
     T --> C[AssessmentConsumer]
     C --> F[assignment-feedback]
     F -.->|Pending listener #38| API
 ```
+
+With `SERVICE_BUS_CONNECTION_STRING` configured, the [assignment publisher](docs/assignment-publisher.md) automatically sends committed changes, including existing pending rows, on startup and during use. The API reports `awaitingFeedback` after broker acceptance. Feedback handling remains in #38. Start `dotnet run --project .\mocks\AssessmentConsumer` with the same broker in another window and open `/api/state` on its listening address to check receipt.
 
 [Phase 5](docs/phase-5.md) moves the four operational tables to MariaDB 11.4 with InnoDB. Independent participations can commit concurrently. See the [SQLite cutover](docs/phase-5.md#controlled-cutover) before starting with existing data.
 
@@ -323,7 +326,7 @@ node --test tests/frontend/*.test.mjs
 .\tools\Validate-HttpContract.ps1
 ```
 
-See [phase 5](docs/phase-5.md) for controlled concurrency, migration, restart and performance checks. See [phase 4 reproduction](docs/phase-4.md#reproduction) for the real three-context Chromium test, browser dependency and isolated Service Bus checks.
+See the [isolated Service Bus run](docs/service-bus-setup.md) for automatic publication, duplicate delivery, load and outage checks. See [phase 5](docs/phase-5.md) for controlled concurrency, migration, restart and performance checks. See [phase 4 reproduction](docs/phase-4.md#reproduction) for the real three-context Chromium test and browser dependency.
 
 ## Development Workflow
 

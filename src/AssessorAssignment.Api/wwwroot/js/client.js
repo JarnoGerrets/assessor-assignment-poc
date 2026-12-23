@@ -73,7 +73,7 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
       const url = new URL(path, 'http://examples.local');
       if (!state) {
         const manifest = await readExample('scenarios.json', signal);
-        state ??= createExampleAssignments(manifest);
+        state ??= createExampleAssignments(manifest, users.items);
       }
       signal.throwIfAborted();
       if (method === 'GET' && url.pathname === '/api/example-results') {

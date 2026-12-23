@@ -1,8 +1,10 @@
 import { preserveView } from './live.js';
 import { renderResults } from './results.js';
 import { openAssignment } from './assign.js';
+import { openBulkAssignment } from './bulk-assignment.js';
+import { assignmentScope, unknownWorkload } from './bulk-proposal.js';
 import { changeAvailability, openAssignmentChange, openParticipationChange } from './change.js';
-import { backButton, emptyState, errorState, loadingState } from './components.js';
+import { backButton, disclosure, emptyState, errorState, loadingState } from './components.js';
 import { filterParticipations } from './client.js';
 import { sessionTime } from './moments.js';
 import { loadDetails } from './details.js';
@@ -43,18 +45,21 @@ export function actionAvailability(rows, action) {
   if (action === 'replace') return changeAvailability(rows, 'change');
   if (action === 'terminate') return changeAvailability(rows, action);
   if (rows.some(row => row.enrollmentStatus !== 'enrolled')) return 'Toewijzen kan alleen bij ingetekende studenten.';
-  if (action === 'assign' && (rows.length !== 1 || rows[0].activeAssignment)) return 'Kies voor toewijzen één deelnemer zonder beoordelaar.';
+  if (action === 'assign' && rows.some(row => row.activeAssignment)) return 'Kies voor toewijzen alleen deelnemers zonder beoordelaar.';
   if (rows.some(row => !row.availableActions?.includes(action))) return 'Toewijzen is voor deze selectie niet beschikbaar.';
   return '';
 }
 
-function sessionSummary(session, items) {
+function sessionSummary(session, items, remainingAction) {
   const meta = node('section', undefined, 'panel participant-meta');
   meta.dataset.sessionId = session.sessionId;
   const identity = node('div');
   identity.append(node('h2', `${session.assessment?.code ?? 'Toetscode onbekend'} – ${session.assessment?.name ?? 'Naam onbekend'}`),
     node('p', `${sessionTime(session)} · ${session.domain?.name ?? 'Domein onbekend'}`, 'hint'));
-  meta.append(identity, assignmentProgress(session));
+  const progress = node('div', undefined, 'participant-meta-progress');
+  progress.append(assignmentProgress(session));
+  if (remainingAction) progress.append(remainingAction);
+  meta.append(identity, progress);
   if (session.sourceInformation !== 'complete' || items.some(row => !row.student || row.assignmentValidity === 'unavailable')) {
     meta.append(node('p', 'Broninformatie onvolledig. Een deel van de gegevens ontbreekt.', 'hint participant-source'));
   }
@@ -62,8 +67,7 @@ function sessionSummary(session, items) {
 }
 
 function exampleResults(scope) {
-  const examples = node('details', undefined, 'panel result-examples');
-  examples.append(node('summary', 'S08-testvoorbeelden'));
+  const examples = disclosure('S08-testvoorbeelden', 'results', { className: 'result-examples' });
   const label = node('label', 'Kies een resultaat'); label.htmlFor = 'result-example';
   const choice = node('select'); choice.id = label.htmlFor;
   for (const [value, text] of [['assignment-result', 'Individueel geslaagd'], ['assignment-stale-result', 'Individueel mislukt'], ['bulk-result', 'Gemengde bulkuitkomst'], ['awaiting', 'Externe bevestiging afwachten'], ['transfer-failed', 'Externe overdracht mislukt'], ['redacted-result', 'Afgeschermde deelname']]) choice.append(new Option(text, value));
@@ -74,8 +78,8 @@ function exampleResults(scope) {
     try { const result = await scope.client.request(`/api/example-results?name=${choice.value}`); scope.assertCurrent(); await scope.onResult(result); }
     catch (error) { if (!scope.signal.aborted) { notice.textContent = error.message; show.disabled = false; } }
   };
-  examples.append(label, choice, show, notice);
-  return examples;
+  examples.content.append(label, choice, show, notice);
+  return examples.details;
 }
 
 export function reconcileSelection(previous, current, selected) {
@@ -93,7 +97,7 @@ export function reconcileSelection(previous, current, selected) {
   return removed;
 }
 
-export async function loadParticipants({ client, context, signal, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection }) {
+export async function loadParticipants({ client, context, signal, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
   let filters = initialFilters;
   const sessionId = context.sessionId;
   const scope = { ...context.capture(), client, context, onResult: async (result, message, command, participationId) => {
@@ -105,7 +109,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       const refresh = async () => {
         let destination;
         try {
-          destination = await returnToOrigin([]);
+          destination = await returnToOrigin([], undefined, command?.bulk ? command : undefined);
         } catch (error) {
           if (scope.signal.aborted) return;
           destination = errorState(error, event => {
@@ -125,11 +129,26 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     const screen = renderResults({ result, command, context, onReturn: returnToOrigin,
       returnLabel: participationId ? 'Terug naar deelname' : undefined,
       onHandoff: participationId ? null : returnToParticipants,
+      recoverMultiple: command?.bulk,
       onRecover: async (ids, trigger) => {
         scope.assertCurrent();
         const current = await client.getParticipations(sessionId);
         scope.assertCurrent();
-        const row = current.items.find(item => item.participationId === ids[0]);
+        validate(current);
+        const byId = new Map(current.items.map(row => [row.participationId, row]));
+        if (command?.bulk && ids.length > 1) {
+          const rows = ids.map(id => byId.get(id));
+          const reason = actionAvailability(rows, 'assign');
+          if (reason) throw new Error(reason);
+          const snapshot = assignmentScope(current.session, current.items, scope.user);
+          if (!snapshot.complete) throw new Error(unknownWorkload);
+          const selected = new Set(ids);
+          openBulkAssignment({ client, context, session: current.session, participations: rows, trigger,
+            snapshot, onResult: scope.onResult,
+            intended: new Map(command.items.filter(item => selected.has(item.participationId)).map(item => [item.participationId, item.assessorId])) });
+          return;
+        }
+        const row = byId.get(ids[0]);
         if (command && command.kind !== 'assign') {
           const previous = command.items.find(item => item.participationId === ids[0]);
           if (!row?.activeAssignment || row.activeAssignment.assignmentId !== previous?.expectedActiveAssignmentId) {
@@ -156,8 +175,8 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     focus.focus();
     return screen;
   }
-  async function returnToParticipants(ids, focusId) {
-    const fresh = await loadParticipants({ client, context, signal, rosterDetails, exampleTools, initialFilters: filters, initialSelection: ids });
+  async function returnToParticipants(ids, focusId, pendingCommand) {
+    const fresh = await loadParticipants({ client, context, signal, rosterDetails, exampleTools, initialFilters: filters, initialSelection: ids, interrupted: pendingCommand });
     show(fresh);
     if (focusId) {
       [...fresh.querySelectorAll('tbody tr')].find(row => row.dataset.participationId === focusId)
@@ -190,13 +209,51 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   function validate({ session, items, totalCount }) {
     if (session?.sessionId !== sessionId || (rosterDetails && session.domain?.domainId !== scope.user.domain.domainId) ||
         !Array.isArray(items) || totalCount !== items.length ||
-        new Set(items.map(row => row.participationId)).size !== items.length ||
+        new Set(items.map(row => row.participationId?.toLowerCase())).size !== items.length ||
         items.some(row => !row.participationId || row.sessionId !== sessionId)) throw new Error('De deelnemerslijst heeft een ongeldig formaat.');
   }
   validate(response);
   let { session, items } = response;
+  let snapshot = assignmentScope(session, items, scope.user);
+  function openBulk(participations, trigger, intended, scopeKind, recoveryRevisions) {
+    scope.assertCurrent();
+    openBulkAssignment({ client, context, session, participations, snapshot, onResult: scope.onResult, trigger, intended, scopeKind, recoveryRevisions });
+  }
+  function summary() {
+    let remainingAction;
+    if (snapshot.remaining.length) {
+      remainingAction = node('button', snapshot.retained ? 'Resterende deelnemers toewijzen' : 'Alle deelnemers toewijzen', 'primary');
+      remainingAction.type = 'button';
+      remainingAction.id = 'assign-remaining';
+      remainingAction.onclick = () => openBulk(snapshot.remaining, remainingAction, undefined, snapshot.retained ? 'remaining' : 'all');
+    }
+    return sessionSummary(session, items, remainingAction);
+  }
+  function interruptedPanel() {
+    const panel = node('div', undefined, 'panel bulk-interrupted');
+    const requested = new Map(interrupted.items.map(item => [item.participationId, item]));
+    const outstanding = items.filter(row => {
+      const request = requested.get(row.participationId);
+      return request && request.expectedRevision === row.revision && !actionAvailability([row], 'assign');
+    });
+    const recorded = items.filter(row => requested.get(row.participationId)?.assessorId &&
+      requested.get(row.participationId).assessorId === row.activeAssignment?.assessor?.assessorId).length;
+    const changed = requested.size - outstanding.length - recorded;
+    panel.append(node('p', `${recorded} volgens opdracht toegewezen · ${outstanding.length} open${changed ? ` · ${changed} gewijzigd of niet beschikbaar` : ''}`));
+    if (outstanding.length && !snapshot.complete) panel.append(node('p', unknownWorkload));
+    if (outstanding.length && snapshot.complete) {
+      const review = node('button', 'Openstaande deelnames opnieuw beoordelen');
+      review.type = 'button';
+      review.onclick = () => openBulk(outstanding, review,
+        new Map(outstanding.map(row => [row.participationId, requested.get(row.participationId).assessorId])),
+        'selection', new Map(outstanding.map(row => [row.participationId, row.revision])));
+      panel.append(review);
+    }
+    return panel;
+  }
   let container = node('section', undefined, 'participants');
-  container.append(backButton('Terug naar toetsmomenten', '#toetsmomenten'), sessionSummary(session, items));
+  container.append(backButton('Terug naar toetsmomenten', '#toetsmomenten'), summary());
+  if (interrupted) container.append(interruptedPanel());
 
   if (initialSelection) context.selections.clear();
   let selection = createParticipantSelection(items, context.selections);
@@ -251,7 +308,8 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     const reasons = new Set();
     for (const [action, label] of Object.entries(actionLabels)) {
       const button = node('button', label, action === 'assign' ? 'primary' : ''); button.type = 'button'; button.dataset.action = action;
-      const reason = actionAvailability(selected, action);
+      const reason = actionAvailability(selected, action) ||
+        (action === 'assign' && selected.length > 1 && !snapshot.complete ? unknownWorkload : '');
       if (reason) {
         reasons.add(reason); button.disabled = true;
         button.setAttribute('aria-describedby', explanation.id);
@@ -259,7 +317,8 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       button.onclick = () => {
         scope.assertCurrent();
         if (action === 'assign') {
-          openAssignment({ client, context, session, participation: selected[0], onResult: scope.onResult, trigger: button });
+          if (selected.length > 1) openBulk(selected, button);
+          else openAssignment({ client, context, session, participation: selected[0], onResult: scope.onResult, trigger: button });
         } else {
           const kind = action === 'replace' ? 'change' : action;
           openAssignmentChange({ client, context, session, participations: selected, kind, onResult: scope.onResult, trigger: button });
@@ -323,16 +382,18 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   form.onreset = event => { event.preventDefault(); search.value = ''; status.value = ''; assessor.value = ''; render(); search.focus(); };
   const roster = container;
   roster.refreshLive = async () => {
-    const data = await client.getParticipations(sessionId);
+    const pending = client.getParticipations(sessionId);
+    document.querySelector('dialog[open]')?.awaitRoster?.(pending);
+    const data = await pending;
     scope.assertCurrent();
     if (!roster.isConnected) return;
     validate(data);
     const dialog = document.querySelector('dialog[open]');
     if (dialog?.dataset.submitted) return;
     // Ignore timestamps on the outer response. An unchanged roster can still have new candidates.
-    const snapshot = (session, items) => JSON.stringify([session, items], (_, value) =>
+    const serialize = (session, items) => JSON.stringify([session, items], (_, value) =>
       typeof value === 'bigint' ? value.toString() : value);
-    if (snapshot(session, items) === snapshot(data.session, data.items)) {
+    if (serialize(session, items) === serialize(data.session, data.items)) {
       await dialog?.refreshLive?.(data);
       return;
     }
@@ -345,7 +406,9 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       }
       ({ session, items } = data);
       selection = createParticipantSelection(items, context.selections);
-      roster.querySelector('.participant-meta').replaceWith(sessionSummary(session, items));
+      snapshot = assignmentScope(session, items, scope.user);
+      roster.querySelector('.participant-meta').replaceWith(summary());
+      if (interrupted) roster.querySelector('.bulk-interrupted').replaceWith(interruptedPanel());
       updateAssessors();
       render();
     });

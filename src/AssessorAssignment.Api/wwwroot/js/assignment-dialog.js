@@ -12,15 +12,19 @@ export function sameCandidates(previous, next) {
     item.assessorId === previous[index].assessorId && item.displayName === previous[index].displayName);
 }
 
-export function assignmentDialog({ title, titleId, session, confirmText, destructive = false }) {
+export function assignmentDialog({ title, titleId, session, confirmText, destructive = false, inlineContext = false }) {
   const dialog = node('dialog', '', 'assignment-dialog');
   dialog.setAttribute('aria-labelledby', titleId);
   const heading = node('div', '', 'assignment-dialog-heading');
   const name = node('h2', title);
   name.id = titleId;
-  const assessment = [session.assessment?.code, session.assessment?.name].filter(Boolean).join(' – ');
-  heading.append(name, node('p', assessment || 'Toetsgegevens ontbreken', 'assignment-dialog-assessment'),
-    node('p', sessionTime(session), 'hint'));
+  const assessment = node(inlineContext ? 'strong' : 'p', '', inlineContext ? '' : 'assignment-dialog-assessment');
+  const time = node(inlineContext ? 'span' : 'p', '', inlineContext ? '' : 'hint');
+  if (inlineContext) {
+    const meta = node('p', '', 'hint');
+    meta.append(assessment, ' · ', time);
+    heading.append(name, meta);
+  } else heading.append(name, assessment, time);
 
   const form = node('form');
   const content = node('div', '', 'assignment-dialog-body');
@@ -44,10 +48,11 @@ export function assignmentDialog({ title, titleId, session, confirmText, destruc
     content.scrollTop = 0;
   };
   dialog.updateSession = current => {
-    heading.querySelector('.assignment-dialog-assessment').textContent =
+    assessment.textContent =
       [current.assessment?.code, current.assessment?.name].filter(Boolean).join(' – ');
-    heading.querySelector('.hint').textContent = sessionTime(current);
+    time.textContent = sessionTime(current);
   };
+  dialog.updateSession(session);
   const actions = node('div', '', 'assignment-dialog-actions');
   const cancel = node('button', 'Annuleren');
   cancel.type = 'button';
@@ -57,7 +62,7 @@ export function assignmentDialog({ title, titleId, session, confirmText, destruc
   actions.append(cancel, confirm);
   form.append(content, actions);
   dialog.append(heading, form);
-  return { dialog, form, fields, status, cancel, confirm, conflict, accept, reviewed: () => review.hidden || accept.checked };
+  return { dialog, form, content, fields, status, cancel, confirm, conflict, accept, reviewed: () => review.hidden || accept.checked };
 }
 
 export function assignmentPerson(participation) {

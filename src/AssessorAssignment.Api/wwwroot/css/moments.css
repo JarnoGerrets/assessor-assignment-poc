@@ -18,6 +18,7 @@
 .session-overview tbody tr{position:relative;cursor:pointer}
 .session-overview tbody tr:hover,.session-overview tbody tr:focus-within{background:var(--session-row-hover)}
 .session-overview tbody :is(th,td){padding-block:10px}
+.session-overview thead th:nth-last-child(2){width:14rem}
 .session-overview td:last-child{--session-cell-inset:12px;width:1%;text-align:right}
 .session-row-link{display:inline-flex;align-items:center;color:var(--purple)}
 .session-row-link svg{width:18px;height:18px}
@@ -29,8 +30,9 @@
   .session-row-link svg{transition:transform .15s ease-out}
   .session-overview tbody tr:hover .session-row-link svg{transform:translateX(2px)}
 }
-.assignment-progress{display:grid;justify-items:start;gap:4px}
+.assignment-progress{display:grid;align-content:center;justify-items:start;gap:4px;min-block-size:32px;min-inline-size:12rem}
 .assignment-progress-count{display:inline-flex;align-items:center;gap:6px;color:var(--status-ink);font-size:14px;font-weight:600}
+.assignment-progress.tone-neutral .assignment-progress-count{color:var(--ink)}
 .assignment-progress-count svg{width:16px;height:16px}
 .assignment-progress progress{display:block;width:140px;max-width:100%;height:7px;accent-color:var(--status-ink)}
 .session-open{color:var(--purple);font-weight:600;display:inline-block;padding:5px}

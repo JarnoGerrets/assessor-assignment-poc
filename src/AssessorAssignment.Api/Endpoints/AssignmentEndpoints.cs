@@ -1,11 +1,10 @@
 using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Errors;
+using AssessorAssignment.Api.Filters;
 using AssessorAssignment.Api.Mappers;
 using AssessorAssignment.Api.Requests;
-using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Assignments.Models;
-using AssessorAssignment.Api.Filters;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -66,11 +65,21 @@ public static class AssignmentEndpoints
             commands.Add(command);
         }
 
-        var outcomes = await writer.WriteAsync(commands, cancellationToken);
-        var results = outcomes.Select((row, index) =>
-            AssignmentMapper.MapRow(index, row.Result, AssignmentMapper.MapStudent(row.Participation))).ToList();
+        try
+        {
+            var outcomes = await writer.WriteAsync(commands, cancellationToken);
 
-        return Results.Ok(AssignmentMapper.MapResult(requestId, results));
+            var results = outcomes
+                .Select((row, index) => AssignmentMapper.MapRow(
+                    index, row.Result, AssignmentMapper.MapStudent(row.Participation)))
+                .ToList();
+
+            return Results.Ok(AssignmentMapper.MapResult(requestId, results));
+        }
+        catch (MultipleSessionsException ex)
+        {
+            return ApiErrors.BadRequest("invalidRequest", ex.Message);
+        }
     }
 
     private static AssignmentCommand? MapValidCommand<T>(T item, DemoUser user)

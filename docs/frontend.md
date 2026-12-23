@@ -4,6 +4,8 @@ Implements [issue #15](https://github.com/JarnoGerrets/assessor-assignment-poc/i
 
 ## Live screens
 
+[S01 Dashboard](demo/dashboard.md) is the default screen. `js/dashboard.js` reads the scoped dashboard through the same client as S02, with shared progress indicators, domain changes, SignalR refresh and an explicit example clock. See the [walkthrough](demo/dashboard.md) for measurements and screenshots at 1366, 1536 and 1920 pixels.
+
 [Phase 4](phase-4.md) describes the default same-origin SignalR client, current S06 data from the roster, selection and confirmation rules, and the isolated browser test. The preview and example flows below remain useful for testing the UI independently.
 
 ## Preview
@@ -30,7 +32,7 @@ Replace the origin with the API's actual listening address. The proxy preserves 
 
 The reference was the supplied `Windesheim_demo_v2.html`, found locally in Downloads. The shell retains its purple/yellow palette, Segoe UI typography, 88px header, 232px sidebar, navigation icons, spacing, rounded content panels and upper-right user selection. `images/windesheim.png` and `images/campus.png` are the two original embedded PNGs extracted without modification. The full demo, its seed records, detailed screens and localStorage persistence are not included.
 
-Dashboard, Toetsmomenten, Toewijzingen and Beoordelaars are hash destinations with native links, browser history, one `aria-current="page"` indicator and visible keyboard focus. Navigation moves focus to the content; user switching keeps the native selector usable. A skip link and polite status announcement support keyboard/screen-reader use. The destinations show their title and active name/domain. Toetsmomenten now implements S02 as described below; the other destinations retain their placeholders. Desktop is the target; screenshots cover 1440px and 1024px widths.
+Dashboard, Toetsmomenten, Toewijzingen and Beoordelaars are hash destinations with native links, browser history, one `aria-current="page"` indicator and visible keyboard focus. Navigation moves focus to the content and user switching keeps the native selector usable. A skip link and polite status announcement support keyboard/screen-reader use. The destinations show their title and active name/domain. Desktop is the target.
 
 The dropdown simulates identity. Discovery's `domainId` is display metadata; it is never sent as authorization. Actual scope enforcement belongs to the backend. There is no login, account management or SSO.
 
@@ -89,7 +91,7 @@ Implements [issue #21](https://github.com/JarnoGerrets/assessor-assignment-poc/i
 
 `js/moments.js` loads `GET /api/sessions` through `client.getSessions()`. `css/moments.css` styles the table, which shows the assessment code and name, type, domain, scheduled date and time or submission deadline, and assignment progress. These details distinguish moments that share an assessment. The chevron is a native link with a hit area across the row. Its accessible name includes the assessment, type, time and domain. SessionId is used internally in the route. Times and snapshot dates use Europe/Amsterdam.
 
-Use Toepassen or Enter in the search field to request a trimmed, case-insensitive code/name search (`q`) combined with `readiness` using AND. Wissen clears both inputs and results filters. Filtering preserves the session counts. Loading replaces previous rows immediately. Failures show an error and retry while retaining the applied filters. Empty results, missing counts (`Voortgang onbekend`), missing time (`Tijdstip onbekend`), incomplete source information and unavailable example domains have separate presentations.
+Use Toepassen or Enter in the search field to combine a trimmed, case-insensitive code/name search (`q`), `readiness` and the optional dashboard `selection` with AND. Wissen clears all three. Back from S03 preserves them. Switching users clears them. Filtering preserves the session counts. Loading replaces previous rows immediately. Failures show an error and retry while retaining the applied filters. Empty results, missing counts (`Voortgang onbekend`), missing time (`Tijdstip onbekend`), incomplete source information and unavailable example domains have separate presentations.
 
 The filter keeps its server readiness values and existing labels. S02 and S03 use the same progress component to present valid assignments out of the known number of enrolled participants. A partially assigned session shows a labelled progress bar. Zero assignments use neutral text and full assignment uses green text with a checkmark. Empty sessions, unavailable source data and unknown progress each have a separate message.
 

@@ -155,7 +155,7 @@ public static class ParticipationEndpoints
         var filters = context.Request.Query;
         var purpose = filters["purpose"].ToString();
         if (!Guid.TryParseExact(sessionId, "D", out var id) || id == Guid.Empty ||
-            filters.Count != 1 || purpose is not ("replace" or "correct"))
+            filters.Count != 1 || purpose is not ("assign" or "replace" or "correct"))
             return ApiErrors.InvalidRequest();
 
         var (contexts, eligible) = await queries.GetSessionCandidatesAsync(user.Domain.DomainId, id, token);

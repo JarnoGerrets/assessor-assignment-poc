@@ -120,6 +120,21 @@ public sealed partial class AssignmentTests
         Seed();
         SetIdempotencyKey();
         var ids = Enumerable.Range(1, 299).Select(i => AddParticipant(i)).Prepend(_participationId).ToArray();
+        var route = $"/api/sessions/{_sessionId}/candidates?purpose=assign";
+        var group = await _client.GetFromJsonAsync<JsonElement>(route);
+        var available = group.GetProperty("items").Deserialize<CandidatesResponse[]>(JsonSerializerOptions.Web)!;
+        Assert.Equal(300, group.GetProperty("totalCount").GetInt32());
+        Assert.Equal(ids.Order(), available.Select(row => row.ParticipationId).Order());
+        Assert.All(available, row =>
+        {
+            Assert.Equal("assign", row.Purpose);
+            Assert.Null(row.UnavailableReason);
+            Assert.Null(row.ActiveAssignmentId);
+            Assert.Equal(0, row.CurrentRevision);
+            Assert.Equal(_assessorId, Assert.Single(row.Items).AssessorId);
+        });
+        Assert.Equal(2, _api.Sources.Paths.Count);
+        _api.Sources.Paths.Clear();
         using var response = await _client.PostAsJsonAsync("/api/assignments", Batch(ids));
         var result = await response.Content.ReadFromJsonAsync<CommandResult>();
         Assert.Equal(300, result!.Summary.ProcessedCount);
@@ -143,6 +158,15 @@ public sealed partial class AssignmentTests
         var roster = await _client.GetFromJsonAsync<ParticipationsResponse>(Roster);
         Assert.Equal(300, roster!.TotalCount);
         Assert.Equal(3, _api.Sources.Paths.Count);
+
+        var assigned = await _client.GetFromJsonAsync<JsonElement>(route);
+        Assert.All(assigned.GetProperty("items").Deserialize<CandidatesResponse[]>(JsonSerializerOptions.Web)!, row =>
+        {
+            Assert.Empty(row.Items);
+            Assert.NotNull(row.ActiveAssignmentId);
+            Assert.Equal(1, row.CurrentRevision);
+            Assert.Equal("assignmentAlreadyExists", row.UnavailableReason);
+        });
 
         SeedReplacementAssessor();
         _api.Sources.Paths.Clear();

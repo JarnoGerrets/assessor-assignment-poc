@@ -4,6 +4,13 @@ namespace AssessorAssignment.Infrastructure.Sources;
 
 public sealed class AssessorSourceClient(HttpClient http) : SourceHttpClient(http), IAssessorSource
 {
+    public Task<LookupResponse<Guid, AssessmentLinks>> LookupAssessmentLinksAsync(
+        Guid domainId, Guid[] keys, CancellationToken cancellationToken) =>
+        LookupAsync<Guid, AssessmentLinks>(domainId, "assessment-links", keys,
+            x => x.AssessorId, x => Require(x.DomainId == domainId && x.AssessmentIds.Length > 0 &&
+                !x.AssessmentIds.Contains(Guid.Empty) && x.AssessmentIds.Distinct().Count() == x.AssessmentIds.Length),
+            cancellationToken);
+
     public Task<AssessorFacts[]> GetAssessorsAsync(Guid domainId, CancellationToken cancellationToken) =>
         GetAsync<AssessorFacts[]>(domainId, "/assessors",
             items => ValidateList(items, a => a.AssessorId, a => ValidateAssessor(a, domainId)), cancellationToken);

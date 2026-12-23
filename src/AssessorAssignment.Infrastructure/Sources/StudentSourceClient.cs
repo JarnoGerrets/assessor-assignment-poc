@@ -4,6 +4,17 @@ namespace AssessorAssignment.Infrastructure.Sources;
 
 public sealed class StudentSourceClient(HttpClient http) : SourceHttpClient(http), IStudentSource
 {
+    public Task<LookupResponse<SessionLinkKey, SessionLinks>> LookupSessionLinksAsync(
+        Guid domainId, SessionLinkKey[] keys, CancellationToken cancellationToken) =>
+        LookupAsync<SessionLinkKey, SessionLinks>(domainId, "session-links", keys,
+            x => x.Key, x =>
+            {
+                Require(x.DomainId == domainId && x.Sessions.Length > 0);
+                ValidateList(x.Sessions, s => s.SessionId, s =>
+                    Require(s.SessionId != Guid.Empty && Enum.IsDefined(s.Status) &&
+                        (x.Key.Kind != SessionLinkKind.Session || x.Key.Id == s.SessionId)));
+            }, cancellationToken);
+
     public Task<DomainFacts> GetDomainAsync(Guid domainId, CancellationToken cancellationToken) =>
         GetAsync<DomainFacts>(domainId, "", domain => ValidateDomain(domain, domainId), cancellationToken);
 

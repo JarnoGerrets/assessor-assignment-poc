@@ -4,6 +4,8 @@ namespace AssessorAssignment.Infrastructure.Sources;
 
 public interface IStudentSource
 {
+    Task<LookupResponse<SessionLinkKey, SessionLinks>> LookupSessionLinksAsync(
+        Guid domainId, SessionLinkKey[] keys, CancellationToken cancellationToken);
     Task<DomainFacts> GetDomainAsync(Guid domainId, CancellationToken cancellationToken);
     Task<SessionFacts[]> GetSessionsAsync(Guid domainId, CancellationToken cancellationToken);
     Task<SessionFacts> GetSessionAsync(Guid domainId, Guid sessionId, CancellationToken cancellationToken);

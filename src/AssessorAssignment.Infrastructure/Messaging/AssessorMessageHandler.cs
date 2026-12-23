@@ -4,8 +4,8 @@ using static AssessorAssignment.Infrastructure.Messaging.SourceEventReader;
 
 namespace AssessorAssignment.Infrastructure.Messaging;
 
-public sealed class AssessorMessageHandler(AssignmentRevalidation revalidation)
-    : SourceMessageHandler(revalidation)
+public sealed class AssessorMessageHandler(AssignmentRevalidation revalidation, ScreenChanges? changes = null)
+    : SourceMessageHandler(revalidation, changes)
 {
     protected override IncomingSourceEvent Parse(string json) => EventType(json) switch
     {

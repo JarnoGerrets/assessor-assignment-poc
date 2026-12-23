@@ -51,6 +51,16 @@ public sealed class SourceClientTests
     }
 
     [Fact]
+    public async Task Missing_key_coverage_is_a_failure_instead_of_an_empty_scope()
+    {
+        var key = new SessionLinkKey(SessionLinkKind.Student, Guid.NewGuid());
+        using var http = Client((_, _) => Json("""{"items":[],"notFound":[]}"""));
+        var error = await Assert.ThrowsAsync<SourceException>(() =>
+            new StudentSourceClient(http).LookupSessionLinksAsync(Domain, [key], default));
+        Assert.Equal(SourceFailure.InconsistentData, error.Failure);
+    }
+
+    [Fact]
     public async Task RepeatedReadsReachTheSourceAndNeverFallBackAfterFailure()
     {
         var requests = 0;

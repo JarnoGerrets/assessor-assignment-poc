@@ -11,7 +11,7 @@ public sealed record RevalidationDomains(Guid[] Ids);
 
 public sealed class AssignmentRevalidation(AssignmentDbContext db, AssignmentWriter writer,
     AssignmentWriteGate gate, IStudentSource students, IAssessorSource assessors,
-    RevalidationDomains domains, ILogger<AssignmentRevalidation> logger)
+    RevalidationDomains domains, ILogger<AssignmentRevalidation> logger, ScreenChanges? changes = null)
 {
     public async Task CheckAsync(Guid eventId, object change, CancellationToken ct)
     {
@@ -46,6 +46,7 @@ public sealed class AssignmentRevalidation(AssignmentDbContext db, AssignmentWri
                 .Select(r => r.Revision).FirstOrDefault()
         }).ToDictionaryAsync(a => a.ParticipationId, ct);
 
+        var incumbents = new HashSet<ScreenChange.Incumbent>();
         // Older assignments have no local domain. Only ask for the remaining IDs, in bulk.
         var unresolved = targets.Keys.ToHashSet();
         foreach (var domain in domains.Ids)
@@ -79,10 +80,19 @@ public sealed class AssignmentRevalidation(AssignmentDbContext db, AssignmentWri
                 }
                 else
                 {
-                    if (!flags.TryGetValue(Key(row), out var eligibility)) continue;
-                    if (!eligibility.IsCertified) reason = "Assessor certification revoked";
-                    else if (eligibility.IsQualified == false) reason = "Assessment qualification revoked";
-                    else if (eligibility.IsQualified is null) continue;
+                    // These rows are already scoped, including the exact assessment for a pair.
+                    // Even an incumbent no longer in the candidate feed can still appear in S03.
+                    var incumbent = new ScreenChange.Incumbent(row.DomainId, row.SessionId,
+                        row.EnrollmentStatus == EnrollmentState.Enrolled);
+                    var eligibility = flags.GetValueOrDefault(Key(row));
+                    if (eligibility?.IsCertified == false) reason = "Assessor certification revoked";
+                    else if (eligibility?.IsQualified == false) reason = "Assessment qualification revoked";
+                    else
+                    {
+                        // A termination sends its own post-commit signal through the writer.
+                        if (incumbents.Add(incumbent)) changes?.Publish(incumbent);
+                        if (eligibility?.IsQualified is null) continue;
+                    }
                 }
 
                 if (reason is not null)

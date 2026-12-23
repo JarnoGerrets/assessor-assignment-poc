@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/moments.css">
   <link rel="stylesheet" href="css/participants.css">
+  <script defer src="vendor/signalr-10.0.0/signalr.min.js"></script>
   <script type="module">
     import { startApp } from './js/app.js';
     startApp();
@@ -37,6 +38,7 @@
   <main id="main" tabindex="-1">
     <p id="example-mode" class="notice warning" hidden>Voorbeeldmodus. Wijzigingen gelden alleen in dit tabblad.</p>
     <p id="identity-help" class="notice">De gebruikerskeuze simuleert identiteit voor deze PoC. De backend bepaalt welke gegevens bij de gebruiker horen.</p>
+    <p id="live-warning" role="status" class="notice warning" hidden></p>
     <section id="page" aria-labelledby="page-title" aria-busy="true">
       <h1 id="page-title">Dashboard</h1>
       <p role="status">Gebruikers laden…</p>

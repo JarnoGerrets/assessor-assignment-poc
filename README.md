@@ -5,6 +5,7 @@ The central .NET 10 API owns assessor assignments, history, revisions, audit and
 ```mermaid
 flowchart LR
     UI[Browser] -->|HTTP| API[Central API]
+    API -->|SignalR change hints by domain| UI
     API -->|Scoped HTTP| S[StudentPublisher]
     API -->|Scoped HTTP| A[AssessorPublisher]
     S -->|student-events| L[Central listeners]
@@ -19,6 +20,8 @@ flowchart LR
     C --> F[assignment-feedback]
     F -.->|Pending listener #38| API
 ```
+
+[Phase 4](docs/phase-4.md) adds live updates to the existing screens. Open the same assessment session in two Technology windows to see changes. The browser rereads authorized data over HTTP after a relevant signal, reconnect or return to a tab. [Session filtering](docs/phase-4.md#external-changes) keeps unrelated rosters and the overview idle on student name changes. Local writes stay live without Service Bus. External notifications require both publishers and the listeners to use the same broker.
 
 Solid arrows show implemented flows. Dashed arrows mark open work. [Phase 3](docs/phase-3.md) explains processing, migration safety, test evidence and the remaining integration work. See the [HTTP source contracts](docs/source-apis.md), [central routes](docs/http-api.md) and [first assignment walkthrough](docs/demo/first-run.md).
 
@@ -231,6 +234,7 @@ assessors and individual assessment participations.
 | C# / .NET 10 LTS | Application development |
 | SQLite / EF Core | Assignment history, audit, revisions and outbox |
 | ASP.NET Core | Web applications and APIs |
+| SignalR | Domain-scoped screen updates with a locally pinned JavaScript client |
 | Azure Service Bus Emulator | Asynchronous messaging |
 | Microsoft SQL Server 2022 | Service bus internal storage |
 | Docker | Local infrastructure |
@@ -313,6 +317,8 @@ python tools/validate_phase2.py
 node --test tests/frontend/*.test.mjs
 .\tools\Validate-HttpContract.ps1
 ```
+
+See [phase 4 reproduction](docs/phase-4.md#reproduction) for the real three-context Chromium test, browser dependency and isolated Service Bus checks.
 
 ## Development Workflow
 

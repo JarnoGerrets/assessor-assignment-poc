@@ -1,0 +1,144 @@
+// One running read and at most one trailing read, also during a sustained burst.
+export function refreshQueue(read, failed, delay = 160) {
+  let timer, running = false, dirty = false, disposed = false;
+  function schedule() {
+    if (disposed || running || timer || !dirty || document.hidden) return;
+    timer = setTimeout(async () => {
+      timer = null;
+      if (disposed || document.hidden) return;
+      running = true;
+      dirty = false;
+      try { await read(); }
+      catch (error) { if (!disposed && error.name !== 'AbortError') failed(error); }
+      finally { running = false; schedule(); }
+    }, delay);
+  }
+  return {
+    request() { dirty = true; schedule(); },
+    dispose() { disposed = true; clearTimeout(timer); },
+  };
+}
+
+export function concernsSession(change, sessionId) {
+  if (!sessionId) return change.kind !== 'roster';
+  return !change.sessionIds?.length || change.sessionIds.includes(sessionId);
+}
+
+const backoff = attempt => [1000, 2000, 5000, 10000][attempt] ?? 30000;
+
+export function connectLive({ userId, sessionId, read, report, signalR = globalThis.signalR }) {
+  const events = new AbortController();
+  const { signal } = events;
+  let connected = false, warning = '', failure = '', broker = '';
+  let readRetry, failures = 0;
+  let retry, attempt = 0, starting = false, generation = 0;
+  const display = () => {
+    if (!signal.aborted) report([warning, failure, broker].filter(Boolean).join(' '));
+  };
+  const lost = () => {
+    generation++;
+    connected = false;
+    warning = 'Liveverbinding verbroken. Gegevens kunnen verouderd zijn.';
+    display();
+  };
+  const queue = refreshQueue(async () => {
+    clearTimeout(readRetry);
+    const current = generation;
+    await read();
+    if (current !== generation) return;
+    failures = 0;
+    failure = '';
+    if (connected) warning = '';
+    display();
+  }, error => {
+    // A reconnected API may precede its sources. Retry transient failures only, never poll.
+    if (failures < 3 && (!error.status || error.status >= 500))
+      readRetry = setTimeout(queue.request, backoff(failures++));
+    failure = [502, 503, 504].includes(error.status)
+      ? 'Brongegevens tijdelijk niet beschikbaar. De getoonde gegevens kunnen verouderd zijn.'
+      : 'Actualiseren via de centrale API is mislukt. De getoonde gegevens kunnen verouderd zijn.';
+    display();
+  });
+  const ready = configured => {
+    if (signal.aborted) return;
+    generation++;
+    connected = true;
+    broker = configured ? '' : 'Service Bus niet ingesteld. Externe wijzigingen komen niet automatisch binnen.';
+    display();
+    queue.request();
+  };
+  const changed = change => {
+    if (!signal.aborted && concernsSession(change, sessionId())) queue.request();
+  };
+  const connection = signalR && new signalR.HubConnectionBuilder()
+    .withUrl('/live/assignments?' + new URLSearchParams({ userId }))
+    .withAutomaticReconnect({ nextRetryDelayInMilliseconds: ctx => backoff(ctx.previousRetryCount) })
+    .configureLogging(signalR.LogLevel.None)
+    .build();
+
+  function retryLater() {
+    if (signal.aborted || retry) return;
+    lost();
+    retry = setTimeout(start, backoff(attempt++));
+  }
+  async function start() {
+    clearTimeout(retry);
+    retry = null;
+    if (signal.aborted || starting || connection?.state !== 'Disconnected') return;
+    starting = true;
+    try { await connection.start(); attempt = 0; }
+    catch { retryLater(); }
+    finally { starting = false; }
+  }
+  function resume() {
+    if (document.hidden) return;
+    if (connection?.state === 'Connected' && navigator.onLine) connected = true;
+    start();
+    queue.request();
+  }
+  document.addEventListener('visibilitychange', resume, { signal });
+  window.addEventListener('pageshow', resume, { signal });
+  window.addEventListener('online', resume, { signal });
+  window.addEventListener('focus', resume, { signal });
+  window.addEventListener('offline', lost, { signal });
+  if (connection) {
+    connection.on('Ready', ready);
+    connection.on('Changed', changed);
+    connection.onreconnecting(lost);
+    connection.onclose(retryLater);
+    start();
+  } else lost();
+
+  return () => {
+    events.abort();
+    clearTimeout(retry);
+    clearTimeout(readRetry);
+    queue.dispose();
+    connection?.off('Ready', ready);
+    connection?.off('Changed', changed);
+    return connection?.stop();
+  };
+}
+
+// Preserve position and restore focus by stable row key across table renders.
+export function preserveView(root, render) {
+  const active = document.activeElement;
+  const row = active.closest('tr');
+  const scroller = root.querySelector('.session-scroll');
+  const [x, y] = [window.scrollX, window.scrollY];
+  const left = scroller?.scrollLeft;
+  render();
+  if (scroller) {
+    const next = root.querySelector('.session-scroll');
+    if (next) next.scrollLeft = left;
+  }
+  if (!active.isConnected) {
+    const key = row?.dataset.participationId || row?.dataset.sessionId;
+    const target = key ? [...root.querySelectorAll('tr')].find(item =>
+      (item.dataset.participationId || item.dataset.sessionId) === key)?.querySelector(active.tagName)
+      : active.id ? document.getElementById(active.id)
+      : [...root.querySelectorAll('[data-action]')].find(button => button.dataset.action === active.dataset.action);
+    target?.focus({ preventScroll: true });
+  }
+  window.scrollTo(x, y);
+}

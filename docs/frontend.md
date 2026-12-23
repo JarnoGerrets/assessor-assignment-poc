@@ -2,6 +2,10 @@
 
 Implements [issue #15](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/15) against the [HTTP contract](http-api.md) merged in PR #48. Assets live under `src/AssessorAssignment.Api/wwwroot`, using HTML, CSS and native JavaScript modules. There is no npm installation, frontend framework or build step.
 
+## Live screens
+
+[Phase 4](phase-4.md) describes the default same-origin SignalR client, current S06 data from the roster, selection and confirmation rules, and the isolated browser test. The preview and example flows below remain useful for testing the UI independently.
+
 ## Preview
 
 From the repository root, with Python 3 installed:

@@ -14,6 +14,11 @@ public sealed class AssessorApi
 
     private WebApplication Create(string[] args) => SourceApi.Build(args, 5182, (app, group) =>
     {
+        app.MapPost("/simulation/assessors/{id:guid}/name", (Guid id, NameChange change, HttpContext context) =>
+            string.IsNullOrWhiteSpace(change.FirstName) ? Task.FromResult(Results.BadRequest()) :
+                staff.ChangeAsync(context, "assessor-events", "AssessorPublisher", a => a.AssessorId == id,
+                    a => a with { FirstName = change.FirstName.Trim() }));
+
         app.MapPost("/simulation/assessors/{id:guid}/certification", (Guid id, Change change, HttpContext context) =>
             staff.ChangeAsync(context, "assessor-events", "AssessorPublisher", a => a.AssessorId == id,
                 a => a with { IsCertified = change.Enabled }));
@@ -42,6 +47,10 @@ public sealed class AssessorApi
                 scope.Qualified(new QualificationKey(a.AssessorId, assessmentId)))).ToArray());
         }).Produces<CandidateFacts[]>();
 
+        group.MapPost("/assessment-links/lookup", (Guid domainId, LookupRequest<Guid> request) =>
+            SourceApi.Lookup(request, keys => new Scope(this, domainId).Links(domainId, keys), a => a.AssessorId))
+            .Produces<LookupResponse<Guid, AssessmentLinks>>();
+
         group.MapPost("/qualifications/lookup", (Guid domainId, LookupRequest<QualificationKey> request) =>
             SourceApi.Lookup(request, keys => new Scope(this, domainId).Qualifications(keys), q => q.Key))
             .Produces<LookupResponse<QualificationKey, QualificationFacts>>();
@@ -67,6 +76,11 @@ public sealed class AssessorApi
             if (Assessors.Count != visible.Count)
                 throw new InvalidDataException();
         }
+
+        public IEnumerable<AssessmentLinks> Links(Guid domainId, HashSet<Guid> keys) =>
+            _relations.Where(pair => pair.Value && keys.Contains(pair.Key.AssessorId))
+                .GroupBy(pair => pair.Key.AssessorId, pair => pair.Key.AssessmentId)
+                .Select(group => new AssessmentLinks(domainId, group.Key, group.ToArray()));
 
         public bool? Qualified(QualificationKey key) => _relations.TryGetValue(key, out var value) ? value : null;
 

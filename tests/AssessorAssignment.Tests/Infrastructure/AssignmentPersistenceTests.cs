@@ -21,7 +21,8 @@ public class AssignmentPersistenceTests
 
         Assert.Collection(migrations,
             first => Assert.EndsWith("_InitialMariaDb", first),
-            second => Assert.EndsWith("_ScheduleOutboxRetries", second));
+            second => Assert.EndsWith("_ScheduleOutboxRetries", second),
+            third => Assert.EndsWith("_RecordAssignmentFeedback", third));
         Assert.Empty(pendingMigrations);
         Assert.False(context.Database.HasPendingModelChanges());
         Assert.True(context.Model.FindEntityType(typeof(AssignmentRevision))!.FindProperty("Revision")!.IsConcurrencyToken);
@@ -29,7 +30,7 @@ public class AssignmentPersistenceTests
             SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
             AND ENGINE = 'InnoDB' AND LEFT(TABLE_NAME, 2) <> '__' ORDER BY TABLE_NAME
             """).ToArrayAsync();
-        Assert.Equal(["AssignmentAuditLogs", "AssignmentRevisions", "Assignments", "OutboxMessages"], tables);
+        Assert.Equal(["AssignmentAuditLogs", "AssignmentRevisions", "Assignments", "FeedbackReceipts", "OutboxMessages"], tables);
         Assert.Equal("RESTRICT", Assert.Single(await context.Database.SqlQueryRaw<string>("""
             SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE()
             AND TABLE_NAME='AssignmentAuditLogs' AND REFERENCED_TABLE_NAME='Assignments'

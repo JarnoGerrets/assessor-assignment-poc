@@ -1,5 +1,6 @@
 using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Live;
+using AssessorAssignment.Api.Mappers;
 using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Api.Endpoints;
 using AssessorAssignment.Api.Sources;
@@ -15,6 +16,9 @@ builder.Services.AddSourceClients(builder.Configuration);
 // HTTP reads and assignment writes also work without messaging.
 var serviceBusConnection = builder.Configuration["SERVICE_BUS_CONNECTION_STRING"];
 builder.Services.AddSignalR();
+builder.Services.AddSingleton(new TransferMapper(TimeSpan.FromSeconds(
+    builder.Configuration.GetValue("AssignmentFeedback:TimeoutSeconds", 60))));
+builder.Services.AddHostedService<FeedbackTimeoutNotifier>();
 builder.Services.AddSingleton(new LiveDomains(!string.IsNullOrWhiteSpace(serviceBusConnection)));
 builder.Services.AddSingleton<ScreenChanges>();
 builder.Services.AddSingleton<LiveDispatcher>();
@@ -27,7 +31,7 @@ if (!string.IsNullOrWhiteSpace(serviceBusConnection))
         .Select(user => user.Domain.DomainId).Distinct().ToArray()));
     builder.Services.AddStudentMessaging(serviceBusConnection)
         .AddAssessorMessaging(serviceBusConnection)
-        .AddAssignmentPublisher();
+        .AddAssignmentMessaging();
 }
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks();
@@ -52,5 +56,6 @@ app.MapSessionEndpoints();
 app.MapParticipationEndpoints();
 app.MapAssignmentEndpoints();
 app.MapHistoryEndpoints();
+app.MapTransfers();
 
 await app.RunAsync();

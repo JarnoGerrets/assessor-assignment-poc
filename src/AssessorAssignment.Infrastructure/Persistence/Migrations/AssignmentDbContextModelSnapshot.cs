@@ -110,6 +110,34 @@ namespace AssessorAssignment.Infrastructure.Persistence.Migrations
                     b.ToTable("AssignmentRevisions");
                 });
 
+            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.FeedbackReceipt", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("OriginalEventId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("ParticipationId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<long>("ProcessedAt")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ReceivedAt")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("Succeeded")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("EventId");
+
+                    b.ToTable("FeedbackReceipts");
+                });
+
             modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.OutboxMessage", b =>
                 {
                     b.Property<Guid>("EventId")
@@ -121,6 +149,12 @@ namespace AssessorAssignment.Infrastructure.Persistence.Migrations
                     b.Property<string>("EventType")
                         .IsRequired()
                         .HasColumnType("longtext");
+
+                    b.Property<string>("FeedbackError")
+                        .HasColumnType("longtext");
+
+                    b.Property<long?>("FeedbackReceivedAt")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("LastError")
                         .HasColumnType("longtext");
@@ -135,7 +169,13 @@ namespace AssessorAssignment.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("longtext");
 
+                    b.Property<long?>("PublicationFailedAt")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("PublishedAt")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("RetriedAt")
                         .HasColumnType("bigint");
 
                     b.Property<int>("RetryCount")

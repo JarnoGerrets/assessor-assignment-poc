@@ -48,7 +48,8 @@ public static class AssignmentMapper
         };
     }
 
-    public static RowResult MapRow(int rowIndex, AssignmentWriteResult result, StudentRef? student)
+    public static RowResult MapRow(int rowIndex, AssignmentWriteResult result, StudentRef? student,
+        TransferMapper transfers, DateTimeOffset now)
     {
         return new RowResult
         {
@@ -64,7 +65,7 @@ public static class AssignmentMapper
             CurrentRevision = result.Revision,
 
             Transfer = result.Revision.HasValue
-                ? ParticipationMapper.MapTransfer(result.ParticipationId, result.Revision.Value, result.Transfer)
+                ? transfers.Map(result.ParticipationId, result.Revision.Value, result.Transfer, now)
                 : null
         };
     }

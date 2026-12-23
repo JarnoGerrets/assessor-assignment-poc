@@ -1,4 +1,5 @@
 using AssessorAssignment.Api.Endpoints;
+using AssessorAssignment.Api.Mappers;
 using AssessorAssignment.Domain.Services;
 using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Persistence;
@@ -64,6 +65,8 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         builder.Services.AddScoped<AssignmentRevalidation>();
         builder.Services.AddSingleton<IScreenChangeQueue>(Notifications);
         builder.Services.AddSingleton<ScreenChanges>();
+        builder.Services.AddSingleton<OutboxSignal>();
+        builder.Services.AddSingleton(new TransferMapper(TimeSpan.FromSeconds(60)));
         builder.Services.AddScoped<AssignmentWriter>();
         builder.Services.AddScoped<AssignmentValidator>();
         builder.Services.AddScoped<HistoryQueries>();
@@ -84,6 +87,7 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         _app.MapParticipationEndpoints();
         _app.MapAssignmentEndpoints();
         _app.MapHistoryEndpoints();
+        _app.MapTransfers();
 
         await using var context = _database.CreateContext();
 

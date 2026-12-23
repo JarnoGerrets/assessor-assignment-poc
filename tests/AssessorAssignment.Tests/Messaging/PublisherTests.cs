@@ -89,7 +89,7 @@ public sealed class PublisherTests : IDisposable
         Assert.Equal(1, failed.RetryCount);
         Assert.Equal($"Service Bus: {reason}", failed.LastError);
         Assert.InRange(failed.NextAttemptAt!.Value, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddSeconds(3));
-        Assert.Equal("failed", ParticipationMapper.MapTransfer(id, 1, failed).Status);
+        Assert.Equal("failed", new TransferMapper(TimeSpan.FromMinutes(1)).Map(id, 1, failed, DateTimeOffset.UtcNow).Status);
         Assert.Equal(other.EventId, (await db.OutboxMessages.SingleAsync(m => m.PublishedAt != null)).EventId);
         Assert.Equal(new ScreenChange.Session(session), Assert.Single(queue.Items));
         await Publish((m, _) => { sends.Add(m); return Task.CompletedTask; });
@@ -115,7 +115,7 @@ public sealed class PublisherTests : IDisposable
         Assert.Null(failed.NextAttemptAt);
         Assert.Null(failed.LastError);
         Assert.Equal(1, failed.RetryCount);
-        Assert.Equal("awaitingFeedback", ParticipationMapper.MapTransfer(id, 1, failed).Status);
+        Assert.Equal("awaitingFeedback", new TransferMapper(TimeSpan.FromMinutes(1)).Map(id, 1, failed, DateTimeOffset.UtcNow).Status);
         await Publish((m, _) => { sends.Add(m); return Task.CompletedTask; });
         Assert.Equal(next.EventId.ToString(), sends.Last().MessageId);
         Assert.Equal(3, await db.OutboxMessages.CountAsync(m => m.PublishedAt != null));

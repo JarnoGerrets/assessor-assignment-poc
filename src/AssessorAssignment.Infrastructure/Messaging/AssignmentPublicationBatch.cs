@@ -28,7 +28,7 @@ public sealed class AssignmentPublicationBatch(AssignmentDbContext db, ServiceBu
     {
         var now = DateTimeOffset.UtcNow;
         // One API instance. Only the oldest outstanding revision of each participation competes.
-        var messages = await db.OutboxMessages
+        var messages = await db.OutboxMessages.AsNoTracking()
             .Where(m => m.PublishedAt == null && (m.NextAttemptAt == null || m.NextAttemptAt <= now))
             .Where(m => !db.OutboxMessages.Any(older => older.ParticipationId == m.ParticipationId
                 && older.Revision < m.Revision && older.PublishedAt == null))
@@ -38,13 +38,29 @@ public sealed class AssignmentPublicationBatch(AssignmentDbContext db, ServiceBu
 
         // The query has closed its reader and connection. Only the sender is shared across tasks.
         var results = await Task.WhenAll(messages.Select(message => SendAsync(message, token)));
+        // Feedback and even a manual retry may have committed while these sends were in flight.
+        // Lock only the selected keys, in one query, after all network operations have finished.
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        var parameters = string.Join(",", messages.Select((_, index) => "{" + index + "}"));
+        var sql = $"SELECT * FROM OutboxMessages WHERE EventId IN ({parameters}) FOR UPDATE";
+        var current = await db.OutboxMessages.FromSqlRaw(sql, messages.Select(m => (object)m.EventId).ToArray())
+            .ToDictionaryAsync(m => m.EventId, token);
         var sessions = new HashSet<Guid>();
-        foreach (var (message, result) in messages.Zip(results))
+        foreach (var (sent, result) in messages.Zip(results))
         {
+            var message = current[sent.EventId];
+            if (message.RetriedAt != sent.RetriedAt) continue;
+            if (message.FeedbackReceivedAt.HasValue)
+            {
+                if (result.Error is null) message.PublishedAt = result.At;
+                continue;
+            }
+
             if (result.SessionId.HasValue && (result.Error is null || message.LastError is null))
                 sessions.Add(result.SessionId.Value);
 
             message.LastError = result.Error;
+            message.PublicationFailedAt = result.Error is null ? null : result.At;
             if (result.Error is null)
             {
                 message.PublishedAt = result.At;
@@ -59,6 +75,7 @@ public sealed class AssignmentPublicationBatch(AssignmentDbContext db, ServiceBu
                 message.EventId, message.RetryCount, result.Error, seconds);
         }
         await db.SaveChangesAsync(token);
+        await tx.CommitAsync(token);
         foreach (var session in sessions)
             changes.Publish(new ScreenChange.Session(session));
 

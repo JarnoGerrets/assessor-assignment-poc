@@ -121,6 +121,12 @@ internal sealed class TestSources
                 return assessments.ContainsKey(assessmentId)
                     ? staff.Values.Select(a => Candidate(a, assessmentId)).ToArray()
                     : null;
+            case ["assessors", "lookup"]:
+                var assessorIds = await Keys<Guid>();
+                var profiles = assessorIds.Where(staff.ContainsKey).Reverse().Select(key => staff[key])
+                    .Select(a => new AssessorFacts(domainId, a.AssessorId, a.EmployeeNumber, a.FirstName, a.LastName, a.IsCertified))
+                    .ToArray();
+                return new LookupResponse<Guid, AssessorFacts>(profiles, assessorIds.Except(staff.Keys).ToArray());
             case ["assessment-links", "lookup"]:
                 var staffIds = await Keys<Guid>();
                 var assessmentsByStaff = qualifications.Where(q => staffIds.Contains(q.Key.AssessorId) && q.Value == true)

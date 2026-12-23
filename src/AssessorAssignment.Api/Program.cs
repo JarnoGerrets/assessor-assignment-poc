@@ -49,5 +49,6 @@ app.MapUserEndpoints();
 app.MapSessionEndpoints();
 app.MapParticipationEndpoints();
 app.MapAssignmentEndpoints();
+app.MapHistoryEndpoints();
 
 await app.RunAsync();

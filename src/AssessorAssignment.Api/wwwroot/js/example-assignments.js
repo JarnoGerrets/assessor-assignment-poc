@@ -11,6 +11,13 @@ const fields = {
   replace: ['participationId', 'replacementAssessorId', 'expectedActiveAssignmentId', 'expectedRevision', 'kind', 'reason'],
   terminate: ['participationId', 'expectedActiveAssignmentId', 'expectedRevision', 'reason'],
 };
+const feedbackModes = new Map([
+  ['Normal', ['confirmed', null, false]],
+  ['Failure', ['failed', 'externalProcessingFailed', true]],
+  ['Silent', ['unconfirmed', 'feedbackTimeout', true]],
+  ['Publication', ['failed', 'publicationFailed', false]],
+  ['Awaiting', ['awaitingFeedback', null, false]],
+]);
 const outcomes = {
   created: 'De beoordelaar is toegewezen.',
   replaced: 'De beoordelaar is vervangen.',
@@ -45,7 +52,7 @@ function validCommand(action, body, key) {
 }
 
 /** In-memory example mode, initialized from the baseline source facts. */
-export function createExampleAssignments({ sourceFacts, exampleClock }, users = []) {
+export function createExampleAssignments({ sourceFacts, exampleClock }, users = [], feedback) {
   const example = bulkExample(sourceFacts);
   const demoUser = users.find(user => user.domain.domainId === example?.assessment.domainId);
   const demo = demoUser ? example : null;
@@ -115,6 +122,7 @@ export function createExampleAssignments({ sourceFacts, exampleClock }, users = 
     const current = active(state);
     const canAssign = eligibility(state, session, current ? 'replace' : 'assign').totalCount > 0;
     const availableActions = current ? (canAssign ? ['replace', 'correct', 'terminate'] : ['terminate']) : (canAssign ? ['assign'] : []);
+    if (transfer.retryAllowed) availableActions.push('retryTransfer');
     const assignmentValidity = !current ? 'notAssigned' :
       (status !== 'enrolled' || assessorError(assessorById.get(current.assessor.assessorId), session.assessmentId) ? 'invalid' : 'valid');
     return { participationId, studentId, sessionId, enrollmentStatus: status, isResit, student: studentById.get(studentId),
@@ -187,6 +195,14 @@ export function createExampleAssignments({ sourceFacts, exampleClock }, users = 
     state.audit.push(audit);
     state.revision = nextRevision;
     state.transfer = nextTransfer;
+    // Explicit demo modes simulate a consumer. The default fixture stays pending.
+    const mode = feedback === 'Mixed' ? ['Normal', 'Failure', 'Silent', 'Publication', 'Awaiting'][rowIndex % 5] : feedback;
+    const outcome = feedbackModes.get(mode);
+    if (outcome) {
+      const [status, errorCode, retryAllowed] = outcome;
+      Object.assign(nextTransfer, { status, errorCode, retryAllowed,
+        feedbackReceivedAt: ['Normal', 'Failure'].includes(mode) ? occurredAt : null });
+    }
     return rowResult(state, rowIndex, 'processed', null, auditAction);
   }
 
@@ -228,6 +244,19 @@ export function createExampleAssignments({ sourceFacts, exampleClock }, users = 
       if (!inDomain(session, user)) return null;
       return { participationId: id, purpose, currentRevision: state.revision, activeAssignmentId: active(state)?.assignmentId ?? null,
         ...eligibility(state, session, purpose) };
+    },
+    retry(id, body, key, user) {
+      const state = states.get(id.toLowerCase());
+      if (!inDomain(sessionById.get(state?.row.sessionId), user) || !uuid(key) || !uuid(body?.originalEventId) ||
+          !revision(body.expectedRevision) || Object.keys(body).length !== 2) return null;
+      if (state.revision !== body.expectedRevision) return { code: 'revisionConflict' };
+      const { eventId, participationId } = state.transfer;
+      if (eventId !== body.originalEventId || !state.transfer.retryAllowed) return { code: 'transferRetryNotAllowed' };
+      time += 1000;
+      const pending = transfer(participationId, state.revision, eventId, asOf());
+      // The next read observes successful feedback for the same event.
+      state.transfer = { ...pending, status: 'confirmed', feedbackReceivedAt: asOf() };
+      return pending;
     },
     command(action, body, key, user) {
       if (!validCommand(action, body, key)) return null;

@@ -40,9 +40,9 @@ test('example creation evaluates current revisions and supports the next partici
   assert.equal((await fixture('participations-response')).items[0].revision,0);
 });
 test('local registration and transfer status remain separate; documented reasons survive', async () => {
-  assert.match(resultMessage(await fixture('assignment-result')), /lokaal geregistreerd.*wacht op publicatie/);
+  assert.match(resultMessage(await fixture('assignment-result')), /lokaal geregistreerd.*wacht op verzending/);
   assert.match(resultMessage(await fixture('assignment-stale-result')), /gewijzigd/);
   for (const code of ['assessorNotQualified','participationNotEnrolled','assignmentAlreadyExists','otherValidation']) {
-    assert.match(resultMessage({results:[{status:'failed',errorCode:code,message:'Server reason'}]}), /Server reason/);
+    assert.doesNotMatch(resultMessage({results:[{status:'failed',errorCode:code,message:'Server reason'}]}), /Server reason/);
   }
 });

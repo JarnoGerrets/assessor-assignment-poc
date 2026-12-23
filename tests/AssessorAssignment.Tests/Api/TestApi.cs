@@ -3,31 +3,50 @@ using AssessorAssignment.Domain.Services;
 using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Queries;
+using AssessorAssignment.Infrastructure.Sources;
 using AssessorAssignment.Tests.Infrastructure;
+using AssessorAssignment.Tests.Sources;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace AssessorAssignment.Tests.Api;
 
-public sealed class TestApi : IAsyncDisposable
+public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
 {
     private readonly TestDatabase _database = new();
     private WebApplication? _app;
+    internal TestSources Sources { get; } = new();
     public Func<Task>? BeforeAssignment { get; set; }
 
     public async Task<HttpClient> StartAsync()
     {
         var builder = WebApplication.CreateBuilder();
 
+        builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
 
         builder.Services.AddScoped(_ => _database.CreateContext());
+        if (hosts is null)
+        {
+            builder.Services.AddScoped(sp => Sources.CreateClient(sp.GetRequiredService<AssignmentDbContext>()));
+            builder.Services.AddScoped<IStudentSource, StudentSourceClient>();
+            builder.Services.AddScoped<IAssessorSource, AssessorSourceClient>();
+        }
+        else
+        {
+            builder.Services.AddScoped(_ => hosts.Services.GetRequiredService<IStudentSource>());
+            builder.Services.AddScoped(_ => hosts.Services.GetRequiredService<IAssessorSource>());
+        }
         builder.Services.AddScoped<SessionQueries>();
         builder.Services.AddScoped<ParticipationQueries>();
         builder.Services.AddScoped<CandidateQueries>();
         builder.Services.AddScoped<AssignmentEligibilityService>();
+        builder.Services.AddSingleton<AssignmentWriteGate>();
+        builder.Services.AddSingleton(new RevalidationDomains([AssessorAssignment.Api.Access.DemoUserDirectory.GetAll()[0].Domain.DomainId]));
+        builder.Services.AddScoped<AssignmentRevalidation>();
         builder.Services.AddScoped<AssignmentWriter>();
         builder.Services.AddScoped<AssignmentValidator>();
 
@@ -54,6 +73,8 @@ public sealed class TestApi : IAsyncDisposable
 
         return _app.GetTestClient();
     }
+
+    internal AsyncServiceScope Scope() => _app!.Services.CreateAsyncScope();
 
     public AssignmentDbContext CreateContext()
     {

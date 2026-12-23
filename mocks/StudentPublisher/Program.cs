@@ -1,6 +1,17 @@
 ﻿using Azure.Messaging.ServiceBus;
 using AssessorAssignment.Contracts.Common;
 using SimulationData;
+using StudentPublisher;
+
+if (args is ["serve", .. var hostArgs])
+{
+    await using var app = StudentApi.Build(hostArgs);
+    await app.RunAsync();
+    return;
+}
+
+if (args.Length != 0)
+    throw new ArgumentException("Run without arguments to publish, or use serve [host options].");
 
 var connectionString =
     Environment.GetEnvironmentVariable(

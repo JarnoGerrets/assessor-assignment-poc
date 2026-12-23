@@ -33,7 +33,7 @@ function studentLabel(row) {
 }
 
 function eligibleCandidates(participation, snapshot, kind) {
-  if (snapshot.participationId !== participation.participationId || snapshot.purpose !== kind ||
+  if (snapshot?.participationId !== participation.participationId || snapshot.purpose !== kind ||
       !Array.isArray(snapshot.items) || snapshot.totalCount !== snapshot.items.length) {
     throw new Error('Ongeldige kandidatenlijst.');
   }
@@ -44,6 +44,33 @@ function eligibleCandidates(participation, snapshot, kind) {
     throw new Error(failureLabels[snapshot.unavailableReason] ?? 'Er zijn geen kandidaten beschikbaar voor deze deelname.');
   }
   return snapshot.items.filter(candidate => candidate.assessorId !== participation.activeAssignment.assessor?.assessorId);
+}
+
+export async function loadChangeCandidates(client, selection, purpose, signal) {
+  const [first] = selection;
+  if (selection.length === 1) {
+    try {
+      const snapshot = await client.getCandidates(first.participationId, purpose, { signal });
+      return eligibleCandidates(first, snapshot, purpose);
+    } catch (error) {
+      throw new Error(`${studentLabel(first)}. ${error.message}`);
+    }
+  }
+
+  const group = await client.getSessionCandidates(first.sessionId, purpose, { signal });
+  if (!Array.isArray(group?.items) || group.totalCount !== group.items.length) throw new Error('Ongeldige kandidatenlijst.');
+  const byId = new Map(group.items.map(snapshot => [snapshot?.participationId, snapshot]));
+  if (byId.size !== group.items.length || byId.has(undefined)) throw new Error('Ongeldige kandidatenlijst.');
+
+  // Only the explicit selection participates in the intersection, regardless of response order.
+  const lists = selection.map(row => {
+    try {
+      return eligibleCandidates(row, byId.get(row.participationId), purpose);
+    } catch (error) {
+      throw new Error(`${studentLabel(row)}. ${error.message}`);
+    }
+  });
+  return lists[0].filter(candidate => lists.every(list => list.some(item => item.assessorId === candidate.assessorId)));
 }
 
 /** Details supplies its own result handler/return destination and exactly one participation. */
@@ -248,16 +275,9 @@ export function openAssignmentChange({ client, context, session, participations,
     }
     status.textContent = 'Beoordelaars laden…';
     try {
-      const lists = await Promise.all(selection.map(async row => {
-        try {
-          const snapshot = await client.getCandidates(row.participationId, purpose, { signal });
-          return eligibleCandidates(row, snapshot, purpose);
-        } catch (error) {
-          throw new Error(`${studentLabel(row)}. ${error.message}`);
-        }
-      }));
+      const available = await loadChangeCandidates(client, selection, purpose, signal);
       if (signal.aborted || scope.signal.aborted || !dialog.open) return;
-      candidates = lists[0].filter(candidate => lists.every(list => list.some(item => item.assessorId === candidate.assessorId)));
+      candidates = available;
       for (const candidate of candidates) assessor.add(new Option(candidate.displayName, candidate.assessorId));
       assessor.disabled = !candidates.length;
       status.textContent = candidates.length ? '' : 'Geen nieuwe beoordelaar beschikbaar voor alle geselecteerde deelnames.';

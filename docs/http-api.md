@@ -1,6 +1,16 @@
 # Central application HTTP contract — POC-01
 
-Contract proposal for [issue #13](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/13), based on the agreed PoC rules supplied for Functional Design v1.3. **Both developers must review this contract before treating it as the implementation baseline.** These routes and DTOs are documentation, not implemented endpoints or evidence of stakeholder validation. The current API only hosts health/OpenAPI; no handler, service, frontend, persistence schema or Service Bus contract changes are part of this ticket.
+Contract proposal for [issue #13](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/13), based on the agreed PoC rules supplied for Functional Design v1.3. **Both developers must review this contract before treating it as the implementation baseline.** Some routes below remain proposals.
+
+## Phase 2 implementation
+
+[Phase 3](phase-3.md) also uses the assignment writer for system terminations. The outbox records the final state. Dispatch, inbound feedback and controlled retries in section 6 remain backlog work.
+
+The current [central endpoints](../src/AssessorAssignment.Api/Endpoints) cover users, sessions, participants, candidates and assignment commands. Live participation detail and history endpoints are tracked separately in PR #68. See [phase 2](phase-2.md) for transaction boundaries, verification and the scope of each lookup.
+
+- `GET /api/sessions/{sessionId}/candidates?purpose=replace` also accepts `purpose=correct`. This read requires the demo user header and exactly one purpose. It returns `{ "items": [CandidatesResponse, ...], "totalCount": n }` with one entry per scoped participation. Match by participation ID. The individual rules, unavailable reasons and active-assignment exclusions apply to each entry. Unknown or foreign sessions return 404. Group dialogs use this endpoint to avoid a request per participant.
+- When a stored assignment's assessor profile is inaccessible, the assignment remains visible to authorized users with `{ "assessorId": null, "employeeNumber": null, "displayName": "Beoordelaar niet meer beschikbaar" }`. Candidate entries always retain their IDs and employee numbers. Filtering by a hidden assessor ID cannot reveal the relationship.
+- A failed source request uses the existing ErrorResponse envelope. HTTP 502 carries `invalidSourceResponse` for unusable replies or rejected internal requests, or `inconsistentSourceData` for contradictory facts or key coverage. HTTP 503 carries `sourceUnavailable`. HTTP 504 carries `sourceTimeout`. Unknown and forbidden resources share HTTP 404 `resourceNotFound`. Missing keys in a successful lookup retain the normal per-row errors. Request cancellation propagates.
 
 ## 1. Boundaries and conventions
 
@@ -86,7 +96,7 @@ Every field below is required; nullable fields retain their key. These reusable 
 | DomainRef | domainId: UUID; name: string |
 | AssessmentRef | assessmentId: UUID; code: string; name: string |
 | StudentRef | studentId: UUID; studentNumber: string; displayName: string (source first/last name combined) |
-| AssessorRef | assessorId: UUID; employeeNumber: string; displayName: string |
+| AssessorRef | assessorId: UUID?; employeeNumber: string?; displayName: string. Nulls only for an inaccessible assigned profile |
 | DemoUser | userId: UUID; displayName: string; domain: DomainRef |
 | Actor | type: demoUser or system; userId: UUID? (null only for system); displayName: string |
 | UsersResponse | items: DemoUser[]; totalCount: int |

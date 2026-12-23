@@ -38,6 +38,9 @@ jobs:
       - name: Run tests
         run: dotnet test --configuration Release --no-build
 
+      - name: Verify assignment lifecycle with live HTTP sources and no source tables
+        run: python3 tools/validate_phase2.py
+
       - name: Setup Node for dependency-free frontend tests
         uses: actions/setup-node@v6
         with:

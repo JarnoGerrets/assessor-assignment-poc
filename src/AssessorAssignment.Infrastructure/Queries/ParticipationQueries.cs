@@ -1,126 +1,84 @@
-﻿using AssessorAssignment.Infrastructure.Persistence;
+using AssessorAssignment.Contracts.Sources;
+using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
 using AssessorAssignment.Infrastructure.Queries.Models;
+using AssessorAssignment.Infrastructure.Sources;
 using Microsoft.EntityFrameworkCore;
 
 namespace AssessorAssignment.Infrastructure.Queries;
 
-public sealed class ParticipationQueries(AssignmentDbContext context)
+public sealed record SessionRoster(SessionOverview Session, List<ParticipationOverview> Items, List<OutboxMessage> Transfers);
+
+public sealed class ParticipationQueries(AssignmentDbContext context, IStudentSource students, IAssessorSource assessors)
 {
-    public async Task<List<ParticipationOverview>> GetParticipationsAsync(Guid domainId, Guid sessionId, CancellationToken cancellationToken)
+    public async Task<SessionRoster> GetParticipationsAsync(Guid domainId, Guid sessionId, CancellationToken token)
     {
-        var activeAssignments = context.Assignments
-            .Where(x => x.EndedAt == null);
+        var session = await students.GetSessionAsync(domainId, sessionId, token);
+        var rows = await students.GetParticipantsAsync(domainId, sessionId, token);
+        var assessmentId = session.Assessment.AssessmentId;
+        var enrolled = rows.Where(p => p.EnrollmentStatus == EnrollmentState.Enrolled).Select(p => p.ParticipationId);
+        if (!session.EnrolledParticipationIds.ToHashSet().SetEquals(enrolled) ||
+            rows.Any(p => p.AssessmentId != assessmentId || p.SessionStatus != session.Status))
+            throw new SourceException(SourceFailure.InconsistentData);
 
-        var query =
-            from participation in DomainScope.Participations(context, domainId)
-            where participation.SessionId == sessionId
+        CandidateFacts[] candidates = rows.Length == 0 ? [] :
+            await assessors.GetCandidatesAsync(domainId, assessmentId, token);
+        var profiles = candidates.ToDictionary(c => c.Assessor.AssessorId);
+        var qualified = candidates.Where(CandidateQueries.IsEligible).Select(c => c.Assessor.AssessorId).ToHashSet();
 
-            join session in context.AssessmentSessions
-                on participation.SessionId equals session.SessionId
+        var ids = rows.Select(p => p.ParticipationId).ToArray();
+        await using var snapshot = await context.Database.BeginTransactionAsync(token);
+        var active = await context.Assignments.AsNoTracking()
+            .Where(a => a.EndedAt == null && ids.Contains(a.ParticipationId))
+            .ToDictionaryAsync(a => a.ParticipationId, token);
+        var revisions = await context.AssignmentRevisions.AsNoTracking()
+            .Where(r => ids.Contains(r.ParticipationId))
+            .ToDictionaryAsync(r => r.ParticipationId, r => r.Revision, token);
+        var transfers = await GetTransfersAsync(ids, token);
+        await snapshot.CommitAsync(token);
 
-            join student in context.Students
-                on participation.StudentId equals student.StudentId
-                into students
-            from student in students.DefaultIfEmpty()
+        var items = new List<ParticipationOverview>(rows.Length);
+        foreach (var row in rows.OrderBy(p => p.Student?.StudentNumber, StringComparer.Ordinal).ThenBy(p => p.ParticipationId))
+        {
+            var assignment = active.GetValueOrDefault(row.ParticipationId);
+            var candidate = assignment is null ? null : profiles.GetValueOrDefault(assignment.AssessorId);
+            var incumbentEligible = assignment is not null && qualified.Contains(assignment.AssessorId);
 
-            join assignment in activeAssignments
-                on participation.ParticipationId equals assignment.ParticipationId
-                into assignments
-            from assignment in assignments.DefaultIfEmpty()
-
-            join assessor in context.Assessors
-                on assignment.AssessorId equals assessor.AssessorId
-                into assessors
-            from assessor in assessors.DefaultIfEmpty()
-
-            join qualification in context.AssessorQualifications
-                on new { assignment.AssessorId, session.AssessmentId }
-                equals new { qualification.AssessorId, qualification.AssessmentId }
-                into qualifications
-            from qualification in qualifications.DefaultIfEmpty()
-
-            join revision in context.AssignmentRevisions
-                on participation.ParticipationId equals revision.ParticipationId
-                into revisions
-            from revision in revisions.DefaultIfEmpty()
-
-            orderby student.StudentNumber, participation.ParticipationId
-
-            select new ParticipationOverview
+            items.Add(new ParticipationOverview
             {
-                ParticipationId = participation.ParticipationId,
-                SessionId = participation.SessionId,
-                StudentId = participation.StudentId,
+                ParticipationId = row.ParticipationId,
+                SessionId = sessionId,
+                StudentId = row.StudentId,
+                StudentNumber = row.Student?.StudentNumber,
+                StudentFirstName = row.Student?.FirstName,
+                StudentLastName = row.Student?.LastName,
+                EnrollmentStatus = row.EnrollmentStatus,
+                IsResit = row.IsResit,
+                AssignmentId = assignment?.Id,
+                AssessorId = assignment?.AssessorId,
+                EmployeeNumber = candidate?.Assessor.EmployeeNumber,
+                AssessorFirstName = candidate?.Assessor.FirstName,
+                AssessorLastName = candidate?.Assessor.LastName,
+                IsCertified = candidate?.Assessor.IsCertified,
+                IsQualified = candidate?.IsQualified,
+                StartedAt = assignment?.StartedAt,
+                AssignedBy = assignment?.AssignedBy,
+                Revision = revisions.GetValueOrDefault(row.ParticipationId),
+                HasEligibleCandidate = qualified.Count > (incumbentEligible ? 1 : 0)
+            });
+        }
 
-                StudentNumber = student.StudentNumber,
-                StudentFirstName = student.FirstName,
-                StudentLastName = student.LastName,
-
-                EnrollmentStatus = participation.Status,
-                IsResit = participation.IsResit,
-
-                AssignmentId = assignment == null ? null : assignment.Id,
-                AssessorId = assignment == null ? null : assignment.AssessorId,
-
-                EmployeeNumber = assessor.EmployeeNumber,
-                AssessorFirstName = assessor.FirstName,
-                AssessorLastName = assessor.LastName,
-
-                IsCertified = assessor == null ? null : assessor.IsCertified,
-                IsQualified = qualification == null ? null : qualification.IsQualified,
-
-                StartedAt = assignment == null ? null : assignment.StartedAt,
-                AssignedBy = assignment.AssignedBy,
-
-                Revision = revision == null ? 0 : revision.Revision,
-
-                HasEligibleCandidate = context.AssessorQualifications.Any(q =>
-                    q.AssessmentId == session.AssessmentId &&
-                    q.IsQualified &&
-                    (assignment == null || q.AssessorId != assignment.AssessorId) &&
-                    context.Assessors.Any(a =>
-                        a.AssessorId == q.AssessorId && a.IsCertified)),
-            };
-
-        return await query.ToListAsync(cancellationToken);
+        var qualifications = candidates.Select(c => new QualificationFacts(domainId,
+            new QualificationKey(c.Assessor.AssessorId, assessmentId), c.Assessor.IsCertified, c.IsQualified));
+        var summary = SessionQueries.Summarize(session,
+            active.ToDictionary(a => a.Key, a => a.Value.AssessorId), qualifications.ToDictionary(q => q.Key));
+        return new SessionRoster(summary, items, transfers);
     }
 
-    public async Task<List<OutboxMessage>> GetTransfersAsync(Guid domainId, Guid sessionId, CancellationToken cancellationToken)
-    {
-        var participations = DomainScope.Participations(context, domainId)
-            .Where(x => x.SessionId == sessionId);
-
-        var query =
-            from message in context.OutboxMessages
-            join participation in participations
-                on message.ParticipationId equals participation.ParticipationId
-            join revision in context.AssignmentRevisions
-                on message.ParticipationId equals revision.ParticipationId
-            where message.Revision == revision.Revision
-            select message;
-
-        return await query.AsNoTracking().ToListAsync(cancellationToken);
-    }
-
-    public async Task<Dictionary<Guid, Student>> GetStudentsAsync(Guid domainId, Guid[] participationIds, CancellationToken cancellationToken)
-    {
-        var query =
-            from participation in DomainScope.Participations(context, domainId)
-
-            join student in context.Students
-                on participation.StudentId equals student.StudentId
-
-            where participationIds.Contains(participation.ParticipationId)
-
-            select new
-            {
-                participation.ParticipationId,
-                Student = student
-            };
-
-        return await query
-            .AsNoTracking()
-            .ToDictionaryAsync(x => x.ParticipationId, x => x.Student, cancellationToken);
-    }
+    private Task<List<OutboxMessage>> GetTransfersAsync(Guid[] ids, CancellationToken token) =>
+        (from message in context.OutboxMessages
+         join revision in context.AssignmentRevisions
+             on message.ParticipationId equals revision.ParticipationId
+         where ids.Contains(message.ParticipationId) && message.Revision == revision.Revision
+         select message).AsNoTracking().ToListAsync(token);
 }

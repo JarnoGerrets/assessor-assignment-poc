@@ -15,11 +15,6 @@ namespace AssessorAssignment.Infrastructure.Persistence.Configuration
 
             builder.Property(x => x.Revision)
                 .IsConcurrencyToken();
-
-            builder.HasOne<Participation>()
-                .WithOne()
-                .HasForeignKey<AssignmentRevision>(x => x.ParticipationId)
-                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

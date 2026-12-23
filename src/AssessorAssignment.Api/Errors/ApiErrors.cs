@@ -1,7 +1,18 @@
-﻿namespace AssessorAssignment.Api.Errors;
+using AssessorAssignment.Infrastructure.Sources;
+
+namespace AssessorAssignment.Api.Errors;
 
 public static class ApiErrors
 {
+    public static IResult SourceFailureResult(SourceFailure failure) => failure switch
+    {
+        SourceFailure.NotFound or SourceFailure.Forbidden => ResourceNotFound(),
+        SourceFailure.Unavailable => Results.Json(CreateError("sourceUnavailable", "A source is unavailable."), statusCode: 503),
+        SourceFailure.Timeout => Results.Json(CreateError("sourceTimeout", "A source timed out."), statusCode: 504),
+        SourceFailure.InconsistentData => Results.Json(CreateError("inconsistentSourceData", "Source data is inconsistent."), statusCode: 502),
+        _ => Results.Json(CreateError("invalidSourceResponse", "A source request failed."), statusCode: 502)
+    };
+
     public static IResult InvalidRequest()
     {
         return BadRequest("invalidRequest", "One or more request parameters are invalid.");

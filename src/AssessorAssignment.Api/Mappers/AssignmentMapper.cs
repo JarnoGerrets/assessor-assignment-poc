@@ -1,8 +1,8 @@
-﻿using AssessorAssignment.Api.Access;
+using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Requests;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Infrastructure.Assignments.Models;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
+using AssessorAssignment.Contracts.Sources;
 
 namespace AssessorAssignment.Api.Mappers;
 
@@ -118,13 +118,13 @@ public static class AssignmentMapper
         };
     }
 
-    public static StudentRef? MapStudent(Student? student)
+    public static StudentRef? MapStudent(ParticipationFacts? participation)
     {
-        if (student is null)
+        if (participation?.Student is not { } student)
             return null;
 
         var displayName = $"{student.FirstName} {student.LastName}".Trim();
 
-        return new StudentRef(student.StudentId, student.StudentNumber, displayName);
+        return new StudentRef(participation.StudentId, student.StudentNumber, displayName);
     }
 }

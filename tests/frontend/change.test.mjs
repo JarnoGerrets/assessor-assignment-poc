@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createContext } from '../../src/AssessorAssignment.Api/wwwroot/js/context.js';
 import { createClient, createExampleAdapter, createHttpAdapter } from '../../src/AssessorAssignment.Api/wwwroot/js/client.js';
 import { actionAvailability, createParticipantSelection } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
+import { loadChangeCandidates } from '../../src/AssessorAssignment.Api/wwwroot/js/change.js';
 
 const fixture = async name => JSON.parse(await readFile(new URL(`../../docs/examples/${name}.json`, import.meta.url)));
 const { items: users } = await fixture('users-response');
@@ -75,6 +76,50 @@ function exampleClient() {
     Response.json(await fixture(path.split('/').at(-1).replace('.json', ''))) }) });
   return { context, client };
 }
+
+test('one session GET supplies all selected candidates, matched by participation and checked against every revision', async () => {
+  const context = createContext();
+  context.switchUser(users[0]);
+  const selection = Array.from({ length: 300 }, (_, revision) => ({
+    sessionId, participationId: crypto.randomUUID(), revision,
+    activeAssignment: { assignmentId: crypto.randomUUID(), assessor: revision ? alex : blair },
+  }));
+  const snapshots = selection.map(row => ({
+    participationId: row.participationId, purpose: 'correct', currentRevision: row.revision,
+    activeAssignmentId: row.activeAssignment.assignmentId, items: [alex, blair, casey], totalCount: 3,
+  })).reverse();
+  const calls = [];
+  const client = createClient({ context, adapter: createHttpAdapter({ fetchImpl: async (path, options) => {
+    calls.push({ path, ...options });
+    return Response.json({ items: snapshots, totalCount: snapshots.length });
+  } }) });
+  assert.deepEqual(await loadChangeCandidates(client, selection, 'correct'), [casey]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, `/api/sessions/${sessionId}/candidates?purpose=correct`);
+  assert.equal(calls[0].method, 'GET');
+  assert.equal(calls[0].headers.get('X-Demo-User-Id'), users[0].userId);
+  snapshots[0].currentRevision++;
+  await assert.rejects(loadChangeCandidates(client, selection, 'correct'), /toewijzing is gewijzigd/);
+  snapshots.shift();
+  await assert.rejects(loadChangeCandidates(client, selection, 'correct'), /Ongeldige kandidatenlijst/);
+  snapshots.push(snapshots[0]);
+  await assert.rejects(loadChangeCandidates(client, selection, 'correct'), /Ongeldige kandidatenlijst/);
+});
+
+test('session candidates in example mode respect scope and only intersect the selected subset', async () => {
+  const { context, client } = exampleClient();
+  await client.assign([alex, blair, casey].map((assessor, i) => assignment(baseline.items[i], assessor)));
+  const { items } = await client.getParticipations(sessionId);
+  const group = await client.getSessionCandidates(sessionId, 'replace');
+  assert.equal(group.totalCount, items.length);
+  assert.deepEqual(group.items, await Promise.all(items.map(row => client.getCandidates(row.participationId, 'replace'))));
+  assert.deepEqual(await loadChangeCandidates(client, items.slice(0, 3), 'replace'), []);
+  assert.deepEqual(await loadChangeCandidates(client, items.slice(0, 2), 'replace'), [casey]);
+  assert.deepEqual(await loadChangeCandidates(client, [items[0]], 'replace'), [blair, casey]);
+  await assert.rejects(client.getSessionCandidates(sessionId, 'assign'), { status: 400 });
+  context.switchUser(users[1]);
+  await assert.rejects(client.getSessionCandidates(sessionId, 'correct'), { status: 404 });
+});
 
 test('example state keeps S03, S06 and S08 consistent through every change, including history and audit', async () => {
   const { client } = exampleClient();

@@ -1,5 +1,5 @@
-﻿using AssessorAssignment.Api.Access;
-using AssessorAssignment.Contracts.Enums;
+using AssessorAssignment.Api.Access;
+using AssessorAssignment.Contracts.Sources;
 using AssessorAssignment.Infrastructure.Queries.Models;
 using System.Text.Json;
 
@@ -60,8 +60,8 @@ public sealed record SessionResponse
 
         return session.Type switch
         {
-            AssessmentType.Scheduled => session.StartsAt.HasValue && !session.Deadline.HasValue,
-            AssessmentType.Submission => session.Deadline.HasValue && !session.StartsAt.HasValue,
+            SessionType.Scheduled => session.StartsAt.HasValue && !session.Deadline.HasValue,
+            SessionType.Submission => session.Deadline.HasValue && !session.StartsAt.HasValue,
             _ => false
         };
     }

@@ -1,5 +1,4 @@
 ﻿using AssessorAssignment.Domain.Models;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -34,15 +33,7 @@ namespace AssessorAssignment.Infrastructure.Persistence.Configuration
                 .IsUnique()
                 .HasFilter("\"EndedAt\" IS NULL");
 
-            builder.HasOne<Participation>()
-                .WithMany()
-                .HasForeignKey(x => x.ParticipationId)
-                .OnDelete(DeleteBehavior.Restrict);
-
-            builder.HasOne<Assessor>()
-                .WithMany()
-                .HasForeignKey(x => x.AssessorId)
-                .OnDelete(DeleteBehavior.Restrict);
+            builder.HasIndex(x => x.AssessorId);
         }
     }
 }

@@ -184,7 +184,7 @@ export async function loadParticipants({ client, context, signal, exampleTools =
   const status = field('Status', node('select'), 'participant-status');
   for (const [value, label] of [['', 'Alle statussen'], ['notAssigned', 'Zonder toewijzing'], ['assigned', 'Toegewezen'], ['withdrawn', 'Uitgetekend']]) status.append(new Option(label, value));
   const assessor = field('Beoordelaar', node('select'), 'participant-assessor'); assessor.append(new Option('Alle beoordelaars', ''));
-  const assessors = new Map(items.filter(row => row.activeAssignment?.assessor).map(row => [row.activeAssignment.assessor.assessorId, row.activeAssignment.assessor.displayName]));
+  const assessors = new Map(items.filter(row => row.activeAssignment?.assessor?.assessorId).map(row => [row.activeAssignment.assessor.assessorId, row.activeAssignment.assessor.displayName]));
   for (const [id, name] of [...assessors].sort((a, b) => a[1].localeCompare(b[1], 'nl'))) assessor.append(new Option(name, id));
   const reset = node('button', 'Wissen'); reset.type = 'reset'; form.append(reset); container.append(form);
   const toolbar = node('div', undefined, 'participant-toolbar');

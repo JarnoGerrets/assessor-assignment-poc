@@ -1,16 +1,15 @@
 ﻿using AssessorAssignment.Api.Access;
+using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Enums;
-using AssessorAssignment.Infrastructure.Persistence;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
-using AssessorAssignment.Infrastructure.Queries;
-using AssessorAssignment.Tests.Infrastructure;
-using Microsoft.EntityFrameworkCore;
+using System.Net;
+using System.Net.Http.Json;
 
 namespace AssessorAssignment.Tests.Api;
 
 public sealed class ScopeTests : IAsyncLifetime
 {
-    private readonly TestDatabase _database = new();
+    private readonly TestApi _api = new();
+    private HttpClient _client = null!;
 
     private readonly DemoUser _technology = DemoUserDirectory.GetAll()
         .Single(user => user.Domain.Name == "Technology");
@@ -24,11 +23,9 @@ public sealed class ScopeTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        await using var context = _database.CreateContext();
+        _client = await _api.StartAsync();
 
-        await context.Database.MigrateAsync();
-
-        context.Students.Add(new Student
+        _api.Sources.Students.Add(new Student
         {
             StudentId = _studentId,
             StudentNumber = "S100001",
@@ -36,77 +33,73 @@ public sealed class ScopeTests : IAsyncLifetime
             LastName = "Student"
         });
 
-        AddDomainData(context, _technology, _technologySessionId);
-        AddDomainData(context, _business, _businessSessionId);
-
-        await context.SaveChangesAsync();
+        AddDomainData(_technology, _technologySessionId);
+        AddDomainData(_business, _businessSessionId);
+        SetUser(_technology);
     }
 
-    public Task DisposeAsync()
+    private void SetUser(DemoUser user)
     {
-        _database.Dispose();
+        _client.DefaultRequestHeaders.Remove("X-Demo-User-Id");
+        _client.DefaultRequestHeaders.Add("X-Demo-User-Id", user.UserId.ToString());
+    }
 
-        return Task.CompletedTask;
+    public async Task DisposeAsync()
+    {
+        _client.Dispose();
+        await _api.DisposeAsync();
     }
 
     [Fact]
     public async Task Sessions_ValidDomain_ReturnsOnlyOwnSessions()
     {
-        await using var context = _database.CreateContext();
-
-        var sessions = await DomainScope.Sessions(context, _technology.Domain.DomainId)
-            .ToListAsync();
-
-        var session = Assert.Single(sessions);
-
+        var sessions = await _client.GetFromJsonAsync<SessionsResponse>("/api/sessions");
+        var session = Assert.Single(sessions!.Items);
         Assert.Equal(_technologySessionId, session.SessionId);
+        Assert.Equal($"/api/domains/{_technology.Domain.DomainId}/sessions", Assert.Single(_api.Sources.Paths));
     }
 
     [Fact]
-    public async Task Sessions_OtherDomainSession_ReturnsNull()
+    public async Task Sessions_OtherDomainSession_ReturnsNotFound()
     {
-        await using var context = _database.CreateContext();
-
-        var session = await DomainScope.Sessions(context, _technology.Domain.DomainId)
-            .SingleOrDefaultAsync(session => session.SessionId == _businessSessionId);
-
-        Assert.Null(session);
+        using var response = await _client.GetAsync($"/api/sessions/{_businessSessionId}/participations");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal($"/api/domains/{_technology.Domain.DomainId}/sessions/{_businessSessionId}", Assert.Single(_api.Sources.Paths));
     }
 
     [Fact]
     public async Task Participations_SameStudentInMultipleDomains_ReturnsOnlyOwnParticipations()
     {
-        await using var context = _database.CreateContext();
+        var technology = await _client.GetFromJsonAsync<ParticipationsResponse>($"/api/sessions/{_technologySessionId}/participations");
+        var technologyParticipation = Assert.Single(technology!.Items);
 
-        var technologyParticipations = await DomainScope.Participations(context, _technology.Domain.DomainId)
-            .ToListAsync();
-
-        var businessParticipations = await DomainScope.Participations(context, _business.Domain.DomainId)
-            .ToListAsync();
-
-        var technologyParticipation = Assert.Single(technologyParticipations);
-        var businessParticipation = Assert.Single(businessParticipations);
+        SetUser(_business);
+        var business = await _client.GetFromJsonAsync<ParticipationsResponse>($"/api/sessions/{_businessSessionId}/participations");
+        var businessParticipation = Assert.Single(business!.Items);
 
         Assert.Equal(_studentId, technologyParticipation.StudentId);
         Assert.Equal(_studentId, businessParticipation.StudentId);
-
         Assert.Equal(_technologySessionId, technologyParticipation.SessionId);
         Assert.Equal(_businessSessionId, businessParticipation.SessionId);
-
         Assert.NotEqual(technologyParticipation.ParticipationId, businessParticipation.ParticipationId);
+
+        using var foreign = await _client.GetAsync($"/api/participations/{technologyParticipation.ParticipationId}/candidates");
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        using var forged = await _client.GetAsync($"/api/sessions?domainId={_technology.Domain.DomainId}");
+        Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
     }
 
-    private void AddDomainData(AssignmentDbContext context, DemoUser user, Guid sessionId)
+    private void AddDomainData(DemoUser user, Guid sessionId)
     {
         var assessmentId = Guid.NewGuid();
 
-        context.EducationalDomains.Add(new EducationalDomain
+        _api.Sources.EducationalDomains.Add(new EducationalDomain
         {
             DomainId = user.Domain.DomainId,
             Name = user.Domain.Name
         });
 
-        context.Assessments.Add(new Assessment
+        _api.Sources.Assessments.Add(new Assessment
         {
             AssessmentId = assessmentId,
             DomainId = user.Domain.DomainId,
@@ -114,15 +107,16 @@ public sealed class ScopeTests : IAsyncLifetime
             Name = $"Test {user.Domain.Name}"
         });
 
-        context.AssessmentSessions.Add(new AssessmentSession
+        _api.Sources.AssessmentSessions.Add(new AssessmentSession
         {
             SessionId = sessionId,
             AssessmentId = assessmentId,
             Type = AssessmentType.Scheduled,
-            Status = AssessmentSessionStatus.Scheduled
+            Status = AssessmentSessionStatus.Scheduled,
+            StartsAt = DateTimeOffset.UtcNow.AddDays(1)
         });
 
-        context.Participations.Add(new Participation
+        _api.Sources.Participations.Add(new Participation
         {
             ParticipationId = Guid.NewGuid(),
             StudentId = _studentId,

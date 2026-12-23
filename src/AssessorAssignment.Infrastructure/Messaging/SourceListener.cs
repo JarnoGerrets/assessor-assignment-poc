@@ -28,8 +28,7 @@ public abstract class SourceListener<THandler>(string topic, ServiceBusClient cl
         var db = scope.ServiceProvider.GetRequiredService<AssignmentDbContext>();
         if (!await db.Database.CanConnectAsync(cancellationToken) ||
             (await db.Database.GetPendingMigrationsAsync(cancellationToken)).Any())
-            throw new InvalidOperationException("Initialise the assignment database with all EF migrations before starting source listeners. Coordinate database startup with Bas.");
-        await scope.ServiceProvider.GetRequiredService<THandler>().RecoverAsync(cancellationToken);
+            throw new InvalidOperationException("Initialise the assignment database with all EF migrations before starting source listeners.");
         await base.StartAsync(cancellationToken);
     }
 
@@ -43,7 +42,11 @@ public abstract class SourceListener<THandler>(string topic, ServiceBusClient cl
             {
                 await scope.ServiceProvider.GetRequiredService<THandler>().HandleAsync(
                     args.Message.Body.ToString(),
-                    ct => args.CompleteMessageAsync(args.Message, ct),
+                    async ct =>
+                    {
+                        await args.CompleteMessageAsync(args.Message, ct);
+                        logger.LogInformation("Completed {Topic} message {MessageId}", topic, args.Message.MessageId);
+                    },
                     (reason, ct) => args.DeadLetterMessageAsync(args.Message, "InvalidSourceEvent", reason, ct),
                     args.CancellationToken);
             }
@@ -52,7 +55,11 @@ public abstract class SourceListener<THandler>(string topic, ServiceBusClient cl
                 // Avoid logging exception messages that may contain SQL parameters or payloads.
                 logger.LogError("Source event processing failed: MessageId={MessageId}, Subject={Subject}, FailureType={FailureType}",
                     args.Message.MessageId, args.Message.Subject, ex.GetType().Name);
-                throw; // SDK abandons/retries; never complete an uncommitted outcome.
+                // Leave settlement failures to the SDK. A lost lock after commit is safe on replay.
+                if (ex is ServiceBusException) throw;
+                var delay = TimeSpan.FromSeconds(Math.Min(16, 1 << Math.Min(args.Message.DeliveryCount, 4)));
+                await Task.Delay(delay, args.CancellationToken);
+                await args.AbandonMessageAsync(args.Message, cancellationToken: args.CancellationToken);
             }
         };
         processor.ProcessErrorAsync += args =>

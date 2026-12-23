@@ -7,6 +7,11 @@ function node(tag, text, className) {
   return element;
 }
 
+export function sameCandidates(previous, next) {
+  return previous?.length === next.length && next.every((item, index) =>
+    item.assessorId === previous[index].assessorId && item.displayName === previous[index].displayName);
+}
+
 export function assignmentDialog({ title, titleId, session, confirmText, destructive = false }) {
   const dialog = node('dialog', '', 'assignment-dialog');
   dialog.setAttribute('aria-labelledby', titleId);
@@ -23,7 +28,26 @@ export function assignmentDialog({ title, titleId, session, confirmText, destruc
   const status = node('p', '', 'assignment-dialog-status');
   status.setAttribute('role', 'status');
   status.tabIndex = -1;
-  content.append(fields, status);
+  const review = node('label', '', 'notice warning assignment-review');
+  const accept = node('input');
+  accept.type = 'checkbox';
+  accept.className = 'review-change';
+  const explanation = node('span');
+  explanation.setAttribute('role', 'status');
+  review.append(accept, explanation);
+  review.hidden = true;
+  content.append(review, fields, status);
+  const conflict = message => {
+    review.hidden = false;
+    accept.checked = false;
+    explanation.textContent = ' ' + message + ' Ik heb de actuele situatie gecontroleerd.';
+    content.scrollTop = 0;
+  };
+  dialog.updateSession = current => {
+    heading.querySelector('.assignment-dialog-assessment').textContent =
+      [current.assessment?.code, current.assessment?.name].filter(Boolean).join(' – ');
+    heading.querySelector('.hint').textContent = sessionTime(current);
+  };
   const actions = node('div', '', 'assignment-dialog-actions');
   const cancel = node('button', 'Annuleren');
   cancel.type = 'button';
@@ -33,7 +57,7 @@ export function assignmentDialog({ title, titleId, session, confirmText, destruc
   actions.append(cancel, confirm);
   form.append(content, actions);
   dialog.append(heading, form);
-  return { dialog, form, fields, status, cancel, confirm };
+  return { dialog, form, fields, status, cancel, confirm, conflict, accept, reviewed: () => review.hidden || accept.checked };
 }
 
 export function assignmentPerson(participation) {

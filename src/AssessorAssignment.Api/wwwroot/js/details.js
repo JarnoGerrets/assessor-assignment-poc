@@ -1,3 +1,4 @@
+import { preserveView } from './live.js';
 import { changeAvailability, openParticipationChange } from './change.js';
 import { backButton, detailFact, errorState } from './components.js';
 import { sessionTime } from './moments.js';
@@ -75,9 +76,13 @@ function historyContent(history, participation, onRetry) {
   return [errorState(new Error('De toewijzingshistorie en het wijzigingsoverzicht zijn niet beschikbaar.'), onRetry)];
 }
 
-export async function loadDetails({ client, context, sessionId, participationId, onBack, onRetry, onResult }) {
+export async function loadDetails(options) {
+  const { client, context, sessionId, participationId, onBack, onRetry, onResult, rosterDetails } = options;
   const scope = context.capture();
-  const detail = await client.getParticipation(participationId).catch(() => null);
+  // Phase 3 exposes the current relationship through S03. Keep the example history flow independent.
+  const roster = rosterDetails ? await client.getParticipations(sessionId) : null;
+  const detail = roster ? { session: roster.session, participation: roster.items.find(row => row.participationId === participationId) }
+    : await client.getParticipation(participationId).catch(() => null);
   scope.assertCurrent();
 
   const screen = node('section', undefined, 'participation-details');
@@ -146,6 +151,23 @@ export async function loadDetails({ client, context, sessionId, participationId,
   }
   if (controls.childElementCount) current.append(controls);
   screen.append(current);
+
+  if (rosterDetails) {
+    screen.append(node('p', 'Historie en wijzigingsoverzicht zijn nog niet beschikbaar via de centrale API.', 'hint'));
+    screen.refreshLive = async () => {
+      const next = await loadDetails(options);
+      scope.assertCurrent();
+      if (!screen.isConnected) return;
+      const dialog = document.querySelector('dialog[open]');
+      if (dialog?.dataset.submitted) return;
+      if (!next.roster) throw new Error('De deelname is niet meer beschikbaar.');
+      preserveView(screen, () => screen.replaceWith(next));
+      options.onReplace(next);
+      await dialog?.refreshLive?.(next.roster);
+    };
+    screen.roster = roster;
+    return screen;
+  }
 
   const pending = node('p', 'Toewijzingshistorie en wijzigingsoverzicht laden…', 'hint');
   pending.setAttribute('role', 'status');

@@ -1,11 +1,9 @@
-﻿using AssessorAssignment.Api.Access;
+using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Errors;
 using AssessorAssignment.Api.Filters;
 using AssessorAssignment.Api.Mappers;
 using AssessorAssignment.Api.Responses;
-using AssessorAssignment.Contracts.Enums;
-using AssessorAssignment.Domain.Enums;
-using AssessorAssignment.Domain.Services;
+using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Queries;
 using AssessorAssignment.Infrastructure.Queries.Models;
 
@@ -15,57 +13,47 @@ public static class ParticipationEndpoints
 {
     public static IEndpointRouteBuilder MapParticipationEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet("/api/participations/{participationId}", GetDetailsAsync)
+            .AddEndpointFilter<DemoUserFilter>()
+            .AddEndpointFilter<SourceFailureFilter>();
+
         endpoints.MapGet("/api/sessions/{sessionId}/participations", GetParticipationsAsync)
             .AddEndpointFilter<DemoUserFilter>()
-            .AddEndpointFilter<DatabaseSnapshotFilter>();
+            .AddEndpointFilter<SourceFailureFilter>();
 
         endpoints.MapGet("/api/participations/{participationId}/candidates", GetCandidatesAsync)
             .AddEndpointFilter<DemoUserFilter>()
-            .AddEndpointFilter<DatabaseSnapshotFilter>();
+            .AddEndpointFilter<SourceFailureFilter>();
 
-        endpoints.MapGet("/api/participations/{participationId}", GetDetailsAsync)
+        endpoints.MapGet("/api/sessions/{sessionId}/candidates", GetSessionCandidatesAsync)
             .AddEndpointFilter<DemoUserFilter>()
-            .AddEndpointFilter<DatabaseSnapshotFilter>();
+            .AddEndpointFilter<SourceFailureFilter>();
 
         return endpoints;
     }
 
-    private static async Task<IResult> GetDetailsAsync(string participationId, HttpContext context,
-        SessionQueries sessionQueries, ParticipationQueries participationQueries, CancellationToken cancellationToken)
+    private static async Task<IResult> GetDetailsAsync(string participationId, HttpContext context, ParticipationQueries queries, CancellationToken cancellationToken)
     {
         if (!Guid.TryParseExact(participationId, "D", out var id) || id == Guid.Empty || context.Request.Query.Count > 0)
             return ApiErrors.InvalidRequest();
 
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
-        var domainId = user.Domain.DomainId;
         var asOf = DateTimeOffset.UtcNow;
-        var sessionId = await participationQueries.GetSessionIdAsync(domainId, id, cancellationToken);
+        var roster = await queries.GetRosterForParticipationAsync(user.Domain.DomainId, id, cancellationToken);
+        var row = roster.Items.SingleOrDefault(x => x.ParticipationId == id);
 
-        if (sessionId is null)
+        if (row is null)
             return ApiErrors.ResourceNotFound();
 
-        var sessions = await sessionQueries.GetSessionsAsync(domainId, cancellationToken);
-        var session = sessions.SingleOrDefault(x => x.SessionId == sessionId.Value);
+        var message = roster.Transfers.Where(x => x.ParticipationId == id).MaxBy(x => x.CreatedAt);
+        var actions = ParticipationMapper.GetAvailableActions(row, roster.Session.Status);
+        var transfer = ParticipationMapper.MapTransfer(row, message);
+        var details = ParticipationMapper.Map(row, actions, transfer);
 
-        if (session is null)
-            return ApiErrors.ResourceNotFound();
-
-        var rows = await participationQueries.GetParticipationsAsync(domainId, sessionId.Value, cancellationToken, id);
-        var participation = rows.SingleOrDefault();
-
-        if (participation is null)
-            return ApiErrors.ResourceNotFound();
-
-        var transfers = await participationQueries.GetTransfersAsync(domainId, sessionId.Value, cancellationToken, id);
-        var message = transfers.OrderByDescending(x => x.CreatedAt).FirstOrDefault();
-        var actions = ParticipationMapper.GetAvailableActions(participation, session.Status);
-        var transfer = ParticipationMapper.MapTransfer(participation, message);
-        var item = ParticipationMapper.Map(participation, actions, transfer);
-
-        return Results.Ok(new DetailsResponse(SessionResponse.From(session), item, asOf));
+        return Results.Ok(new DetailsResponse(SessionResponse.From(roster.Session), details, asOf));
     }
 
-    private static async Task<IResult> GetParticipationsAsync(string sessionId, HttpContext context, SessionQueries sessionQueries, ParticipationQueries participationQueries, CancellationToken cancellationToken)
+    private static async Task<IResult> GetParticipationsAsync(string sessionId, HttpContext context, ParticipationQueries participationQueries, CancellationToken cancellationToken)
     {
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
         var domainId = user.Domain.DomainId;
@@ -79,22 +67,13 @@ public static class ParticipationEndpoints
 
         var asOf = DateTimeOffset.UtcNow;
 
-        var sessions = await sessionQueries.GetSessionsAsync(domainId, cancellationToken);
-
-        var session = sessions.FirstOrDefault(x => x.SessionId == parsedSessionId);
-
-        if (session is null)
-            return ApiErrors.ResourceNotFound();
-
-        var participations = await participationQueries.GetParticipationsAsync(domainId, parsedSessionId, cancellationToken);
-
-        var transfers = await participationQueries.GetTransfersAsync(domainId, parsedSessionId, cancellationToken);
-
-        var transferLookup = transfers
+        var roster = await participationQueries.GetParticipationsAsync(domainId, parsedSessionId, cancellationToken);
+        var session = roster.Session;
+        var transferLookup = roster.Transfers
             .GroupBy(x => x.ParticipationId)
             .ToDictionary(x => x.Key, x => x.OrderByDescending(m => m.CreatedAt).First());
 
-        var items = participations.Select(participation =>
+        var items = roster.Items.Select(participation =>
         {
             transferLookup.TryGetValue(participation.ParticipationId, out var message);
 
@@ -165,7 +144,7 @@ public static class ParticipationEndpoints
         return true;
     }
 
-    private static async Task<IResult> GetCandidatesAsync(string participationId, HttpContext context, CandidateQueries queries, AssignmentEligibilityService eligibilityService, CancellationToken cancellationToken)
+    private static async Task<IResult> GetCandidatesAsync(string participationId, HttpContext context, CandidateQueries queries, AssignmentValidator validator, CancellationToken cancellationToken)
     {
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
         var filters = context.Request.Query;
@@ -185,34 +164,46 @@ public static class ParticipationEndpoints
 
         var participation = await queries.GetContextAsync(user.Domain.DomainId, parsedParticipationId, cancellationToken);
 
-        if (participation is null)
-            return ApiErrors.ResourceNotFound();
+        var unavailableReason = GetUnavailableReason(participation, purpose, validator);
 
-        var unavailableReason = GetUnavailableReason(participation, purpose, eligibilityService);
+        var candidates = unavailableReason is null
+            ? await queries.GetCandidatesAsync(participation, cancellationToken)
+            : [];
 
-        var items = new List<AssessorRef>();
-
-        if (unavailableReason is null)
-        {
-            var candidates = await queries.GetCandidatesAsync(participation, cancellationToken);
-
-            items = candidates
-                .Select(x => new AssessorRef(x.AssessorId, x.EmployeeNumber, x.DisplayName))
-                .ToList();
-        }
-
-        return Results.Ok(new CandidatesResponse
-        {
-            ParticipationId = participation.ParticipationId,
-            Purpose = purpose,
-            CurrentRevision = participation.Revision,
-            ActiveAssignmentId = participation.ActiveAssignmentId,
-            Items = items,
-            UnavailableReason = unavailableReason
-        });
+        return Results.Ok(MapCandidates(participation, purpose, unavailableReason, candidates));
     }
 
-    private static string? GetUnavailableReason(CandidateContext participation, string purpose, AssignmentEligibilityService eligibilityService)
+    private static async Task<IResult> GetSessionCandidatesAsync(string sessionId, HttpContext context,
+        CandidateQueries queries, AssignmentValidator validator, CancellationToken token)
+    {
+        var user = (DemoUser)context.Items[typeof(DemoUser)]!;
+        var filters = context.Request.Query;
+        var purpose = filters["purpose"].ToString();
+        if (!Guid.TryParseExact(sessionId, "D", out var id) || id == Guid.Empty ||
+            filters.Count != 1 || purpose is not ("replace" or "correct"))
+            return ApiErrors.InvalidRequest();
+
+        var (contexts, eligible) = await queries.GetSessionCandidatesAsync(user.Domain.DomainId, id, token);
+        var items = contexts.Select(row => MapCandidates(row, purpose, GetUnavailableReason(row, purpose, validator),
+            eligible.Where(c => c.AssessorId != row.CurrentAssessorId))).ToList();
+
+        return Results.Ok(new { items, totalCount = items.Count });
+    }
+
+    private static CandidatesResponse MapCandidates(CandidateContext row, string purpose,
+        string? reason, IEnumerable<CandidateOverview> candidates) => new()
+    {
+        ParticipationId = row.Participation.ParticipationId,
+        Purpose = purpose,
+        CurrentRevision = row.Revision,
+        ActiveAssignmentId = row.ActiveAssignmentId,
+        Items = reason is null
+            ? candidates.Select(c => new AssessorRef(c.AssessorId, c.EmployeeNumber, c.DisplayName)).ToList()
+            : [],
+        UnavailableReason = reason
+    };
+
+    private static string? GetUnavailableReason(CandidateContext participation, string purpose, AssignmentValidator validator)
     {
         if (purpose == "assign" && participation.ActiveAssignmentId.HasValue)
             return "assignmentAlreadyExists";
@@ -220,27 +211,6 @@ public static class ParticipationEndpoints
         if (purpose != "assign" && !participation.ActiveAssignmentId.HasValue)
             return "noActiveAssignment";
 
-        if (!participation.StudentExists || !Enum.IsDefined(participation.EnrollmentStatus))
-            return "missingSourceData";
-
-        var sessionStatus = participation.SessionStatus switch
-        {
-            AssessmentSessionStatus.Scheduled => SessionStatus.Scheduled,
-            AssessmentSessionStatus.Completed => SessionStatus.Completed,
-            AssessmentSessionStatus.Cancelled => SessionStatus.Cancelled,
-            _ => SessionStatus.Unknown
-        };
-
-        var result = eligibilityService.ValidateParticipation(
-            participation.EnrollmentStatus == EnrollmentStatus.Enrolled, sessionStatus);
-
-        return result switch
-        {
-            AssignmentEligibilityResult.Eligible => null,
-            AssignmentEligibilityResult.NotEnrolled => "participationNotEnrolled",
-            AssignmentEligibilityResult.SessionCancelled => "sessionCancelled",
-            AssignmentEligibilityResult.SessionCompleted => "sessionCompleted",
-            _ => "missingSourceData"
-        };
+        return validator.ValidateParticipation(participation.Participation);
     }
 }

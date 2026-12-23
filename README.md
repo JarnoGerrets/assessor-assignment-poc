@@ -1,6 +1,72 @@
 # Assessor Assignment — Proof of Concept
 
-## Getting Started
+The central .NET 10 API owns assessor assignments, history, revisions, audit and the transactional outbox. The two mock systems own external facts. The browser uses the central API. All example data is synthetic.
+
+```mermaid
+flowchart LR
+    UI[Browser] -->|HTTP| API[Central API]
+    API -->|SignalR change hints by domain| UI
+    API -->|Scoped HTTP| S[StudentPublisher]
+    API -->|Scoped HTTP| A[AssessorPublisher]
+    S -->|student-events| L[Central listeners]
+    A -->|assessor-events| L
+    L -->|Recheck via HTTP| S
+    L -->|Recheck via HTTP| A
+    L --> W[Assignment writer]
+    API --> W
+    W -->|One transaction per change| D[(MariaDB assignments, revisions, audit, outbox)]
+    D -.->|Pending dispatcher #36| T[assignment-events]
+    T --> C[AssessmentConsumer]
+    C --> F[assignment-feedback]
+    F -.->|Pending listener #38| API
+```
+
+[Phase 5](docs/phase-5.md) moves the four operational tables to MariaDB 11.4 with InnoDB. Independent participations can commit concurrently. See the [SQLite cutover](docs/phase-5.md#controlled-cutover) before starting with existing data.
+
+[Phase 4](docs/phase-4.md) adds live updates to the existing screens. Open the same assessment session in two Technology windows to see changes. The browser rereads authorized data over HTTP after a relevant signal, reconnect or return to a tab. [Session filtering](docs/phase-4.md#external-changes) keeps unrelated rosters and the overview idle on student name changes. Local writes stay live without Service Bus. External notifications require both publishers and the listeners to use the same broker.
+
+Solid arrows show implemented flows. Dashed arrows mark open work. [Phase 3](docs/phase-3.md) explains processing, migration safety, test evidence and the remaining integration work. See the [HTTP source contracts](docs/source-apis.md), [central routes](docs/http-api.md) and [first assignment walkthrough](docs/demo/first-run.md).
+
+## Start from PowerShell
+
+Run `.\setup.ps1` once with Docker Desktop running. This prepares both database services, starts the existing emulator and builds and tests the project. Later, use `docker compose -f infrastructure/docker-compose.yml up -d --wait` to restart the development services. For HTTP only you can start just `mariadb` by appending its name to that command. No local MariaDB installation is required.
+
+Use three windows at the repository root. Start the sources first. **Choose the messaging mode before starting any process.** For HTTP only, run the following in each window.
+
+```powershell
+Remove-Item Env:SERVICE_BUS_CONNECTION_STRING -ErrorAction SilentlyContinue
+```
+
+For events, follow the [emulator instructions](docs/service-bus-setup.md). Set the emulator connection in **all three** windows.
+
+```powershell
+$env:SERVICE_BUS_CONNECTION_STRING = 'Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;'
+```
+
+Window 1 runs the student source.
+
+```powershell
+dotnet run --project .\mocks\StudentPublisher -- serve
+```
+
+Window 2 runs the assessor source.
+
+```powershell
+dotnet run --project .\mocks\AssessorPublisher -- serve
+```
+
+Window 3 loads the ignored local configuration. Development applies EF migrations to the selected MariaDB schema. The named volume retains existing data.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:5181/health
+Invoke-RestMethod http://127.0.0.1:5182/health
+. .\infrastructure\database.ps1
+dotnet run --project .\src\AssessorAssignment.Api --launch-profile http
+```
+
+Open [the application](http://localhost:5140/) and select Demo Technology. To restart the API on the same database, repeat only the last command in window 3. No initial publication is required. With messaging enabled, try the [targeted mutations](docs/demo/mutations.md) from a fourth shell. Without messaging, reads and manual commands function, outbox entries remain pending and automatic revalidation is offline.
+
+## Development setup
 
 This guide describes how to configure the local development
 environment on a Windows machine from scratch.
@@ -119,8 +185,8 @@ The automated setup performs the following operations:
 - Generates local development credentials when required.
 - Creates the local environment configuration.
 - Preserves existing local credentials.
-- Starts the Docker infrastructure.
-- Verifies service bus readiness.
+- Starts MariaDB development and test containers on loopback ports 3315 and 3316, plus the emulator and SQL Server.
+- Verifies database and service bus readiness.
 - Configures the local emulator connection string.
 - Restores NuGet dependencies.
 - Builds the .NET solution.
@@ -132,39 +198,9 @@ The environment is ready when the script reports:
 Development environment ready.
 ```
 
-### 6. Publish Synthetic Source Data
+### 6. Verify messaging
 
-Execute the following commands from the same PowerShell
-session used to run the setup script:
-
-```powershell
-dotnet run --project mocks/StudentPublisher
-dotnet run --project mocks/AssessorPublisher
-```
-
-Expected publication results:
-
-| Publisher | Events |
-|---|---:|
-| StudentPublisher | 900 |
-| AssessorPublisher | 100 |
-| Total | 1,000 |
-
-### 7. Stop the Development Environment
-
-To stop the local infrastructure:
-
-```powershell
-docker compose -f infrastructure/docker-compose.yml stop
-```
-
-To start the environment again, execute the setup script.
-
-### 8. Troubleshooting and Documentation
-
-- [Service Bus Setup Guide](docs/service-bus-setup.md)
-- [Shared Message Contracts](docs/message-contracts.md)
-- [Synthetic Demonstration Dataset](docs/synthetic-dataset.md)
+Run the three hosts as described above. Use [the isolated broker test](docs/service-bus-setup.md) for a full fixture replay. Stop only your own processes with Ctrl+C. See the emulator guide before shutting down a shared development environment.
 
 Official installation documentation:
 
@@ -194,64 +230,14 @@ assessors and individual assessment participations.
 - Event-driven communication with external systems.
 - Domain-based data access.
 
-## Current Development Status
-
-The technical foundation and simulated source applications
-are operational. Development of the central application
-has not yet started.
-
-| Component | Status |
-|---|---|
-| Repository and branch protection | Configured |
-| Continuous Integration | Operational |
-| .NET solution structure | Established |
-| Azure Service Bus Emulator | Operational |
-| Docker Compose infrastructure | Operational |
-| Shared message contracts | Implemented |
-| Synthetic demonstration dataset | Implemented |
-| StudentPublisher | Operational |
-| AssessorPublisher | Operational |
-| AssessmentConsumer | In development |
-| Processing feedback infrastructure | Configured |
-| Central application database | Planned |
-| Central application backend | Planned |
-| Central application frontend | Planned |
-| Continuous Delivery | Planned |
-
-## Architecture
-
-The proof of concept follows an event-driven architecture.
-
-```mermaid
-flowchart TD
-    SP[StudentPublisher]
-    AP[AssessorPublisher]
-    SB[Azure Service Bus]
-    POC[Central Assessor Assignment Application]
-    AC[AssessmentConsumer]
-
-    SP -->|Student and assessment events| SB
-    AP -->|Assessor and qualification events| SB
-    SB -->|External source data| POC
-    POC -->|Assignment state changes| SB
-    SB -->|Assignment events| AC
-    AC -->|Processing feedback| SB
-    SB -->|Processing results| POC
-```
-
-The central application is responsible for assessor
-assignments. Student, assessor, assessment and qualification
-data remain externally managed.
-
-The simulated applications exist solely to support
-development, integration testing and demonstration.
-
 ## Technology Stack
 
 | Technology | Purpose |
 |---|---|
 | C# / .NET 10 LTS | Application development |
+| MariaDB 11.4 / EF Core 10 | Assignment history, audit, revisions and outbox |
 | ASP.NET Core | Web applications and APIs |
+| SignalR | Domain-scoped screen updates with a locally pinned JavaScript client |
 | Azure Service Bus Emulator | Asynchronous messaging |
 | Microsoft SQL Server 2022 | Service bus internal storage |
 | Docker | Local infrastructure |
@@ -280,7 +266,9 @@ assessor-assignment-poc/
 │   ├── AssessorAssignment.Domain/
 │   └── AssessorAssignment.Infrastructure/
 ├── tests/
-│   └── AssessorAssignment.Tests/
+│   ├── AssessorAssignment.Tests/
+│   └── frontend/
+├── tools/
 ├── AssessorAssignment.sln
 ├── global.json
 └── README.md
@@ -304,68 +292,6 @@ dataset containing exclusively synthetic information.
 
 The dataset includes mixed regular/resit sessions, cross-domain participation, a completed session, withdrawn students, unqualified assessors and uncertified assessors.
 
-## Getting Started
-
-### Prerequisites
-
-- Git
-- Stable .NET 10 SDK
-- Docker Desktop
-- Docker Compose
-
-### Build and Test
-
-From the repository root:
-
-```powershell
-dotnet restore
-dotnet build --configuration Release
-dotnet test --configuration Release --no-build
-```
-
-### Start Local Infrastructure
-
-```powershell
-cd infrastructure
-Copy-Item .env.example .env
-```
-
-Configure the local environment file with the required
-development settings before starting the containers.
-
-```powershell
-docker compose up -d
-docker compose ps
-```
-
-Verify service bus readiness:
-
-```powershell
-Invoke-WebRequest http://localhost:5300/health
-```
-
-The health endpoint should return HTTP 200.
-
-### Publish Synthetic Source Data
-
-Return to the repository root and configure the local
-emulator connection string as described in the
-Service Bus Setup Guide.
-
-Run both simulated source applications:
-
-```powershell
-dotnet run --project mocks/StudentPublisher
-dotnet run --project mocks/AssessorPublisher
-```
-
-The publishers generate 900 student and assessment
-events and 100 assessor and qualification events.
-
-Student and assessor source ingestion are implemented. Initialise the SQLite database
-before starting the listeners; see [Student listener](docs/student-listener.md) and
-[Assessor listener and isolated validation](docs/assessor-listener.md).
-
 ## Messaging Infrastructure
 
 | Topic | Subscription |
@@ -383,20 +309,21 @@ been validated against production OOAPI schemas.
 
 ## Automated Testing
 
-The latest verified local test run contains:
+Run the .NET suite, frontend tests and central HTTP example checks from the repository root.
+The source integration tests start two local Kestrel servers on dynamic loopback ports.
+Node.js 24 and Python 3 are needed for the frontend and example checks respectively.
 
-| Test category | Tests |
-|---|---:|
-| Message contract tests | 7 |
-| Synthetic dataset integrity tests | 13 |
-| Total | 20 |
+```powershell
+. .\infrastructure\database.ps1
+docker compose -f infrastructure/docker-compose.mariadb-test.yml up -d --wait
+dotnet build -c Release
+dotnet test -c Release --no-build
+python tools/validate_phase2.py
+node --test tests/frontend/*.test.mjs
+.\tools\Validate-HttpContract.ps1
+```
 
-All twenty tests passed during the latest verified
-local execution.
-
-These tests currently validate technical behaviour
-and dataset integrity, rather than the functional
-acceptance criteria of the central application.
+See [phase 5](docs/phase-5.md) for controlled concurrency, migration, restart and performance checks. See [phase 4 reproduction](docs/phase-4.md#reproduction) for the real three-context Chromium test, browser dependency and isolated Service Bus checks.
 
 ## Development Workflow
 
@@ -421,6 +348,7 @@ configuration.
 
 ## Technical Documentation
 
+- [MariaDB, concurrency and SQLite cutover](docs/phase-5.md)
 - [Frontend foundation and isolated preview (POC-03)](docs/frontend.md)
 - [Service Bus Setup Guide](docs/service-bus-setup.md)
 - [Shared Message Contracts](docs/message-contracts.md)
@@ -436,12 +364,12 @@ configuration.
 - [x] Generate deterministic synthetic data
 - [x] Implement simulated source applications
 - [ ] Complete the simulated receiving application
-- [ ] Implement runtime source mutations
-- [ ] Finalise technical architecture
-- [ ] Implement central application database
+- [x] Implement runtime source mutations
+- [x] Separate HTTP source ownership and event-driven revalidation
+- [x] Implement central application database
 - [ ] Implement central application backend
 - [ ] Implement central application frontend
-- [ ] Implement functional and integration tests
+- [x] Implement functional and integration tests for the assignment and revalidation workflows
 - [ ] Configure Continuous Delivery
 - [ ] Validate the proof of concept
 

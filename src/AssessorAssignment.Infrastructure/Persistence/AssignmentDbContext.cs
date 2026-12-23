@@ -1,4 +1,4 @@
-﻿using AssessorAssignment.Domain.Models;
+using AssessorAssignment.Domain.Models;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,18 +7,18 @@ namespace AssessorAssignment.Infrastructure.Persistence
     public sealed class AssignmentDbContext(DbContextOptions<AssignmentDbContext> options) : DbContext(options)
     {
         public DbSet<Assignment> Assignments => Set<Assignment>();
-        public DbSet<EducationalDomain> EducationalDomains => Set<EducationalDomain>();
-        public DbSet<Student> Students => Set<Student>();
-        public DbSet<Assessor> Assessors => Set<Assessor>();
-        public DbSet<Assessment> Assessments => Set<Assessment>();
-        public DbSet<AssessmentSession> AssessmentSessions => Set<AssessmentSession>();
-        public DbSet<Participation> Participations => Set<Participation>();
-        public DbSet<AssessorQualification> AssessorQualifications => Set<AssessorQualification>();
         public DbSet<AssignmentAuditLog> AssignmentAuditLogs => Set<AssignmentAuditLog>();
         public DbSet<AssignmentRevision> AssignmentRevisions => Set<AssignmentRevision>();
         public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
-        public DbSet<SourceEvent> SourceEvents => Set<SourceEvent>();
-        public DbSet<SourceEventPosition> SourceEventPositions => Set<SourceEventPosition>();
+
+        // Preserve the seventh fractional digit, including on imported SQLite rows.
+        protected override void ConfigureConventions(ModelConfigurationBuilder builder)
+        {
+            builder.Properties<DateTimeOffset>().HaveConversion<UtcTicks>();
+        }
+
+        private sealed class UtcTicks() : Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTimeOffset, long>(
+            value => value.UtcTicks, ticks => new DateTimeOffset(ticks, TimeSpan.Zero));
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

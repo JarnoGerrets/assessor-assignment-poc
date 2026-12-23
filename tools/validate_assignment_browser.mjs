@@ -523,12 +523,17 @@ try {
         Response.json({ message: 'Deelnemers tijdelijk niet bereikbaar.' }, { status: 503 }) : Response.json(group);
       const url = new URL(path, location.origin);
       const id = url.pathname.split('/')[3];
-      const row = group.items.find(item => item.participationId === id);
-      const optionsList = changeFixtures['candidates-response'].items.slice(0, id === group.items[1].participationId ? 2 : 3);
-      const candidate = { participationId: id, purpose: url.searchParams.get('purpose') ?? 'assign', items: optionsList,
-        totalCount: optionsList.length, unavailableReason: null, currentRevision: row.revision,
-        activeAssignmentId: candidateMode === 'changed' ? crypto.randomUUID() : row.activeAssignment?.assignmentId ?? null };
-      candidateReads.push({ path, signal: options.signal });
+      const snapshot = row => {
+        const optionsList = changeFixtures['candidates-response'].items.slice(0, row === group.items[1] ? 2 : 3);
+        return { participationId: row.participationId, purpose: url.searchParams.get('purpose') ?? 'assign', items: optionsList,
+          totalCount: optionsList.length, unavailableReason: row.enrollmentStatus === 'withdrawn' ? 'participationNotEnrolled' : null,
+          currentRevision: row.revision,
+          activeAssignmentId: candidateMode === 'changed' ? crypto.randomUUID() : row.activeAssignment?.assignmentId ?? null };
+      };
+      const candidate = url.pathname.startsWith('/api/sessions/')
+        ? { items: group.items.map(snapshot).reverse(), totalCount: group.items.length }
+        : snapshot(group.items.find(item => item.participationId === id));
+      candidateReads.push({ path, method: options.method, signal: options.signal });
       if (candidateMode === 'delayed') return new Promise(resolve => { window.finishCandidates = () => resolve(Response.json(candidate)); });
       return Response.json(candidate);
     } }) });
@@ -555,8 +560,12 @@ try {
   await chooseType('replace');
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 2`);
   assert.equal(await evaluate(`document.querySelectorAll('.change-participations input:checked').length`), 3);
+  const groupRead = ['GET', `/api/sessions/${await evaluate('group.session.sessionId')}/candidates?purpose=replace`];
+  const candidateRequests = () => evaluate('candidateReads.map(read => [read.method, read.path])');
+  assert.deepEqual(await candidateRequests(), [groupRead]);
   await evaluate(`document.querySelectorAll('.change-participations input')[2].click()`);
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 2`);
+  assert.deepEqual(await candidateRequests(), [groupRead, groupRead]);
   await chooseCandidate();
   await changeReason('  Beschikbaarheid gewijzigd.  ');
   await screenshot('s05-explicit-subset.png');
@@ -605,6 +614,8 @@ try {
   await waitFor(`document.querySelector('#change-assessor')?.options.length === 2`);
   assert.equal(await evaluate(`document.querySelector('.change-participations li').dataset.participationId`),
     await evaluate(`group.items[1].participationId`));
+  assert.deepEqual(await candidateRequests(), [groupRead, groupRead,
+    ['GET', `/api/participations/${await evaluate('group.items[1].participationId')}/candidates?purpose=replace`]]);
   assert.equal(await evaluate(`httpChanges.length`), 1);
   await key('Escape', 'Escape', 27);
   await waitFor(`!document.querySelector('dialog')`);
@@ -723,11 +734,11 @@ try {
           assessor: { ...base.activeAssignment.assessor, displayName: 'Christiaan van Vollenhoven-van Leeuwen' } } };
     });
     const items = changeFixtures['candidates-response'].items;
-    const client = { getCandidates: async (id, purpose) => {
-      const row = participations.find(item => item.participationId === id);
-      return { participationId: id, purpose, items, totalCount: items.length, currentRevision: row.revision,
-        activeAssignmentId: row.activeAssignment.assignmentId };
-    } };
+    const client = { getSessionCandidates: async (sessionId, purpose) => ({
+      items: participations.map(row => ({ participationId: row.participationId, purpose, items,
+        totalCount: items.length, currentRevision: row.revision, activeAssignmentId: row.activeAssignment.assignmentId })),
+      totalCount: participations.length,
+    }) };
     openAssignmentChange({ client, context: groupApp.context, session: group.session, participations, kind: 'change' });
   })()`);
   await chooseType('replace');

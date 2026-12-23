@@ -1,33 +1,69 @@
-﻿using AssessorAssignment.Api.Endpoints;
+using AssessorAssignment.Api.Endpoints;
 using AssessorAssignment.Domain.Services;
 using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Queries;
+using AssessorAssignment.Infrastructure.Sources;
 using AssessorAssignment.Tests.Infrastructure;
+using AssessorAssignment.Tests.Sources;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace AssessorAssignment.Tests.Api;
 
-public sealed class TestApi : IAsyncDisposable
+internal sealed class RecordingQueue : IScreenChangeQueue
+{
+    internal readonly List<ScreenChange> Items = [];
+    internal bool Fail { get; set; }
+    public void Enqueue(ScreenChange change)
+    {
+        if (Fail) throw new IOException();
+        lock (Items) Items.Add(change);
+    }
+}
+
+public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
 {
     private readonly TestDatabase _database = new();
     private WebApplication? _app;
+    internal WriteAttempts Counter { get; } = new();
+    internal IInterceptor[] Interceptors { get; set; } = [];
+    internal RecordingQueue Notifications { get; } = new();
+    internal TestSources Sources { get; } = new();
     public Func<Task>? BeforeAssignment { get; set; }
 
     public async Task<HttpClient> StartAsync()
     {
         var builder = WebApplication.CreateBuilder();
 
+        builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
 
-        builder.Services.AddScoped(_ => _database.CreateContext());
+        builder.Services.AddSingleton<ILogger<AssignmentWriter>>(Counter);
+        builder.Services.AddScoped(_ => _database.CreateContext([Counter, .. Interceptors]));
+        if (hosts is null)
+        {
+            builder.Services.AddScoped(sp => Sources.CreateClient(sp.GetRequiredService<AssignmentDbContext>()));
+            builder.Services.AddScoped<IStudentSource, StudentSourceClient>();
+            builder.Services.AddScoped<IAssessorSource, AssessorSourceClient>();
+        }
+        else
+        {
+            builder.Services.AddScoped(_ => hosts.Services.GetRequiredService<IStudentSource>());
+            builder.Services.AddScoped(_ => hosts.Services.GetRequiredService<IAssessorSource>());
+        }
         builder.Services.AddScoped<SessionQueries>();
         builder.Services.AddScoped<ParticipationQueries>();
         builder.Services.AddScoped<CandidateQueries>();
         builder.Services.AddScoped<AssignmentEligibilityService>();
+        builder.Services.AddSingleton(new RevalidationDomains([AssessorAssignment.Api.Access.DemoUserDirectory.GetAll()[0].Domain.DomainId]));
+        builder.Services.AddScoped<AssignmentRevalidation>();
+        builder.Services.AddSingleton<IScreenChangeQueue>(Notifications);
+        builder.Services.AddSingleton<ScreenChanges>();
         builder.Services.AddScoped<AssignmentWriter>();
         builder.Services.AddScoped<AssignmentValidator>();
         builder.Services.AddScoped<HistoryQueries>();
@@ -57,6 +93,8 @@ public sealed class TestApi : IAsyncDisposable
 
         return _app.GetTestClient();
     }
+
+    internal AsyncServiceScope Scope() => _app!.Services.CreateAsyncScope();
 
     public AssignmentDbContext CreateContext()
     {

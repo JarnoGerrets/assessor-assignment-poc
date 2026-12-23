@@ -802,6 +802,11 @@ try {
     incomplete.session.sourceInformation = 'incomplete'; incomplete.session.readiness = 'unavailable';
     incomplete.session.enrolledParticipantCount = null; incomplete.session.validAssignmentCount = null; incomplete.session.missingAssignmentCount = null;
     incomplete.items[0].student = null; incomplete.items[0].assignmentValidity = 'unavailable'; incomplete.items[0].availableActions = [];
+    const assigned = incomplete.items[1];
+    assigned.activeAssignment = { ...mixedParticipants.items[0].activeAssignment, participationId: assigned.participationId,
+      assessor: { assessorId: null, employeeNumber: null, displayName: 'Beoordelaar niet meer beschikbaar' } };
+    assigned.assignmentValidity = 'unavailable';
+    assigned.availableActions = ['replace', 'correct', 'terminate'];
     participantRequests[3].resolve(Response.json(incomplete));
   }`);
   await waitFor(`!!document.querySelector('.participants tbody')`);
@@ -809,6 +814,8 @@ try {
   assert.equal(await evaluate(`document.querySelector('.participant-meta progress') === null`), true);
   assert.equal(await evaluate(`document.querySelector('.participant-meta .assignment-progress .tone-warning').textContent`), 'Brongegevens onbeschikbaar');
   assert.match(await evaluate(`document.querySelector('.participants tbody').textContent`), /Brongegevens ontbreken/);
+  assert.match(await evaluate(`document.querySelector('.participants tbody').textContent`), /Beoordelaar niet meer beschikbaar/);
+  assert.equal(await evaluate(`document.querySelector('#participant-assessor').options.length`), 1);
   await screenshot('s03-incomplete-source.png');
   for (const [width, height] of [[1366, 768], [1920, 1080]]) {
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });

@@ -1,4 +1,5 @@
-﻿using AssessorAssignment.Api.Access;
+using AssessorAssignment.Api.Filters;
+using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Errors;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Infrastructure.Queries;
@@ -10,7 +11,8 @@ public static class SessionEndpoints
     public static IEndpointRouteBuilder MapSessionEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/sessions", GetSessionsAsync)
-            .AddEndpointFilter<DemoUserFilter>();
+            .AddEndpointFilter<DemoUserFilter>()
+            .AddEndpointFilter<SourceFailureFilter>();
 
         return endpoints;
     }

@@ -1,3 +1,3 @@
-﻿namespace AssessorAssignment.Api.Responses;
+namespace AssessorAssignment.Api.Responses;
 
-public sealed record AssessorRef(Guid AssessorId, string EmployeeNumber, string DisplayName);
+public sealed record AssessorRef(Guid? AssessorId, string? EmployeeNumber, string DisplayName);

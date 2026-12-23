@@ -1,8 +1,8 @@
-﻿using AssessorAssignment.Api.Access;
+using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Requests;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Infrastructure.Assignments.Models;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
+using AssessorAssignment.Contracts.Sources;
 
 namespace AssessorAssignment.Api.Mappers;
 
@@ -103,6 +103,7 @@ public static class AssignmentMapper
         {
             "resourceNotFound" => "Resource not found.",
             "missingSourceData" => "Required source data is missing.",
+            "temporaryWriteConflict" => "Concurrent processing prevented the change. Retry this participation.",
             "revisionConflict" => "The participation has changed. Refresh and try again.",
             "assignmentAlreadyExists" => "An active assignment already exists.",
             "participationNotEnrolled" => "The student is no longer enrolled.",
@@ -118,13 +119,13 @@ public static class AssignmentMapper
         };
     }
 
-    public static StudentRef? MapStudent(Student? student)
+    public static StudentRef? MapStudent(ParticipationFacts? participation)
     {
-        if (student is null)
+        if (participation?.Student is not { } student)
             return null;
 
         var displayName = $"{student.FirstName} {student.LastName}".Trim();
 
-        return new StudentRef(student.StudentId, student.StudentNumber, displayName);
+        return new StudentRef(participation.StudentId, student.StudentNumber, displayName);
     }
 }

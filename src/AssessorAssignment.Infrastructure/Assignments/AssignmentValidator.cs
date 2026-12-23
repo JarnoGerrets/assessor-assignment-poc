@@ -1,113 +1,92 @@
-﻿using AssessorAssignment.Contracts.Enums;
+using AssessorAssignment.Contracts.Sources;
 using AssessorAssignment.Domain.Enums;
 using AssessorAssignment.Domain.Models;
 using AssessorAssignment.Domain.Services;
 using AssessorAssignment.Infrastructure.Assignments.Models;
-using AssessorAssignment.Infrastructure.Queries;
 using AssessorAssignment.Infrastructure.Queries.Models;
 
 namespace AssessorAssignment.Infrastructure.Assignments;
 
-public sealed class AssignmentValidator(CandidateQueries candidateQueries, AssignmentEligibilityService eligibilityService)
+public sealed class AssignmentValidator(AssignmentEligibilityService eligibility)
 {
-    public async Task<string?> ValidateAsync(AssignmentCommand command, CandidateContext? participation, CancellationToken cancellationToken)
+    public string? ValidateParticipation(ParticipationFacts facts)
     {
-        if (participation is null)
-            return "resourceNotFound";
-
-        if (!participation.StudentExists || !Enum.IsDefined(participation.EnrollmentStatus))
+        if (facts.Student is null)
             return "missingSourceData";
 
-        if (!Enum.IsDefined(participation.SessionStatus))
+        return ErrorCode(eligibility.ValidateParticipation(
+            facts.EnrollmentStatus == EnrollmentState.Enrolled, Status(facts.SessionStatus)));
+    }
+
+    internal string? ValidateSource(ParticipationFacts facts, QualificationFacts? candidate, bool terminating)
+    {
+        if (facts.Student is null || !Enum.IsDefined(facts.EnrollmentStatus) || !Enum.IsDefined(facts.SessionStatus))
             return "missingSourceData";
 
-        if (participation.Revision != command.ExpectedRevision)
-            return "revisionConflict";
-
-        return command switch
-        {
-            CreateAssignmentCommand create => await ValidateCreateAsync(create, participation, cancellationToken),
-            ReplaceAssignmentCommand replace => await ValidateReplaceAsync(replace, participation, cancellationToken),
-            TerminateAssignmentCommand terminate => ValidateTerminate(terminate, participation),
-            _ => throw new ArgumentOutOfRangeException(nameof(command))
-        };
-    }
-
-    private async Task<string?> ValidateCreateAsync(CreateAssignmentCommand command, CandidateContext participation, CancellationToken cancellationToken)
-    {
-        if (participation.ActiveAssignmentId.HasValue && participation.CurrentAssessorId != command.AssessorId)
-            return "assignmentAlreadyExists";
-
-        return await ValidateCandidateAsync(command.AssessorId, participation, cancellationToken);
-    }
-
-    private async Task<string?> ValidateReplaceAsync(ReplaceAssignmentCommand command, CandidateContext participation, CancellationToken cancellationToken)
-    {
-        var error = ValidateActiveAssignment(participation, command.ExpectedActiveAssignmentId, command.Reason);
-
-        if (error is not null)
-            return error;
-
-        if (participation.CurrentAssessorId == command.ReplacementAssessorId)
-            return "invalidReplacementCandidate";
-
-        return await ValidateCandidateAsync(command.ReplacementAssessorId, participation, cancellationToken);
-    }
-
-    private static string? ValidateTerminate(TerminateAssignmentCommand command, CandidateContext participation)
-    {
-        return ValidateActiveAssignment(participation, command.ExpectedActiveAssignmentId, command.Reason);
-    }
-
-    private static string? ValidateActiveAssignment(CandidateContext participation, Guid expectedAssignmentId, string reason)
-    {
-        if (!participation.ActiveAssignmentId.HasValue)
-            return "noActiveAssignment";
-
-        if (participation.ActiveAssignmentId != expectedAssignmentId)
-            return "revisionConflict";
-
-        if (string.IsNullOrWhiteSpace(reason))
-            return "missingTerminationReason";
-
-        return null;
-    }
-
-    private async Task<string?> ValidateCandidateAsync(Guid assessorId, CandidateContext participation, CancellationToken cancellationToken)
-    {
-        var candidate = await candidateQueries.GetEligibilityAsync(participation.AssessmentId, assessorId, cancellationToken);
+        if (terminating)
+            return null;
 
         if (candidate is null)
             return "assessorNotFound";
 
-        var sessionStatus = participation.SessionStatus switch
+        return ErrorCode(eligibility.Validate(new AssignmentEligibilityContext
         {
-            AssessmentSessionStatus.Scheduled => SessionStatus.Scheduled,
-            AssessmentSessionStatus.Completed => SessionStatus.Completed,
-            AssessmentSessionStatus.Cancelled => SessionStatus.Cancelled,
-            _ => SessionStatus.Unknown
-        };
-
-        var context = new AssignmentEligibilityContext
-        {
-            IsEnrolled = participation.EnrollmentStatus == EnrollmentStatus.Enrolled,
-            SessionStatus = sessionStatus,
+            IsEnrolled = facts.EnrollmentStatus == EnrollmentState.Enrolled,
+            SessionStatus = Status(facts.SessionStatus),
             IsCertified = candidate.IsCertified,
-            IsQualifiedForAssessment = candidate.IsQualifiedForAssessment,
+            IsQualifiedForAssessment = candidate.IsQualified == true,
             HasActiveAssignment = false
-        };
-
-        var result = eligibilityService.Validate(context);
-
-        return result switch
-        {
-            AssignmentEligibilityResult.Eligible => null,
-            AssignmentEligibilityResult.NotEnrolled => "participationNotEnrolled",
-            AssignmentEligibilityResult.SessionCancelled => "sessionCancelled",
-            AssignmentEligibilityResult.SessionCompleted => "sessionCompleted",
-            AssignmentEligibilityResult.AssessorNotCertified => "assessorNotCertified",
-            AssignmentEligibilityResult.AssessorNotQualified => "assessorNotQualified",
-            _ => "missingSourceData"
-        };
+        }));
     }
+
+    // Preserve public error precedence, including conflicts before candidate rejection.
+    internal static string? ValidateLocal(AssignmentCommand command, CandidateContext current, string? sourceError)
+    {
+        if (sourceError == "missingSourceData")
+            return sourceError;
+
+        if (current.Revision != command.ExpectedRevision)
+            return "revisionConflict";
+
+        if (command is CreateAssignmentCommand create)
+            return current.ActiveAssignmentId.HasValue && current.CurrentAssessorId != create.AssessorId
+                ? "assignmentAlreadyExists" : sourceError;
+
+        var (expected, reason) = command switch
+        {
+            ReplaceAssignmentCommand replace => (replace.ExpectedActiveAssignmentId, replace.Reason),
+            TerminateAssignmentCommand terminate => (terminate.ExpectedActiveAssignmentId, terminate.Reason),
+            _ => throw new ArgumentOutOfRangeException(nameof(command))
+        };
+
+        if (!current.ActiveAssignmentId.HasValue)
+            return "noActiveAssignment";
+        if (current.ActiveAssignmentId != expected)
+            return "revisionConflict";
+        if (string.IsNullOrWhiteSpace(reason))
+            return "missingTerminationReason";
+        if (command is ReplaceAssignmentCommand change && current.CurrentAssessorId == change.ReplacementAssessorId)
+            return "invalidReplacementCandidate";
+
+        return sourceError;
+    }
+
+    private static SessionStatus Status(SessionState state) => state switch
+    {
+        SessionState.Scheduled => SessionStatus.Scheduled,
+        SessionState.Completed => SessionStatus.Completed,
+        SessionState.Cancelled => SessionStatus.Cancelled,
+        _ => SessionStatus.Unknown
+    };
+
+    private static string? ErrorCode(AssignmentEligibilityResult result) => result switch
+    {
+        AssignmentEligibilityResult.Eligible => null,
+        AssignmentEligibilityResult.NotEnrolled => "participationNotEnrolled",
+        AssignmentEligibilityResult.SessionCancelled => "sessionCancelled",
+        AssignmentEligibilityResult.SessionCompleted => "sessionCompleted",
+        AssignmentEligibilityResult.AssessorNotCertified => "assessorNotCertified",
+        AssignmentEligibilityResult.AssessorNotQualified => "assessorNotQualified",
+        _ => "missingSourceData"
+    };
 }

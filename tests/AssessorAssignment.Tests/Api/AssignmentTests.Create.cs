@@ -1,10 +1,9 @@
-﻿using AssessorAssignment.Api.Access;
+using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Common;
 using AssessorAssignment.Contracts.Enums;
 using AssessorAssignment.Contracts.Outgoing;
 using AssessorAssignment.Domain.Enums;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Net.Http.Json;
@@ -27,17 +26,17 @@ public sealed partial class AssignmentTests : IAsyncLifetime
     private readonly Guid _assessorId = Guid.NewGuid();
     private readonly Guid _participationId = Guid.NewGuid();
 
-    private async Task SeedAsync()
+    private void Seed()
     {
-        await using var context = _api.CreateContext();
+        var sources = _api.Sources;
 
-        context.EducationalDomains.Add(new EducationalDomain
+        sources.EducationalDomains.Add(new EducationalDomain
         {
             DomainId = _technology.Domain.DomainId,
             Name = _technology.Domain.Name
         });
 
-        context.Assessments.Add(new Assessment
+        sources.Assessments.Add(new Assessment
         {
             AssessmentId = _assessmentId,
             DomainId = _technology.Domain.DomainId,
@@ -45,7 +44,7 @@ public sealed partial class AssignmentTests : IAsyncLifetime
             Name = "Software Engineering"
         });
 
-        context.AssessmentSessions.Add(new AssessmentSession
+        sources.AssessmentSessions.Add(new AssessmentSession
         {
             SessionId = _sessionId,
             AssessmentId = _assessmentId,
@@ -54,7 +53,7 @@ public sealed partial class AssignmentTests : IAsyncLifetime
             StartsAt = DateTimeOffset.UtcNow.AddDays(1)
         });
 
-        context.Students.Add(new Student
+        sources.Students.Add(new Student
         {
             StudentId = _studentId,
             StudentNumber = "S001",
@@ -62,7 +61,7 @@ public sealed partial class AssignmentTests : IAsyncLifetime
             LastName = "Student"
         });
 
-        context.Assessors.Add(new Assessor
+        sources.Assessors.Add(new Assessor
         {
             AssessorId = _assessorId,
             EmployeeNumber = "A001",
@@ -71,22 +70,20 @@ public sealed partial class AssignmentTests : IAsyncLifetime
             IsCertified = true
         });
 
-        context.AssessorQualifications.Add(new AssessorQualification
+        sources.AssessorQualifications.Add(new AssessorQualification
         {
             AssessorId = _assessorId,
             AssessmentId = _assessmentId,
             IsQualified = true
         });
 
-        context.Participations.Add(new Participation
+        sources.Participations.Add(new Participation
         {
             ParticipationId = _participationId,
             StudentId = _studentId,
             SessionId = _sessionId,
             Status = EnrollmentStatus.Enrolled
         });
-
-        await context.SaveChangesAsync();
     }
 
     private async Task<CommandResult> CreateAssignmentAsync(long expectedRevision = 0)
@@ -201,7 +198,7 @@ public sealed partial class AssignmentTests : IAsyncLifetime
     [Fact]
     public async Task Create_ValidAssignment_PersistsAssignmentAuditRevisionAndOutbox()
     {
-        await SeedAsync();
+        Seed();
         SetIdempotencyKey();
 
         var result = await CreateAssignmentAsync();
@@ -253,7 +250,7 @@ public sealed partial class AssignmentTests : IAsyncLifetime
     [Fact]
     public async Task Create_RepeatedRequest_ReturnsRevisionConflictWithoutDuplicates()
     {
-        await SeedAsync();
+        Seed();
         SetIdempotencyKey();
 
         var first = await CreateAssignmentAsync();
@@ -283,17 +280,10 @@ public sealed partial class AssignmentTests : IAsyncLifetime
     [Fact]
     public async Task Create_RevokedQualification_ReturnsFailedWithoutChanges()
     {
-        await SeedAsync();
+        Seed();
         SetIdempotencyKey();
 
-        await using (var context = _api.CreateContext())
-        {
-            var qualification = await context.AssessorQualifications.SingleAsync();
-
-            qualification.IsQualified = false;
-
-            await context.SaveChangesAsync();
-        }
+        _api.Sources.AssessorQualifications.Single().IsQualified = false;
 
         var result = await CreateAssignmentAsync();
 
@@ -314,7 +304,7 @@ public sealed partial class AssignmentTests : IAsyncLifetime
     [Fact]
     public async Task Create_AfterRestart_PreservesAssignmentAndPreventsDuplicates()
     {
-        await SeedAsync();
+        Seed();
         SetIdempotencyKey();
 
         var key = _client.DefaultRequestHeaders.GetValues("Idempotency-Key").Single();
@@ -364,11 +354,12 @@ public sealed partial class AssignmentTests : IAsyncLifetime
     [Fact]
     public async Task Create_OutsideUserDomain_ReturnsResourceNotFoundWithoutChanges()
     {
-        await SeedAsync();
+        Seed();
         SetIdempotencyKey();
 
         var business = DemoUserDirectory.GetAll()
             .Single(x => x.Domain.Name == "Business");
+        _api.Sources.EducationalDomains.Add(new EducationalDomain { DomainId = business.Domain.DomainId, Name = "Business" });
 
         _client.DefaultRequestHeaders.Remove("X-Demo-User-Id");
         _client.DefaultRequestHeaders.Add("X-Demo-User-Id", business.UserId.ToString());
@@ -392,36 +383,32 @@ public sealed partial class AssignmentTests : IAsyncLifetime
     [InlineData(false, "assessorNotFound")]
     public async Task Create_OnlyQualifiedForAnotherAssessment_RespectsDomainVisibility(bool sameDomain, string expectedError)
     {
-        await SeedAsync();
+        Seed();
         SetIdempotencyKey();
 
-        await using (var db = _api.CreateContext())
+        var domainId = _technology.Domain.DomainId;
+        if (!sameDomain)
         {
-            var domainId = _technology.Domain.DomainId;
-            if (!sameDomain)
-            {
-                domainId = DemoUserDirectory.GetAll().Single(u => u.Domain.Name == "Business").Domain.DomainId;
-                db.EducationalDomains.Add(new EducationalDomain { DomainId = domainId, Name = "Business" });
-            }
-
-            var otherId = Guid.NewGuid();
-            db.Assessments.Add(new Assessment
-            {
-                AssessmentId = otherId,
-                DomainId = domainId,
-                Code = "ALT-002",
-                Name = "Other assessment"
-            });
-
-            db.AssessorQualifications.Remove(await db.AssessorQualifications.SingleAsync());
-            db.AssessorQualifications.Add(new AssessorQualification
-            {
-                AssessmentId = otherId,
-                AssessorId = _assessorId,
-                IsQualified = true
-            });
-            await db.SaveChangesAsync();
+            domainId = DemoUserDirectory.GetAll().Single(u => u.Domain.Name == "Business").Domain.DomainId;
+            _api.Sources.EducationalDomains.Add(new EducationalDomain { DomainId = domainId, Name = "Business" });
         }
+
+        var otherId = Guid.NewGuid();
+        _api.Sources.Assessments.Add(new Assessment
+        {
+            AssessmentId = otherId,
+            DomainId = domainId,
+            Code = "ALT-002",
+            Name = "Other assessment"
+        });
+
+        _api.Sources.AssessorQualifications.Clear();
+        _api.Sources.AssessorQualifications.Add(new AssessorQualification
+        {
+            AssessmentId = otherId,
+            AssessorId = _assessorId,
+            IsQualified = true
+        });
 
         var row = Assert.Single((await CreateAssignmentAsync()).Results);
         Assert.Equal("failed", row.Status);
@@ -433,28 +420,27 @@ public sealed partial class AssignmentTests : IAsyncLifetime
     [Fact]
     public async Task Create_OutboxInsertFails_RollsBackAllChanges()
     {
-        await SeedAsync();
+        Seed();
         SetIdempotencyKey();
 
         await using (var db = _api.CreateContext())
         {
             await db.Database.ExecuteSqlRawAsync("""
                 CREATE TRIGGER FailOutbox AFTER INSERT ON OutboxMessages
-                BEGIN
-                    SELECT RAISE(ABORT, 'Forced outbox failure');
-                END;
+                FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Forced outbox failure';
                 """);
         }
 
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => CreateAssignmentAsync());
         Assert.Contains("Forced outbox failure", error.GetBaseException().Message);
+        Assert.Empty(_api.Notifications.Items);
         await AssertNoAssignmentChangesAsync();
     }
 
     [Fact]
     public async Task Create_ConcurrentRequestsAtSameRevision_CommitsExactlyOnce()
     {
-        await SeedAsync();
+        Seed();
         var arrived = 0;
         var bothReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _api.BeforeAssignment = async () =>
@@ -472,6 +458,7 @@ public sealed partial class AssignmentTests : IAsyncLifetime
         var success = Assert.Single(rows, row => row.Status == "processed");
         var conflict = Assert.Single(rows, row => row.Status == "failed");
 
+        Assert.Single(_api.Notifications.Items);
         Assert.Equal("revisionConflict", conflict.ErrorCode);
         Assert.Equal(1L, conflict.CurrentRevision);
         Assert.Equal(success.AssignmentId, conflict.AssignmentId);

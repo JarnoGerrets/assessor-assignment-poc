@@ -30,6 +30,6 @@ AssignmentStateChanged publishes the current individual assignment state and its
 
 ## Limitations
 
-These are synthetic contracts, not verified production OOAPI schemas. Source record versioning, full schema validation, business rules and integration processing remain outstanding. The incoming schema was revised before central implementation; do not mix messages published before and after the revision. Reset the local emulator and republish the dataset. SchemaVersion 1 is the new development baseline, not a backward-compatible production contract.
+These are synthetic contracts, not verified production OOAPI schemas. Version 1 is the development baseline. The [listeners](phase-3.md) validate known events and consult current source facts. Source versioning remains open. The central writer enqueues AssignmentStateChanged. The consumer handles assignment-events and sends assignment-feedback, while the central dispatcher and feedback listener remain open.
 
 The resit indicator describes an individual attempt, not the intended purpose of an empty session. The minimum assessor count per session remains a deferred design decision.

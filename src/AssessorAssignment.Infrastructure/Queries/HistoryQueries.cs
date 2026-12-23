@@ -1,103 +1,58 @@
-﻿using AssessorAssignment.Domain.Models;
+﻿using AssessorAssignment.Contracts.Sources;
 using AssessorAssignment.Infrastructure.Persistence;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 using AssessorAssignment.Infrastructure.Queries.Models;
+using AssessorAssignment.Infrastructure.Sources;
 using Microsoft.EntityFrameworkCore;
 
 namespace AssessorAssignment.Infrastructure.Queries;
 
-public sealed class HistoryQueries(AssignmentDbContext context)
+public sealed class HistoryQueries(AssignmentDbContext context, IStudentSource students, IAssessorSource assessors)
 {
-    public async Task<AssignmentHistory?> GetHistoryAsync(Guid domainId, Guid participationId, CancellationToken cancellationToken)
+    public async Task<AssignmentHistory> GetHistoryAsync(Guid domainId, Guid participationId, CancellationToken token)
     {
-        var query =
-            from participation in DomainScope.Participations(context, domainId)
-            where participation.ParticipationId == participationId
+        var participation = await students.GetParticipationAsync(domainId, participationId, token);
 
-            join student in context.Students
-                on participation.StudentId equals student.StudentId
-                into students
-            from student in students.DefaultIfEmpty()
+        var assignments = context.Assignments.AsNoTracking()
+            .Where(x => x.ParticipationId == participationId);
 
-            join revision in context.AssignmentRevisions
-                on participation.ParticipationId equals revision.ParticipationId
-                into revisions
-            from revision in revisions.DefaultIfEmpty()
+        await using var snapshot = await context.Database.BeginTransactionAsync(token);
 
-            select new
-            {
-                participation.ParticipationId,
-                Student = student,
-                Revision = revision == null ? 0L : revision.Revision
-            };
+        var revision = await context.AssignmentRevisions
+            .Where(x => x.ParticipationId == participationId)
+            .Select(x => x.Revision)
+            .SingleOrDefaultAsync(token);
 
-        var participationContext = await query
-            .AsNoTracking()
-            .SingleOrDefaultAsync(cancellationToken);
+        var history = await assignments
+            .OrderBy(x => x.StartedAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(token);
 
-        if (participationContext is null)
-            return null;
+        var audit = await context.AssignmentAuditLogs.AsNoTracking()
+            .Where(x => assignments.Any(a => a.Id == x.AssignmentId))
+            .OrderBy(x => x.PerformedAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(token);
 
-        var assignments = await GetAssignmentsAsync(participationId, cancellationToken);
-        var audit = await GetAuditAsync(participationId, cancellationToken);
+        await snapshot.CommitAsync(token);
+
+        var ids = history.Select(x => x.AssessorId).Distinct().ToArray();
+        var profiles = await GetProfilesAsync(domainId, ids, token);
 
         return new AssignmentHistory
         {
-            ParticipationId = participationContext.ParticipationId,
-            Student = participationContext.Student,
-            Revision = participationContext.Revision,
-            Assignments = assignments,
+            Participation = participation,
+            Revision = revision,
+            Assignments = history.Select(x => (x, profiles.GetValueOrDefault(x.AssessorId))).ToList(),
             Audit = audit
         };
     }
 
-    private async Task<IReadOnlyList<(Assignment Assignment, Assessor? Assessor)>> GetAssignmentsAsync(Guid participationId, CancellationToken cancellationToken)
+    private async Task<Dictionary<Guid, AssessorFacts>> GetProfilesAsync(Guid domainId, Guid[] ids, CancellationToken token)
     {
-        var query =
-            from assignment in context.Assignments
-            where assignment.ParticipationId == participationId
+        if (ids.Length == 0)
+            return [];
 
-            join assessor in context.Assessors
-                on assignment.AssessorId equals assessor.AssessorId
-                into assessors
-            from assessor in assessors.DefaultIfEmpty()
-
-            select new
-            {
-                Assignment = assignment,
-                Assessor = assessor
-            };
-
-        var assignments = await query
-            .AsNoTracking()
-            .ToListAsync(cancellationToken);
-
-        return assignments
-            .OrderBy(x => x.Assignment.StartedAt)
-            .ThenBy(x => x.Assignment.Id)
-            .Select(x => (x.Assignment, (Assessor?)x.Assessor))
-            .ToList();
-    }
-
-    private async Task<IReadOnlyList<AssignmentAuditLog>> GetAuditAsync(Guid participationId, CancellationToken cancellationToken)
-    {
-        var query =
-            from audit in context.AssignmentAuditLogs
-
-            join assignment in context.Assignments
-                on audit.AssignmentId equals assignment.Id
-
-            where assignment.ParticipationId == participationId
-
-            select audit;
-
-        var auditLogs = await query
-            .AsNoTracking()
-            .ToListAsync(cancellationToken);
-
-        return auditLogs
-            .OrderBy(x => x.PerformedAt)
-            .ThenBy(x => x.Id)
-            .ToList();
+        var reply = await assessors.LookupAssessorsAsync(domainId, ids, token);
+        return reply.Items.ToDictionary(x => x.AssessorId);
     }
 }

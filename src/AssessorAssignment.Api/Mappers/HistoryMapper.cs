@@ -1,4 +1,5 @@
-﻿using AssessorAssignment.Api.Responses;
+﻿using AssessorAssignment.Contracts.Sources;
+using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Domain.Enums;
 using AssessorAssignment.Domain.Models;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
@@ -12,8 +13,8 @@ public static class HistoryMapper
     {
         return new HistoryResponse
         {
-            ParticipationId = history.ParticipationId,
-            Student = AssignmentMapper.MapStudent(history.Student),
+            ParticipationId = history.Participation.ParticipationId,
+            Student = AssignmentMapper.MapStudent(history.Participation),
             Revision = history.Revision,
 
             Assignments = history.Assignments
@@ -26,14 +27,14 @@ public static class HistoryMapper
         };
     }
 
-    private static AssignmentResponse MapAssignment(Assignment assignment, Assessor? assessor)
+    private static AssignmentResponse MapAssignment(Assignment assignment, AssessorFacts? assessor)
     {
         return new AssignmentResponse
         {
             AssignmentId = assignment.Id,
             ParticipationId = assignment.ParticipationId,
 
-            Assessor = MapAssessor(assignment.AssessorId, assessor),
+            Assessor = MapAssessor(assessor),
 
             StartedAt = assignment.StartedAt,
             AssignedBy = ParticipationMapper.MapActor(assignment.AssignedBy),
@@ -47,10 +48,10 @@ public static class HistoryMapper
         };
     }
 
-    private static AssessorRef MapAssessor(Guid assessorId, Assessor? assessor)
+    private static AssessorRef MapAssessor(AssessorFacts? assessor)
     {
         if (assessor is null)
-            return new AssessorRef(assessorId, string.Empty, "Unknown assessor");
+            return new AssessorRef(null, null, "Beoordelaar niet meer beschikbaar");
 
         var displayName = $"{assessor.FirstName} {assessor.LastName}".Trim();
 

@@ -1,6 +1,6 @@
-﻿using AssessorAssignment.Api.Access;
+using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Responses;
-using AssessorAssignment.Contracts.Enums;
+using AssessorAssignment.Contracts.Sources;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
 using AssessorAssignment.Infrastructure.Queries.Models;
 using System.Text.Json;
@@ -46,18 +46,21 @@ public static class ParticipationMapper
         if (participation.AssignmentId is null)
             return null;
 
-        if (participation.AssessorId is null || participation.EmployeeNumber is null ||
+        if (participation.AssessorId is null ||
             participation.StartedAt is null || participation.AssignedBy is null)
             throw new InvalidOperationException("Active assignment data is incomplete.");
 
-        var displayName = $"{participation.AssessorFirstName} {participation.AssessorLastName}".Trim();
+        var assessor = participation.EmployeeNumber is null
+            ? new AssessorRef(null, null, "Beoordelaar niet meer beschikbaar")
+            : new AssessorRef(participation.AssessorId.Value, participation.EmployeeNumber,
+                $"{participation.AssessorFirstName} {participation.AssessorLastName}".Trim());
 
         return new AssignmentResponse
         {
             AssignmentId = participation.AssignmentId.Value,
             ParticipationId = participation.ParticipationId,
 
-            Assessor = new AssessorRef(participation.AssessorId.Value, participation.EmployeeNumber, displayName),
+            Assessor = assessor,
 
             StartedAt = participation.StartedAt.Value,
             AssignedBy = MapActor(participation.AssignedBy)
@@ -85,7 +88,7 @@ public static class ParticipationMapper
         if (participation.AssignmentId is null)
             return "notAssigned";
 
-        if (participation.EnrollmentStatus != EnrollmentStatus.Enrolled)
+        if (participation.EnrollmentStatus != EnrollmentState.Enrolled)
             return "invalid";
 
         if (participation.IsCertified is null || participation.IsQualified is null)
@@ -96,13 +99,13 @@ public static class ParticipationMapper
             : "invalid";
     }
 
-    public static IReadOnlyList<string> GetAvailableActions(ParticipationOverview participation, AssessmentSessionStatus status)
+    public static IReadOnlyList<string> GetAvailableActions(ParticipationOverview participation, SessionState status)
     {
         var actions = new List<string>();
 
-        var canAssign = participation.EnrollmentStatus == EnrollmentStatus.Enrolled
+        var canAssign = participation.EnrollmentStatus == EnrollmentState.Enrolled
             && participation.StudentNumber is not null
-            && status == AssessmentSessionStatus.Scheduled
+            && status == SessionState.Scheduled
             && participation.HasEligibleCandidate;
 
         if (participation.AssignmentId is null)

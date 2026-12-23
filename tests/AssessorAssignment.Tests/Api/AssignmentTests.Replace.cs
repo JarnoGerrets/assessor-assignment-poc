@@ -1,8 +1,7 @@
-﻿using AssessorAssignment.Api.Responses;
+using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Common;
 using AssessorAssignment.Contracts.Outgoing;
 using AssessorAssignment.Domain.Enums;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Net.Http.Json;
@@ -13,11 +12,11 @@ public sealed partial class AssignmentTests
 {
     private readonly Guid _replacementAssessorId = Guid.NewGuid();
 
-    private async Task SeedReplacementAssessorAsync()
+    private void SeedReplacementAssessor()
     {
-        await using var context = _api.CreateContext();
+        var sources = _api.Sources;
 
-        context.Assessors.Add(new Assessor
+        sources.Assessors.Add(new Assessor
         {
             AssessorId = _replacementAssessorId,
             EmployeeNumber = "A002",
@@ -26,19 +25,17 @@ public sealed partial class AssignmentTests
             IsCertified = true
         });
 
-        context.AssessorQualifications.Add(new AssessorQualification
+        sources.AssessorQualifications.Add(new AssessorQualification
         {
             AssessorId = _replacementAssessorId,
             AssessmentId = _assessmentId,
             IsQualified = true
         });
-
-        await context.SaveChangesAsync();
     }
 
     private async Task<Guid> CreateActiveAssignmentAsync()
     {
-        await SeedAsync();
+        Seed();
         SetIdempotencyKey();
 
         var result = await CreateAssignmentAsync();
@@ -84,7 +81,7 @@ public sealed partial class AssignmentTests
     {
         var originalId = await CreateActiveAssignmentAsync();
 
-        await SeedReplacementAssessorAsync();
+        SeedReplacementAssessor();
 
         var result = await ReplaceAssignmentAsync(originalId, _replacementAssessorId, kind);
 
@@ -158,7 +155,7 @@ public sealed partial class AssignmentTests
     {
         var originalId = await CreateActiveAssignmentAsync();
 
-        await SeedReplacementAssessorAsync();
+        SeedReplacementAssessor();
 
         var result = await ReplaceAssignmentAsync(originalId, _replacementAssessorId, expectedRevision: 0);
 
@@ -175,17 +172,9 @@ public sealed partial class AssignmentTests
     {
         var originalId = await CreateActiveAssignmentAsync();
 
-        await SeedReplacementAssessorAsync();
+        SeedReplacementAssessor();
 
-        await using (var context = _api.CreateContext())
-        {
-            var qualification = await context.AssessorQualifications
-                .SingleAsync(x => x.AssessorId == _replacementAssessorId);
-
-            qualification.IsQualified = false;
-
-            await context.SaveChangesAsync();
-        }
+        _api.Sources.AssessorQualifications.Single(x => x.AssessorId == _replacementAssessorId).IsQualified = false;
 
         var result = await ReplaceAssignmentAsync(originalId, _replacementAssessorId);
 
@@ -202,15 +191,13 @@ public sealed partial class AssignmentTests
     {
         var originalId = await CreateActiveAssignmentAsync();
 
-        await SeedReplacementAssessorAsync();
+        SeedReplacementAssessor();
 
         await using (var context = _api.CreateContext())
         {
             await context.Database.ExecuteSqlRawAsync("""
             CREATE TRIGGER FailOutbox AFTER INSERT ON OutboxMessages
-            BEGIN
-                SELECT RAISE(ABORT, 'Forced outbox failure');
-            END;
+            FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Forced outbox failure';
             """);
         }
 

@@ -1,7 +1,6 @@
 ﻿using AssessorAssignment.Api.Access;
 using AssessorAssignment.Contracts.Enums;
 using AssessorAssignment.Domain.Models;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 using System.Net;
 using System.Text.Json;
 
@@ -28,15 +27,15 @@ public sealed class EndpointTests : IAsyncLifetime
 
         _client = await _api.StartAsync();
 
-        await using var context = _api.CreateContext();
+        var sources = _api.Sources;
 
-        context.EducationalDomains.Add(new EducationalDomain
+        sources.EducationalDomains.Add(new EducationalDomain
         {
             DomainId = _technology.Domain.DomainId,
             Name = _technology.Domain.Name
         });
 
-        context.Assessments.Add(new Assessment
+        sources.Assessments.Add(new Assessment
         {
             AssessmentId = _assessmentId,
             DomainId = _technology.Domain.DomainId,
@@ -44,7 +43,7 @@ public sealed class EndpointTests : IAsyncLifetime
             Name = "Software Engineering"
         });
 
-        context.AssessmentSessions.Add(new AssessmentSession
+        sources.AssessmentSessions.Add(new AssessmentSession
         {
             SessionId = _sessionId,
             AssessmentId = _assessmentId,
@@ -52,8 +51,6 @@ public sealed class EndpointTests : IAsyncLifetime
             Status = AssessmentSessionStatus.Scheduled,
             StartsAt = DateTimeOffset.UtcNow.AddDays(1)
         });
-
-        await context.SaveChangesAsync();
     }
 
     public async Task DisposeAsync()
@@ -121,7 +118,7 @@ public sealed class EndpointTests : IAsyncLifetime
     {
         SetUser(_technology);
 
-        await SeedAssessorAsync();
+        SeedAssessor();
 
         var participationId = await AddParticipationAsync("S001", EnrollmentStatus.Enrolled);
 
@@ -150,12 +147,20 @@ public sealed class EndpointTests : IAsyncLifetime
         var action = Assert.Single(participation.GetProperty("availableActions").EnumerateArray());
 
         Assert.Equal("assign", action.GetString());
+        var domain = $"/api/domains/{_technology.Domain.DomainId}";
+        Assert.Equal(new[]
+        {
+            $"{domain}/sessions/{_sessionId}",
+            $"{domain}/sessions/{_sessionId}/participations",
+            $"{domain}/assessments/{_assessmentId}/candidates"
+        }, _api.Sources.Paths);
     }
 
     [Fact]
     public async Task GetParticipations_OtherDomain_ReturnsNotFound()
     {
         SetUser(_business);
+        _api.Sources.EducationalDomains.Add(new EducationalDomain { DomainId = _business.Domain.DomainId, Name = "Business" });
 
         var response = await _client.GetAsync($"/api/sessions/{_sessionId}/participations");
 
@@ -208,11 +213,11 @@ public sealed class EndpointTests : IAsyncLifetime
         Assert.Equal(expectedCode, error.GetProperty("code").GetString());
     }
 
-    private async Task SeedAssessorAsync()
+    private void SeedAssessor()
     {
-        await using var context = _api.CreateContext();
+        var sources = _api.Sources;
 
-        context.Assessors.Add(new Assessor
+        sources.Assessors.Add(new Assessor
         {
             AssessorId = _assessorId,
             EmployeeNumber = "E001",
@@ -221,24 +226,20 @@ public sealed class EndpointTests : IAsyncLifetime
             IsCertified = true
         });
 
-        context.AssessorQualifications.Add(new AssessorQualification
+        sources.AssessorQualifications.Add(new AssessorQualification
         {
             AssessorId = _assessorId,
             AssessmentId = _assessmentId,
             IsQualified = true
         });
-
-        await context.SaveChangesAsync();
     }
 
     private async Task<Guid> AddParticipationAsync(string studentNumber, EnrollmentStatus status, bool assigned = false)
     {
-        await using var context = _api.CreateContext();
-
         var studentId = Guid.NewGuid();
         var participationId = Guid.NewGuid();
 
-        context.Students.Add(new Student
+        _api.Sources.Students.Add(new Student
         {
             StudentId = studentId,
             StudentNumber = studentNumber,
@@ -246,7 +247,7 @@ public sealed class EndpointTests : IAsyncLifetime
             LastName = "Student"
         });
 
-        context.Participations.Add(new Participation
+        _api.Sources.Participations.Add(new Participation
         {
             ParticipationId = participationId,
             StudentId = studentId,
@@ -258,10 +259,10 @@ public sealed class EndpointTests : IAsyncLifetime
         {
             var assignment = new Assignment(participationId, _assessorId, _technology.UserId.ToString(), DateTimeOffset.UtcNow);
 
+            await using var context = _api.CreateContext();
             context.Assignments.Add(assignment);
+            await context.SaveChangesAsync();
         }
-
-        await context.SaveChangesAsync();
 
         return participationId;
     }
@@ -275,7 +276,7 @@ public sealed class EndpointTests : IAsyncLifetime
     {
         SetUser(_technology);
 
-        await SeedAssessorAsync();
+        SeedAssessor();
 
         await AddParticipationAsync("S001", EnrollmentStatus.Enrolled, firstAssigned);
         await AddParticipationAsync("S002", EnrollmentStatus.Enrolled, secondAssigned);
@@ -293,6 +294,11 @@ public sealed class EndpointTests : IAsyncLifetime
         Assert.Equal(expectedValid, session.GetProperty("validAssignmentCount").GetInt32());
         Assert.Equal(expectedMissing, session.GetProperty("missingAssignmentCount").GetInt32());
         Assert.Equal(expectedReadiness, session.GetProperty("readiness").GetString());
+        var domain = $"/api/domains/{_technology.Domain.DomainId}";
+        var paths = new List<string> { $"{domain}/sessions" };
+        if (firstAssigned || secondAssigned)
+            paths.Add($"{domain}/qualifications/lookup");
+        Assert.Equal(paths, _api.Sources.Paths);
     }
 
     [Fact]
@@ -300,7 +306,7 @@ public sealed class EndpointTests : IAsyncLifetime
     {
         SetUser(_technology);
 
-        await SeedAssessorAsync();
+        SeedAssessor();
 
         var participationId = await AddParticipationAsync("S001", EnrollmentStatus.Enrolled);
 
@@ -324,6 +330,12 @@ public sealed class EndpointTests : IAsyncLifetime
         Assert.Equal(_assessorId, candidate.GetProperty("assessorId").GetGuid());
         Assert.Equal("E001", candidate.GetProperty("employeeNumber").GetString());
         Assert.Equal("Test Assessor", candidate.GetProperty("displayName").GetString());
+        var domain = $"/api/domains/{_technology.Domain.DomainId}";
+        Assert.Equal(new[]
+        {
+            $"{domain}/participations/{participationId}",
+            $"{domain}/assessments/{_assessmentId}/candidates"
+        }, _api.Sources.Paths);
     }
 
     [Theory]
@@ -333,7 +345,7 @@ public sealed class EndpointTests : IAsyncLifetime
     {
         SetUser(_technology);
 
-        await SeedAssessorAsync();
+        SeedAssessor();
 
         await AddParticipationAsync("S001", EnrollmentStatus.Enrolled, true);
         await AddParticipationAsync("S002", EnrollmentStatus.Withdrawn, withdrawnAssigned);

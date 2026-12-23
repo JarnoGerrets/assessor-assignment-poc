@@ -1,5 +1,5 @@
 import { failureLabels } from './results.js';
-import { assignmentDialog, assignmentPerson } from './assignment-dialog.js';
+import { assignmentDialog, assignmentPerson, sameCandidates } from './assignment-dialog.js';
 
 const labels = {
   replace: 'Beoordelaar vervangen',
@@ -33,7 +33,7 @@ function studentLabel(row) {
 }
 
 function eligibleCandidates(participation, snapshot, kind) {
-  if (snapshot.participationId !== participation.participationId || snapshot.purpose !== kind ||
+  if (snapshot?.participationId !== participation.participationId || snapshot.purpose !== kind ||
       !Array.isArray(snapshot.items) || snapshot.totalCount !== snapshot.items.length) {
     throw new Error('Ongeldige kandidatenlijst.');
   }
@@ -44,6 +44,33 @@ function eligibleCandidates(participation, snapshot, kind) {
     throw new Error(failureLabels[snapshot.unavailableReason] ?? 'Er zijn geen kandidaten beschikbaar voor deze deelname.');
   }
   return snapshot.items.filter(candidate => candidate.assessorId !== participation.activeAssignment.assessor?.assessorId);
+}
+
+export async function loadChangeCandidates(client, selection, purpose, signal) {
+  const [first] = selection;
+  if (selection.length === 1) {
+    try {
+      const snapshot = await client.getCandidates(first.participationId, purpose, { signal });
+      return eligibleCandidates(first, snapshot, purpose);
+    } catch (error) {
+      throw new Error(`${studentLabel(first)}. ${error.message}`);
+    }
+  }
+
+  const group = await client.getSessionCandidates(first.sessionId, purpose, { signal });
+  if (!Array.isArray(group?.items) || group.totalCount !== group.items.length) throw new Error('Ongeldige kandidatenlijst.');
+  const byId = new Map(group.items.map(snapshot => [snapshot?.participationId, snapshot]));
+  if (byId.size !== group.items.length || byId.has(undefined)) throw new Error('Ongeldige kandidatenlijst.');
+
+  // Only the explicit selection participates in the intersection, regardless of response order.
+  const lists = selection.map(row => {
+    try {
+      return eligibleCandidates(row, byId.get(row.participationId), purpose);
+    } catch (error) {
+      throw new Error(`${studentLabel(row)}. ${error.message}`);
+    }
+  });
+  return lists[0].filter(candidate => lists.every(list => list.some(item => item.assessorId === candidate.assessorId)));
 }
 
 /** Details supplies its own result handler/return destination and exactly one participation. */
@@ -60,7 +87,7 @@ export function openAssignmentChange({ client, context, session, participations,
   const scope = context.capture();
   const terminating = kind === 'terminate';
   const title = terminating ? labels.terminate : 'Beoordelaar wijzigen';
-  const { dialog, form, fields: content, status, cancel, confirm } = assignmentDialog({
+  const { dialog, form, fields: content, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
     title, titleId: 'change-title', session, confirmText: title, destructive: terminating,
   });
   dialog.classList.add('change-dialog');
@@ -99,6 +126,7 @@ export function openAssignmentChange({ client, context, session, participations,
   list.className = 'change-participations';
   list.setAttribute('role', 'list');
   if (all) list.classList.add('assignment-group');
+  const excluded = new Set();
   const checked = new Set(rows.map(row => row.participationId));
   for (const row of rows) {
     const item = add('li', '', list);
@@ -120,8 +148,8 @@ export function openAssignmentChange({ client, context, session, participations,
   }
   if (all) all.onchange = () => {
     checked.clear();
-    if (all.checked) for (const row of rows) checked.add(row.participationId);
-    for (const checkbox of list.querySelectorAll('input')) checkbox.checked = all.checked;
+    if (all.checked) for (const row of rows) if (!excluded.has(row.participationId)) checked.add(row.participationId);
+    for (const checkbox of list.querySelectorAll('input')) checkbox.checked = !checkbox.disabled && all.checked;
     updateSelection();
   };
   const typeChoices = [];
@@ -149,12 +177,15 @@ export function openAssignmentChange({ client, context, session, participations,
   if (!terminating) {
     assessor = field('select', 'change-assessor', 'Nieuwe beoordelaar', fields);
     assessor.required = true;
-    assessor.onchange = updateConfirm;
+    assessor.onchange = () => {
+      if (assessor.value) status.textContent = '';
+      updateConfirm();
+    };
   }
   const reason = field('textarea', 'change-reason', 'Toelichting', fields);
   reason.rows = 2;
   reason.required = true;
-  reason.oninput = updateConfirm;
+  accept.onchange = reason.oninput = updateConfirm;
   let busy = false, submitted = false, completed = false;
   let candidateRequest, candidates = [];
   const selected = () => rows.filter(row => checked.has(row.participationId));
@@ -186,7 +217,10 @@ export function openAssignmentChange({ client, context, session, participations,
     document.removeEventListener('keydown', blockBusyEscape, true);
     scope.signal.removeEventListener('abort', close);
     dialog.remove();
-    if (!completed && !scope.signal.aborted && trigger?.isConnected) trigger.focus();
+    if (!completed && !scope.signal.aborted) {
+      const current = [...document.querySelectorAll('.participant-actions button')].find(button => button.textContent === trigger?.textContent);
+      (trigger?.isConnected ? trigger : current)?.focus();
+    }
   }
   dialog.addEventListener('keydown', event => {
     if (event.key !== 'Tab') return;
@@ -201,13 +235,13 @@ export function openAssignmentChange({ client, context, session, participations,
 
   function updateConfirm() {
     if (!terminating) confirm.textContent = labels[operation()] ?? title;
-    confirm.disabled = submitted || !checked.size || !reason.value.trim() ||
+    confirm.disabled = submitted || !reviewed() || !checked.size || !reason.value.trim() ||
       (!terminating && !candidates.some(candidate => candidate.assessorId === assessor.value));
   }
 
-  function updateSelection() {
+  function updateSelection(live = false) {
     if (all) {
-      all.checked = checked.size === rows.length;
+      all.checked = checked.size > 0 && checked.size === rows.length - excluded.size;
       all.indeterminate = !!checked.size && !all.checked;
       count.textContent = `${checked.size} van ${rows.length} geselecteerd`;
     }
@@ -220,21 +254,63 @@ export function openAssignmentChange({ client, context, session, participations,
     } else {
       for (const choice of typeChoices) {
         choice.disabled = !!changeAvailability(selected(), choice.value);
-        if (choice.disabled) choice.checked = false;
+        if (choice.disabled && !live) choice.checked = false;
       }
-      loadCandidates();
+      return loadCandidates(live);
     }
   }
 
-  async function loadCandidates() {
+  dialog.refreshLive = async data => {
+    if (submitted || !dialog.open) return;
+    dialog.updateSession(data.session);
+    const current = new Map(data.items.map(row => [row.participationId, row]));
+    const affected = [];
+    // The form cannot submit new revision/assignment tokens until the user reviews them.
+    const action = operation() || kind;
+    for (const [index, before] of rows.entries()) {
+      const id = before.participationId;
+      const after = current.get(id);
+      const item = list.children[index];
+      const invalid = !after || !!changeAvailability([after], action);
+      if ((checked.has(id) || (!all && !invalid)) && (invalid || before.revision !== after.revision ||
+          before.activeAssignment?.assignmentId !== after.activeAssignment?.assignmentId)) {
+        affected.push((before.student?.displayName || 'Deelnemer') +
+          (invalid ? ' valt buiten deze actie' : ' heeft een gewijzigde toewijzing'));
+      }
+      if (invalid) {
+        checked.delete(id);
+        excluded.add(id);
+      } else {
+        excluded.delete(id);
+        if (!all) checked.add(id);
+      }
+      if (all) {
+        const input = item.querySelector('input');
+        input.checked = checked.has(id);
+        input.disabled = invalid;
+      }
+      if (after) {
+        rows[index] = after;
+        item.querySelector('.assignment-person').replaceWith(assignmentPerson(after));
+      }
+    }
+    if (affected.length) conflict(affected.length === 1 ? affected[0] + '.' :
+      affected.length + ' deelnames zijn gewijzigd. Controleer de selectie.');
+    await updateSelection(true);
+  };
+
+  async function loadCandidates(live = false) {
     candidateRequest?.abort();
     candidateRequest = new AbortController();
     const { signal } = candidateRequest;
     const selection = selected();
     const purpose = operation();
-    candidates = [];
-    assessor.replaceChildren(new Option('Kies een beoordelaar', ''));
-    assessor.disabled = true;
+    const preserve = live === true && purpose && !changeAvailability(selection, purpose);
+    if (!preserve) {
+      candidates = [];
+      assessor.replaceChildren(new Option('Kies een beoordelaar', ''));
+      assessor.disabled = true;
+    }
     fields.hidden = reason.disabled = !purpose;
     updateConfirm();
     if (!purpose) {
@@ -246,23 +322,28 @@ export function openAssignmentChange({ client, context, session, participations,
       status.textContent = unavailable;
       return;
     }
-    status.textContent = 'Beoordelaars laden…';
+    if (!preserve) status.textContent = 'Beoordelaars laden…';
     try {
-      const lists = await Promise.all(selection.map(async row => {
-        try {
-          const snapshot = await client.getCandidates(row.participationId, purpose, { signal });
-          return eligibleCandidates(row, snapshot, purpose);
-        } catch (error) {
-          throw new Error(`${studentLabel(row)}. ${error.message}`);
-        }
-      }));
+      const available = await loadChangeCandidates(client, selection, purpose, signal);
       if (signal.aborted || scope.signal.aborted || !dialog.open) return;
-      candidates = lists[0].filter(candidate => lists.every(list => list.some(item => item.assessorId === candidate.assessorId)));
+      if (submitted) return;
+      if (preserve && available.length && sameCandidates(candidates, available)) return;
+      const previous = assessor.value;
+      assessor.replaceChildren(new Option('Kies een beoordelaar', ''));
+      candidates = available;
       for (const candidate of candidates) assessor.add(new Option(candidate.displayName, candidate.assessorId));
       assessor.disabled = !candidates.length;
-      status.textContent = candidates.length ? '' : 'Geen nieuwe beoordelaar beschikbaar voor alle geselecteerde deelnames.';
+      assessor.value = previous;
+      updateConfirm();
+      status.textContent = previous && !assessor.value ? 'De gekozen beoordelaar is niet meer beschikbaar voor deze selectie. Kies opnieuw.'
+        : candidates.length ? '' : 'Geen nieuwe beoordelaar beschikbaar voor alle geselecteerde deelnames.';
     } catch (error) {
-      if (!signal.aborted && !scope.signal.aborted && dialog.open) status.textContent = error.message;
+      if (!signal.aborted && !scope.signal.aborted && dialog.open && !submitted) {
+        candidates = [];
+        assessor.disabled = true;
+        updateConfirm();
+        status.textContent = error.message;
+      }
     }
   }
 
@@ -270,6 +351,7 @@ export function openAssignmentChange({ client, context, session, participations,
     event.preventDefault();
     updateConfirm();
     if (!dialog.open || scope.signal.aborted || confirm.disabled) return;
+    dialog.dataset.submitted = 'true';
     submitted = busy = true;
     updateConfirm();
     controls.disabled = cancel.disabled = true;

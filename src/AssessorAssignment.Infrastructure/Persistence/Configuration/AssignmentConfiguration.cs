@@ -1,5 +1,4 @@
-﻿using AssessorAssignment.Domain.Models;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
+using AssessorAssignment.Domain.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -30,19 +29,12 @@ namespace AssessorAssignment.Infrastructure.Persistence.Configuration
 
             builder.Ignore(x => x.IsActive);
 
-            builder.HasIndex(x => x.ParticipationId)
-                .IsUnique()
-                .HasFilter("\"EndedAt\" IS NULL");
+            // MariaDB permits multiple NULLs in a unique key. Historical rows share no key.
+            builder.Property<int?>("ActiveMarker")
+                .HasComputedColumnSql("IF(`EndedAt` IS NULL, 1, NULL)", stored: true);
+            builder.HasIndex(nameof(Assignment.ParticipationId), "ActiveMarker").IsUnique();
 
-            builder.HasOne<Participation>()
-                .WithMany()
-                .HasForeignKey(x => x.ParticipationId)
-                .OnDelete(DeleteBehavior.Restrict);
-
-            builder.HasOne<Assessor>()
-                .WithMany()
-                .HasForeignKey(x => x.AssessorId)
-                .OnDelete(DeleteBehavior.Restrict);
+            builder.HasIndex(x => x.AssessorId);
         }
     }
 }

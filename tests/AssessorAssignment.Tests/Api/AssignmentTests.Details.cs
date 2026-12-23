@@ -30,7 +30,7 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Details_WithoutAssignment_ReturnsParticipation()
     {
-        await SeedAsync();
+        Seed();
         var details = await _client.GetFromJsonAsync<DetailsResponse>($"/api/participations/{_participationId}");
 
         Assert.NotNull(details);
@@ -42,7 +42,7 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Details_OutsideDomain_ReturnsSameErrorAsUnknownId()
     {
-        await SeedAsync();
+        Seed();
         var business = DemoUserDirectory.GetAll().Single(x => x.Domain.Name == "Business");
         _client.DefaultRequestHeaders.Remove("X-Demo-User-Id");
         _client.DefaultRequestHeaders.Add("X-Demo-User-Id", business.UserId.ToString());

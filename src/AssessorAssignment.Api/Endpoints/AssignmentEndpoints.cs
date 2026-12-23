@@ -1,11 +1,11 @@
-﻿using AssessorAssignment.Api.Access;
+using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Errors;
 using AssessorAssignment.Api.Mappers;
 using AssessorAssignment.Api.Requests;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Assignments.Models;
-using AssessorAssignment.Infrastructure.Queries;
+using AssessorAssignment.Api.Filters;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -25,18 +25,21 @@ public static class AssignmentEndpoints
     public static IEndpointRouteBuilder MapAssignmentEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/api/assignments", ExecuteAsync<CreateAssignmentItem>)
-            .AddEndpointFilter<DemoUserFilter>();
+            .AddEndpointFilter<DemoUserFilter>()
+            .AddEndpointFilter<SourceFailureFilter>();
 
         endpoints.MapPost("/api/assignments/replace", ExecuteAsync<ReplaceAssignmentItem>)
-            .AddEndpointFilter<DemoUserFilter>();
+            .AddEndpointFilter<DemoUserFilter>()
+            .AddEndpointFilter<SourceFailureFilter>();
 
         endpoints.MapPost("/api/assignments/terminate", ExecuteAsync<TerminateAssignmentItem>)
-            .AddEndpointFilter<DemoUserFilter>();
+            .AddEndpointFilter<DemoUserFilter>()
+            .AddEndpointFilter<SourceFailureFilter>();
 
         return endpoints;
     }
 
-    private static async Task<IResult> ExecuteAsync<T>(HttpContext context, AssignmentWriter writer, ParticipationQueries queries, CancellationToken cancellationToken) where T : class
+    private static async Task<IResult> ExecuteAsync<T>(HttpContext context, AssignmentWriter writer, CancellationToken cancellationToken) where T : class
     {
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
 
@@ -63,42 +66,9 @@ public static class AssignmentEndpoints
             commands.Add(command);
         }
 
-        var participationIds = commands
-            .Select(x => x.ParticipationId)
-            .Distinct()
-            .ToArray();
-
-        var students = await queries.GetStudentsAsync(user.Domain.DomainId, participationIds, cancellationToken);
-
-        var results = new List<RowResult>();
-        var processed = new Dictionary<Guid, AssignmentWriteResult>();
-
-        for (var index = 0; index < commands.Count; index++)
-        {
-            var command = commands[index];
-
-            students.TryGetValue(command.ParticipationId, out var student);
-
-            var studentRef = AssignmentMapper.MapStudent(student);
-
-            if (processed.TryGetValue(command.ParticipationId, out var existing))
-            {
-                var duplicate = existing with
-                {
-                    Status = "skipped",
-                    ErrorCode = "duplicateParticipation"
-                };
-
-                results.Add(AssignmentMapper.MapRow(index, duplicate, studentRef));
-                continue;
-            }
-
-            var result = await writer.WriteAsync(command, cancellationToken);
-
-            processed.Add(command.ParticipationId, result);
-
-            results.Add(AssignmentMapper.MapRow(index, result, studentRef));
-        }
+        var outcomes = await writer.WriteAsync(commands, cancellationToken);
+        var results = outcomes.Select((row, index) =>
+            AssignmentMapper.MapRow(index, row.Result, AssignmentMapper.MapStudent(row.Participation))).ToList();
 
         return Results.Ok(AssignmentMapper.MapResult(requestId, results));
     }

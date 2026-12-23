@@ -1,7 +1,7 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {confirmedAssessors, createRecoverySelection, transferLabels} from '../../src/AssessorAssignment.Api/wwwroot/js/results.js';
+import {confirmedAssessors, createRecoverySelection, failureLabels, transferLabels} from '../../src/AssessorAssignment.Api/wwwroot/js/results.js';
 const fixture=async name=>JSON.parse(await readFile(new URL(`../../docs/examples/${name}.json`,import.meta.url)));
 test('mixed operation preserves agreed summary and only failed IDs can enter recovery',async()=>{
  const result=await fixture('bulk-result'); const s=createRecoverySelection(result);
@@ -33,4 +33,17 @@ test('redacted IDs are never eligible for recovery; external errors do not chang
  const transfer=await fixture(`transfer-${state}-response`);
  assert.ok(transferLabels[transfer.status]); assert.equal(result.results[0].status,'processed');
  }
+});
+
+test('S08 only offers the row with a temporary write conflict after 299 successful commits', () => {
+  const results = Array.from({ length: 300 }, (_, rowIndex) => ({
+    rowIndex, participationId: crypto.randomUUID(), student: { displayName: 'Student ' + (rowIndex + 1) },
+    status: rowIndex === 149 ? 'failed' : 'processed',
+    errorCode: rowIndex === 149 ? 'temporaryWriteConflict' : null,
+  }));
+  const selection = createRecoverySelection({ results });
+  for (const row of results) selection.toggle(row.participationId, true);
+  assert.deepEqual([...selection.allowed], [results[149].participationId]);
+  assert.deepEqual([...selection.selected], [results[149].participationId]);
+  assert.match(failureLabels[results[149].errorCode], /gelijktijdige verwerking.*Probeer deze deelname opnieuw/);
 });

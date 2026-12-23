@@ -1,7 +1,6 @@
 ﻿using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Enums;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -23,7 +22,7 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task History_WithoutAssignments_ReturnsEmptyHistory()
     {
-        await SeedAsync();
+        Seed();
 
         var history = await GetHistoryAsync(_participationId);
 
@@ -74,7 +73,7 @@ public sealed partial class AssignmentTests
     {
         var originalId = await CreateActiveAssignmentAsync();
 
-        await SeedReplacementAssessorAsync();
+        SeedReplacementAssessor();
 
         var correction = await ReplaceAssignmentAsync(originalId, _replacementAssessorId, "correct", "Incorrect assessor");
 
@@ -158,7 +157,7 @@ public sealed partial class AssignmentTests
     {
         var originalId = await CreateActiveAssignmentAsync();
 
-        await SeedReplacementAssessorAsync();
+        SeedReplacementAssessor();
 
         var replacement = await ReplaceAssignmentAsync(originalId, _replacementAssessorId);
 
@@ -214,7 +213,7 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task History_UnknownParticipation_ReturnsResourceNotFound()
     {
-        await SeedAsync();
+        Seed();
 
         using var response = await _client.GetAsync($"/api/participations/{Guid.NewGuid()}/history");
 
@@ -235,28 +234,23 @@ public sealed partial class AssignmentTests
         var resitSessionId = Guid.NewGuid();
         var resitParticipationId = Guid.NewGuid();
 
-        await using (var context = _api.CreateContext())
+        _api.Sources.AssessmentSessions.Add(new AssessmentSession
         {
-            context.AssessmentSessions.Add(new AssessmentSession
-            {
-                SessionId = resitSessionId,
-                AssessmentId = _assessmentId,
-                Type = AssessmentType.Scheduled,
-                Status = AssessmentSessionStatus.Scheduled,
-                StartsAt = DateTimeOffset.UtcNow.AddDays(14)
-            });
+            SessionId = resitSessionId,
+            AssessmentId = _assessmentId,
+            Type = AssessmentType.Scheduled,
+            Status = AssessmentSessionStatus.Scheduled,
+            StartsAt = DateTimeOffset.UtcNow.AddDays(14)
+        });
 
-            context.Participations.Add(new Participation
-            {
-                ParticipationId = resitParticipationId,
-                StudentId = _studentId,
-                SessionId = resitSessionId,
-                Status = EnrollmentStatus.Enrolled,
-                IsResit = true
-            });
-
-            await context.SaveChangesAsync();
-        }
+        _api.Sources.Participations.Add(new Participation
+        {
+            ParticipationId = resitParticipationId,
+            StudentId = _studentId,
+            SessionId = resitSessionId,
+            Status = EnrollmentStatus.Enrolled,
+            IsResit = true
+        });
 
         var original = await GetHistoryAsync(_participationId);
         var resit = await GetHistoryAsync(resitParticipationId);
@@ -273,5 +267,21 @@ public sealed partial class AssignmentTests
         Assert.Equal(0L, resit.Revision);
         Assert.Empty(resit.Assignments);
         Assert.Empty(resit.Audit);
+    }
+
+    [Fact]
+    public async Task History_HiddenAssessor_RedactsProfileAndKeepsAssignment()
+    {
+        var assignmentId = await CreateActiveAssignmentAsync();
+        _api.Sources.AssessorQualifications.Clear();
+
+        var history = await GetHistoryAsync(_participationId);
+        var assignment = Assert.Single(history.Assignments);
+
+        Assert.Equal(assignmentId, assignment.AssignmentId);
+        Assert.Null(assignment.Assessor.AssessorId);
+        Assert.Null(assignment.Assessor.EmployeeNumber);
+        Assert.Equal("Beoordelaar niet meer beschikbaar", assignment.Assessor.DisplayName);
+        Assert.Equal(assignmentId, Assert.Single(history.Audit).AssignmentId);
     }
 }

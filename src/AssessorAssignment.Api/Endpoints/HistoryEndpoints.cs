@@ -12,7 +12,7 @@ public static class HistoryEndpoints
     {
         endpoints.MapGet("/api/participations/{participationId}/history", GetHistoryAsync)
             .AddEndpointFilter<DemoUserFilter>()
-            .AddEndpointFilter<DatabaseSnapshotFilter>();
+            .AddEndpointFilter<SourceFailureFilter>();
 
         return endpoints;
     }
@@ -28,9 +28,6 @@ public static class HistoryEndpoints
             return ApiErrors.InvalidRequest();
 
         var history = await queries.GetHistoryAsync(user.Domain.DomainId, parsedParticipationId, cancellationToken);
-
-        if (history is null)
-            return ApiErrors.ResourceNotFound();
 
         return Results.Ok(HistoryMapper.Map(history));
     }

@@ -12,6 +12,10 @@
         public DateTimeOffset CreatedAt { get; set; }
         public DateTimeOffset? PublishedAt { get; set; }
         public DateTimeOffset? NextAttemptAt { get; set; }
+        public DateTimeOffset? PublicationFailedAt { get; set; }
+        public DateTimeOffset? RetriedAt { get; set; }
+        public DateTimeOffset? FeedbackReceivedAt { get; set; }
+        public string? FeedbackError { get; set; }
 
         public int RetryCount { get; set; }
         public string? LastError { get; set; }

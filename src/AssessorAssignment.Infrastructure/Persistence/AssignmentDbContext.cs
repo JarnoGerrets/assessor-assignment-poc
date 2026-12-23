@@ -10,6 +10,7 @@ namespace AssessorAssignment.Infrastructure.Persistence
         public DbSet<AssignmentAuditLog> AssignmentAuditLogs => Set<AssignmentAuditLog>();
         public DbSet<AssignmentRevision> AssignmentRevisions => Set<AssignmentRevision>();
         public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+        public DbSet<FeedbackReceipt> FeedbackReceipts => Set<FeedbackReceipt>();
 
         // Preserve the seventh fractional digit, including on imported SQLite rows.
         protected override void ConfigureConventions(ModelConfigurationBuilder builder)

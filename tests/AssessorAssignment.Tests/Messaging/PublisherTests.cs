@@ -60,8 +60,11 @@ public sealed class PublisherTests : IDisposable
         Assert.Empty(queue.Items);
     }
 
-    [Fact]
-    public async Task Retry_preserves_body_identity_and_order_without_blocking_other_participations()
+    [Theory]
+    [InlineData(ServiceBusFailureReason.ServiceBusy)]
+    [InlineData(ServiceBusFailureReason.MessagingEntityNotFound)]
+    public async Task Retry_preserves_body_identity_and_order_without_blocking_other_participations(
+        ServiceBusFailureReason reason)
     {
         await using var db = database.CreateContext();
         await db.Database.MigrateAsync();
@@ -77,15 +80,15 @@ public sealed class PublisherTests : IDisposable
         {
             sends.Add(m);
             return m.MessageId == first.EventId.ToString()
-                ? Task.FromException(new ServiceBusException("secret", ServiceBusFailureReason.ServiceBusy))
+                ? Task.FromException(new ServiceBusException("secret", reason))
                 : Task.CompletedTask;
         });
         Assert.Equal(2, sends.Count);
         var failed = await db.OutboxMessages.SingleAsync(x => x.EventId == first.EventId);
         Assert.Null(failed.PublishedAt);
         Assert.Equal(1, failed.RetryCount);
-        Assert.Equal("Service Bus: ServiceBusy", failed.LastError);
-        Assert.True(failed.NextAttemptAt > DateTimeOffset.UtcNow);
+        Assert.Equal($"Service Bus: {reason}", failed.LastError);
+        Assert.InRange(failed.NextAttemptAt!.Value, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddSeconds(3));
         Assert.Equal("failed", ParticipationMapper.MapTransfer(id, 1, failed).Status);
         Assert.Equal(other.EventId, (await db.OutboxMessages.SingleAsync(m => m.PublishedAt != null)).EventId);
         Assert.Equal(new ScreenChange.Session(session), Assert.Single(queue.Items));

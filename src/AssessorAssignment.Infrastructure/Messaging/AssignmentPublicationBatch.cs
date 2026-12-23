@@ -103,7 +103,9 @@ public sealed class AssignmentPublicationBatch(AssignmentDbContext db, ServiceBu
         }
         catch (ServiceBusException ex)
         {
-            return new(session, DateTimeOffset.UtcNow, $"Service Bus: {ex.Reason}", ex.IsTransient);
+            // The emulator accepts AMQP connections before it has restored the topic on restart.
+            var transient = ex.IsTransient || ex.Reason == ServiceBusFailureReason.MessagingEntityNotFound;
+            return new(session, DateTimeOffset.UtcNow, $"Service Bus: {ex.Reason}", transient);
         }
         catch (Exception ex) when (!token.IsCancellationRequested)
         {

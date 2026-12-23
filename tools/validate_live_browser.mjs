@@ -47,6 +47,7 @@ async function wait(check, timeout = 15000) {
 async function host(project, args, messaging = true, address = 'http://127.0.0.1:0') {
   const child = launch(project, [...args, '--urls=' + address, '--Logging:LogLevel:Default=Warning',
     '--Logging:LogLevel:Microsoft.Hosting.Lifetime=Information',
+    '--Logging:LogLevel:Microsoft.AspNetCore.Routing.EndpointMiddleware=Information',
     '--Logging:LogLevel:AssessorAssignment.Infrastructure.Messaging=Information'], messaging);
   const url = () => child.log.match(/Now listening on: (http:\/\/127\.0\.0\.1:\d+)/)?.[1];
   await wait(() => url() || child.exitCode !== null);
@@ -63,9 +64,9 @@ async function central(messaging) {
     '--Sources:Student:BaseAddress=' + student.url + '/', '--Sources:Assessor:BaseAddress=' + assessor.url + '/',
   ], messaging, api?.url);
 }
-async function mutate(source, path, enabled) {
+async function mutate(source, path, value) {
   const response = await fetch(source.url + '/simulation/' + path, { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }) });
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(typeof value === 'boolean' ? { enabled: value } : value) });
   assert.equal(response.status, 200);
   const { eventId } = await response.json();
   await wait(() => api.child.log.includes('message ' + eventId));
@@ -183,6 +184,98 @@ async function largeBatch(session, candidate) {
   } finally { controlled.close(); }
 }
 
+// B is on an early Technology session. D sees another assessment's later session,
+// E stays on S02 and C opens a Business roster. A stays on the historical result.
+async function scopedChanges(session, items, candidate) {
+  const d = await open(), e = await open();
+  const observers = [B, d, e, C];
+  const counts = () => observers.map(({ stats }) => stats.reads.length);
+  const clear = () => {
+    for (const { stats } of observers) stats.changes.length = stats.reads.length = 0;
+  };
+  const expected = async (label, reads) => {
+    await sleep(350);
+    assert.deepEqual(counts(), reads, label);
+    console.log(label, 'GETs [B,D,E,C]', counts());
+  };
+  const later = (await call('sessions')).items.find(s =>
+    s.assessment.assessmentId !== session.assessment.assessmentId && s.enrolledParticipantCount === 9);
+  await d.page.click('.session-row-link[href="#toetsmomenten/' + later.sessionId + '"]');
+  await progress(d.page, 0, 9);
+  await C.page.locator('tbody tr').filter({ hasText: '0 van 29 toegewezen' }).first().locator('a').click();
+  await progress(C.page, 0);
+  await sleep(700);
+  const id = number => items.find(x => x.student.studentNumber === number).studentId;
+  const rename = (studentId, firstName) => mutate(student, 'students/' + studentId + '/name', { firstName });
+  const staffName = 'assessors/' + candidate.assessorId + '/name';
+  const qualification = 'assessors/' + candidate.assessorId + '/qualifications/' + session.assessment.assessmentId;
+  try {
+    clear();
+    await rename(id('STU-0005'), 'Lokaal');
+    await B.page.getByText('Lokaal 005', { exact: true }).waitFor();
+    await expected('one domain, multiple sessions', [1, 0, 0, 0]);
+    const [frame] = B.stats.changes;
+    assert.equal(frame.kind, 'roster');
+    assert.equal(frame.sessionIds.length, 3);
+    assert.ok(!frame.sessionIds.includes(later.sessionId));
+    assert.equal(C.stats.changes.length, 0);
+
+    clear();
+    await rename(id('STU-0052'), 'Gedeeld');
+    for (const { page } of [B, C]) await page.getByText('Gedeeld 052', { exact: true }).waitFor();
+    await expected('two domains', [1, 0, 0, 1]);
+    const technology = B.stats.changes[0].sessionIds;
+    const business = C.stats.changes[0].sessionIds;
+    assert.equal(technology.length, 3);
+    assert.equal(business.length, 6);
+    assert.ok(technology.every(key => !business.includes(key)));
+
+    clear();
+    // STU-0050 exists in the source but has no participation in the fixture.
+    await rename('91a399b1-5a4d-c148-12c4-4201e9c1067e', 'GeenDeelname');
+    await sleep(1100);
+    await expected('no sessions', [0, 0, 0, 0]);
+    assert.ok(observers.every(x => !x.stats.changes.length));
+
+    await openAssign(B.page, items.find(x => x.enrollmentStatus === 'enrolled').participationId);
+    await B.page.selectOption('#assignment-assessor', candidate.assessorId);
+    clear();
+    await mutate(assessor, staffName, { firstName: 'Kandidaat' });
+    await B.page.waitForFunction(() => document.querySelector('#assignment-assessor').selectedOptions[0]?.text.startsWith('Kandidaat'));
+    await expected('candidate without assignment', [2, 1, 0, 0]);
+    clear();
+    await mutate(assessor, qualification, false);
+    await B.page.locator('.assignment-dialog-status').filter({ hasText: 'niet meer bevoegd' }).waitFor();
+    await expected('qualification revoked', [2, 0, 0, 0]);
+    assert.ok(!B.stats.changes[0].sessionIds.includes(later.sessionId));
+    clear();
+    await mutate(assessor, qualification, true);
+    await B.page.waitForFunction(id => [...document.querySelector('#assignment-assessor').options].some(o => o.value === id), candidate.assessorId);
+    await expected('qualification restored', [2, 0, 0, 0]);
+    await cancel(B.page);
+    await B.page.click('.clear-selection');
+
+    clear();
+    await stop(student.child);
+    await mutate(assessor, staffName, { firstName: 'Assessor' });
+    await B.page.locator('#live-warning').filter({ hasText: 'Brongegevens' }).waitFor();
+    assert.deepEqual(B.stats.changes, [{ kind: 'roster', sessionIds: [] }]);
+    student = await host('mocks/StudentPublisher', ['serve'], true, student.url);
+    await B.page.waitForSelector('#live-warning', { state: 'hidden' });
+    await d.page.waitForSelector('#live-warning', { state: 'hidden' });
+    await B.page.getByText('Student 005', { exact: true }).waitFor();
+    assert.ok(B.stats.reads.length >= 2 && d.stats.reads.length >= 2);
+    assert.equal(e.stats.reads.length + C.stats.reads.length, 0);
+    console.log('source stopped, fallback and restart', counts());
+  } finally {
+    await d.context.close();
+    await e.context.close();
+    await C.page.click('.participants .back-button');
+    await C.page.waitForSelector('.session-overview');
+    reset();
+  }
+}
+
 async function run() {
   student = await host('mocks/StudentPublisher', ['serve']);
   assessor = await host('mocks/AssessorPublisher', ['serve']);
@@ -256,6 +349,7 @@ async function run() {
   await bp.waitForSelector('#live-warning', { state: 'hidden' });
   assert.ok(B.stats.reads.includes('/api/' + roster));
   report('API restart');
+  await scopedChanges(session, items, a);
 
   const enrollment = id => 'participations/' + id + '/enrollment';
   const qualification = 'assessors/' + a.assessorId + '/qualifications/' + session.assessment.assessmentId;
@@ -295,6 +389,14 @@ async function run() {
   assert.ok(await bp.isDisabled('dialog [type=submit]'));
   await cancel(bp);
   report('competing assignment');
+  const staffName = 'assessors/' + a.assessorId + '/name';
+  await mutate(assessor, staffName, { firstName: 'Actief' });
+  await bp.locator(row(r)).filter({ hasText: 'Actief 001' }).waitFor();
+  assert.ok(B.stats.changes[0].sessionIds.includes(sid));
+  report('active assessor renamed');
+  await mutate(assessor, staffName, { firstName: 'Assessor' });
+  await bp.locator(row(r)).filter({ hasText: a.displayName }).waitFor();
+  reset();
   await mutate(assessor, qualification, false);
   await progress(bp, 0);
   await bp.locator(row(r)).filter({ hasText: 'Zonder toewijzing' }).waitFor();
@@ -441,6 +543,8 @@ async function run() {
   await wait(() => B.stats.ready > before + 1);
   await sleep(500);
   reset();
+  const sourceOffsets = [student, assessor].map(server => server.child.log.length);
+  const eventOffset = api.child.log.length;
   for (const [name, count] of [['StudentPublisher', 900], ['AssessorPublisher', 100]]) {
     const marker = 'Completed ' + (count === 900 ? 'student' : 'assessor') + '-events message';
     const priorCount = api.child.log.split(marker).length;
@@ -450,6 +554,19 @@ async function run() {
   }
   await sleep(3000);
   assert.ok(B.stats.changes.length > 0 && B.stats.reads.length < 100);
+  const events = api.child.log.slice(eventOffset).match(/Completed (student|assessor)-events message/g)?.length;
+  assert.equal(events, 1000);
+  const requests = [student, assessor].map((server, index) =>
+    server.child.log.slice(sourceOffsets[index]).split('\n').filter(line => line.includes("Executing endpoint 'HTTP:")));
+  assert.ok(requests.every(lines => lines.length > 0));
+  assert.deepEqual(A.stats.changes, B.stats.changes);
+  console.log('Replay totals', JSON.stringify({
+    events, sourceRequests: requests.map(lines => lines.length),
+    impactRequests: requests.map(lines => lines.filter(line => line.includes('/session-links/') || line.includes('/assessment-links/')).length),
+    domainSends: B.stats.changes.length + C.stats.changes.length,
+    receivedFrames: A.stats.changes.length + B.stats.changes.length + C.stats.changes.length,
+    browserGets: A.stats.reads.length + B.stats.reads.length + C.stats.reads.length,
+  }));
   report('1000 replay', true);
   await largeBatch(session, a);
   console.log('PASS real SignalR, isolated Service Bus and three browser contexts');

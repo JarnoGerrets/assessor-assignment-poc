@@ -22,7 +22,8 @@ The standalone preview serves examples at `http://127.0.0.1:8765/?adapter=exampl
 |---|---|
 | `Ready(sourceEventsConfigured)` | Group registration completed. The browser catches up over HTTP, including writes between its initial GET and registration. The boolean indicates listener configuration only. |
 | `Changed({kind:"assignment",sessionIds:[…]})` | One or more committed local changes. IDs are session IDs from current domain-scoped HTTP facts. |
-| `Changed({kind:"source",sessionIds:[…]})` | A validated external signal, possibly combined with committed changes. An empty array asks the client to reread the current scoped view. |
+| `Changed({kind:"roster",sessionIds:[…]})` | Student, candidate or other roster-only change. Skip S02. Match the open session on S03–S07. |
+| `Changed({kind:"source",sessionIds:[…]})` | External change that can also affect S02. For either external kind an empty array removes the session filter within the group. |
 
 No student, assessor, assignment or participation identifiers, names, explanations, revisions or source payloads cross the hub. A future committed transfer change can use the same queue with its own kind. Dispatch and feedback (#36 and #38) remain separate.
 
@@ -56,16 +57,24 @@ The existing handlers validate the v1 envelope and run AssignmentRevalidation. S
 
 [LiveImpact](../src/AssessorAssignment.Api/Live/LiveImpact.cs) resolves each batch only for connected domains. Routing keys are transient. Source facts are never cached.
 
-| Validated event | Impact |
-|---|---|
-| DomainUpserted, AssessmentUpserted | Identifier-free read in the event domain |
-| AssessmentSessionUpserted | Single authorized session lookup, including cancellation or time changes |
-| ParticipationUpserted | Batch lookup of current participation IDs per domain, including new enrolment, withdrawal, re-enrolment and resit changes |
-| AssessorUpserted | Batch lookup of visible assessors for profile or certification changes, including restoration |
-| AssessorQualificationUpserted | Batch lookup of the exact assessor and assessment pairs, including negative qualifications and restoration |
-| StudentUpserted | Profiles may span domains. The v1 sources have no reverse lookup. Each connected domain gets an identifier-free hint and can read only its own view. |
+The [reverse lookup contracts](source-apis.md#reverse-lookups-for-live-updates) accept distinct keys. The table counts **additional HTTP calls per connected domain per dispatch batch**. S03–S07 refers to the current session, including any open action. S08 keeps its result. A domain group receives one union of matching session IDs. Clients on other sessions in the same group receive the hint and skip the read. S02 reads once if any change in the union can affect its counts, status or labels.
 
-A failed scope lookup or queue overload falls back to identifier-free refresh. A successful scoped lookup without matches produces no targeted signal for that domain. A shared staff member can affect more than one domain. A signal never authorizes a read.
+| Validated event | Impact and screens | Additional calls |
+|---|---|---|
+| DomainUpserted | The domain name applies to the whole event domain. S02 and S03–S07. | None |
+| AssessmentUpserted | All moments of this assessment in the event domain, including completed moments. S02 and S03–S07. | One student batch in that domain |
+| AssessmentSessionUpserted | Resolve the exact authorized session, including time or cancellation changes. S02 and S03–S07. | One student batch |
+| ParticipationUpserted | Resolve the affected attempt, including withdrawal, re-enrolment and resits. S02 and S03–S07. | One student batch |
+| StudentUpserted | Keep StudentId internally. Include every scoped participation, even if withdrawn. S03–S07 only. | One student batch |
+| AssessorUpserted | Find positively qualified assessments regardless of certification. Include active assignments separately. S03–S07 and potentially S02 for active enrolled assignments. | One staff batch and one student batch if assessments matched |
+| AssessorQualificationUpserted | Use the event assessment ID even when the candidate disappeared. Check the exact assessor and assessment for active assignments. Same screens as above. | One student batch |
+| Committed assignment | The writer already knows the authorized session. S02 and S03–S07. | None |
+
+All rows share at most one POST to each source per domain. An assessor batch uses `assessment-links/lookup` and supplies assessment IDs to the mixed `session-links/lookup`. A domain change or queue overflow supersedes the lookups. A complete reply with no matches adds no sessions. A failed or invalid reply triggers an identifier-free hint in the resolving domain. A roster-only failure still skips S02. No response data survives the batch.
+
+Candidate changes affect scheduled sessions with at least one enrolment, including the available actions on S03. For an active relationship, phase 3 already looks up participations by domain and batch-checks eligibility. It now also supplies the matched session even if no candidate is returned or the session has closed. An inconclusive eligibility check remains retryable. Confirmed loss still signals the writer's committed termination. Restoration can add a candidate but cannot revive an assignment. The existing per-event revalidation reads, including session checks, are independent of the additional batch calls above.
+
+The v1 assessor profile carries no field-level change history. A name change and a restored certificate can have the same current flags. An enrolled active assignment therefore includes S02 to avoid stale validity counts. Qualification events retain the affected assessment across loss and restoration. The fixtures use stable participation-to-session and assessment-to-domain links. A future move or hard delete would require previous routing keys from the source to reach a former session that is no longer discoverable.
 
 ```mermaid
 sequenceDiagram
@@ -84,7 +93,7 @@ sequenceDiagram
     end
     API->>Hub: Enqueue validated participation even without assignment
     API->>Bus: Complete
-    Hub->>S: Resolve scoped participation IDs in bulk
+    Hub->>S: Resolve session links for mixed keys in bulk
     Hub-->>B: Changed for authorized session
     B->>API: GET participants
     API-->>B: Current roster and progress
@@ -147,13 +156,13 @@ The locally served Microsoft client comes from `@microsoft/signalr@10.0.0`, MIT,
 
 ## Validation on 23 December 2026
 
-The clean parent at 165534b passed 216 .NET and 34 frontend tests plus three Chromium suites. The phase 4 Release run passed 222 .NET tests with zero skipped, 38 frontend tests, the three existing Chromium suites and [the new live suite](../tools/validate_live_browser.mjs). Both runs passed 62 JSON examples, 54 HTTP exchanges and the HTTP and broker process checks. Four typed contract tests passed. The existing xUnit2031 warning remains. A running API held the default Release files open, so the isolated output commands above were used. Docker Compose configuration passed.
+The clean parent at 165534b passed 216 .NET and 34 frontend tests plus three Chromium suites. The phase 4 Release run passed 228 .NET tests with zero skipped, 38 frontend tests, the three existing Chromium suites and [the new live suite](../tools/validate_live_browser.mjs). Both runs passed 62 JSON examples, 54 HTTP exchanges and the HTTP and broker process checks. Four typed contract tests passed. The existing xUnit2031 warning remains. A running API held the default Release files open, so the isolated output commands above were used. Docker Compose configuration passed.
 
 The HTTP process test retained 29/29 valid across restart, 36 relationships, 29 revisions, 39 audit records and 39 pending outbox messages. The isolated emulator test completed 907 student and 104 assessor messages, including the 900 + 100 replay. One failed attempt during a controlled 503 recovered on redelivery. Five automatic terminations, 11 audit records, 11 pending outbox messages, empty subscriptions and empty dead-letter queues. The separate probe got 11 success replies. The optional emulator container restart was omitted. The central process was restarted in both the HTTP and browser runs.
 
 ### Live browser measurements
 
-Three independent Chromium contexts used real WebSocket connections. A and B started in Technology, C in Business. Counts below are received Changed frames and central business GETs observed by Playwright in B. They exclude negotiation, Ready, writes, initial navigation and setup reads. The first creation uses S04. Subsequent commands use the actual HTTP endpoints from A while A retains S08. Browser C received zero Technology-specific frames throughout. A received one frame and made zero result-screen GETs for each individual local change.
+Three independent Chromium contexts used real WebSocket connections, with two more for scope checks. A and B started in Technology, C in Business. Counts below are received Changed frames and central business GETs observed by Playwright in B. They exclude negotiation, Ready, writes, initial navigation and setup reads. The first creation uses S04. Subsequent commands use the actual HTTP endpoints from A while A retains S08. C received no frames for changes limited to Technology. A received one frame and made zero result-screen GETs for each individual local change.
 
 | Scenario | B frames | B GETs | Observation |
 |---|---:|---:|---|
@@ -176,7 +185,33 @@ Three independent Chromium contexts used real WebSocket connections. A and B sta
 | Create, replace and terminate 20 rows, each | 1 | 1 | One refresh per batch. S07 retained reason and required review. |
 | Filtered S02 | 1 | 1 | Filter and updated progress visible. |
 | Switch B to Business, then write in Technology | 0 | 0 | Old session absent. |
-| 1,000-event replay across all domains | 6 | 6 | A received 6 frames on S08 with zero reads. C received 6 frames and made 6 reads. Timing affects grouping. |
+| 1,000-event replay across all domains | 5 | 5 | A received 5 frames on S08 with zero reads. C received 8 frames and made 6 reads. |
 | 300 successful creations | 1 | 1 | B showed 300/300. Controlled student HTTP fixture, real central API, assessor service, SQLite and hub. |
+
+### Scope checks with five Chromium contexts
+
+B opened a Technology roster and D opened a different Technology assessment. E stayed on Technology S02, C on a Business roster and A on S08. Counts below are browser business GETs. An open S04 adds a candidate read.
+
+| Mutation | B | D | E | C |
+|---|---:|---:|---:|---:|
+| Rename STU-0005, three Technology sessions | 1 | 0 | 0 | 0 |
+| Rename STU-0052, three Technology and six Business sessions with disjoint IDs | 1 | 0 | 0 | 1 |
+| Rename STU-0050 without participation, zero hints | 0 | 0 | 0 | 0 |
+| Rename unassigned candidate for both Technology assessments, S04 open in B | 2 | 1 | 0 | 0 |
+| Revoke and then restore qualification for B's assessment, each | 2 | 0 | 0 | 0 |
+| Stop student host, rename staff member, restart host | 2 | 2 | 0 | 0 |
+
+In the last row the two affected windows received a roster hint without IDs and recovered after a failed read. A separate active assessor rename updated B in one read. Automated .NET tests cover a single withdrawn attempt, missing eligibility, multiple staff domains and 300 mixed student keys plus a staff profile in four requests across two domains.
+
+### Replay comparison
+
+The same 900 student and 100 staff messages were replayed against the isolated emulator before and after the change. Three contexts stayed connected during each replay. A showed S08 and B and C showed S02 in different domains. Counts exclude setup and initial navigation.
+
+| Version | Completed messages | HTTP to student + staff | SignalR group sends | Received Changed frames | Browser GETs |
+|---|---:|---:|---:|---:|---:|
+| Previous PR head `5524833` | 1,000 | 131 + 12 = 143 | 14 | 20 | 14 |
+| Targeted updates | 1,000 | 140 + 11 = 151 | 13 | 18 | 11 |
+
+Source endpoint executions include revalidation, impact lookups and browser-triggered reads. The new routes accounted for 24 student and 2 staff requests within the 151. Group sends are inferred from one receiving socket per domain, checking identical Technology frames in A and B. Browser totals include all three contexts. The script counts successful listener completions. No redelivery was required in these replays. The separate outage test above covers redelivery. The extra eight source calls and three fewer browser reads are observations from one pair of runs. Timing changes the batch boundaries. The per-batch limit and the zero reads for unrelated views are the reproducible checks.
 
 The browser script controls loss of connectivity, failing requests, delayed responses and visibility. Source mutations use the actual mock endpoints and isolated Service Bus emulator. No physical two-day suspension was tested. The hints are best effort and ephemeral. A lost send can leave a visible tab stale until a later signal or catch-up. Missed broker events still require the [phase 3 recovery procedure](phase-3.md#delivery-and-limits). The in-process groups and write gate assume one API instance. No schema, provider, broker contract, distribution algorithm or CI trigger changes are part of this phase.

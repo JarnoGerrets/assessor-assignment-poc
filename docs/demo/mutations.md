@@ -29,4 +29,11 @@ Set-SimulationFlag $certification $true
 
 Run the commands individually. Inspect the returned event ID and central log. Keep the roster open in a connected browser to observe automatic updates. After an interruption, check the current state over HTTP. A participation change affects only that attempt. Qualification changes affect one existing pair. Certification changes affect that assessor across assessments. Re-enabling a flag never reopens a relationship.
 
+To exercise [session filtering](../phase-4.md#live-browser-measurements), open a second Technology roster with a different student population and a third window on S02. Use the same variables from above. Each POST changes a synthetic first name and emits the existing profile event. The student change leaves S02 untouched. An assessor profile can also change certification, so an active assignment may require an overview refresh.
+
+```powershell
+Invoke-RestMethod "$student/simulation/students/$($p.studentId)/name" -Method Post -ContentType application/json -Body '{"firstName":"Demo"}'
+Invoke-RestMethod "$staff/simulation/assessors/$($a.assessorId)/name" -Method Post -ContentType application/json -Body '{"firstName":"Test"}'
+```
+
 Mutation routes accept loopback callers in this synthetic environment. Missing broker configuration gives 503 before mutation. Unknown keys give 404 with messaging enabled. Each accepted command replaces one immutable fixture record in the host's memory before sending its v1 Upserted event. No external profile is sent to the central database. With a failed or uncertain send the changed state stays visible. Check it via HTTP and repeat the same desired value to publish with a fresh ID. There is no durable publisher retry queue. Restarting a source discards its changes, restoring SimulationData without sending events. Use a new demo database for a clean run or deliberately reissue needed changes. Running the no-argument publishers only sends the original signals.

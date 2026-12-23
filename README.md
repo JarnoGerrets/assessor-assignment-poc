@@ -21,7 +21,7 @@ flowchart LR
     F -.->|Pending listener #38| API
 ```
 
-[Phase 4](docs/phase-4.md) adds live updates to the existing screens. Open the same assessment session in two Technology windows to see changes. The browser rereads authorized data over HTTP after a signal, reconnect or return to a tab. Local writes stay live without Service Bus. External notifications require both publishers and the listeners to use the same broker.
+[Phase 4](docs/phase-4.md) adds live updates to the existing screens. Open the same assessment session in two Technology windows to see changes. The browser rereads authorized data over HTTP after a relevant signal, reconnect or return to a tab. [Session filtering](docs/phase-4.md#external-changes) keeps unrelated rosters and the overview idle on student name changes. Local writes stay live without Service Bus. External notifications require both publishers and the listeners to use the same broker.
 
 Solid arrows show implemented flows. Dashed arrows mark open work. [Phase 3](docs/phase-3.md) explains processing, migration safety, test evidence and the remaining integration work. See the [HTTP source contracts](docs/source-apis.md), [central routes](docs/http-api.md) and [first assignment walkthrough](docs/demo/first-run.md).
 

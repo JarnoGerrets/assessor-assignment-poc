@@ -18,8 +18,8 @@ The topic-specific listeners share one ServiceBusClient. SourceListener checks s
 
 | Upserted contract | Work after validation |
 |---|---|
-| DomainUpserted | No assignment rule. Future overview notification. |
-| StudentUpserted | No profile stored or assignment changed. Future roster notification. |
+| DomainUpserted | No assignment rule. [Phase 4](phase-4.md#external-changes) refreshes the affected domain. |
+| StudentUpserted | No profile stored or assignment changed. Phase 4 resolves the affected rosters by StudentId. |
 | AssessmentUpserted | Definition change only. No automatic termination. |
 | AssessmentSessionUpserted | If any assignment is active, read just this session in the configured domains until found. Count active enrolled participants. A changed time, completion or cancellation alone has no approved termination rule. |
 | ParticipationUpserted | Filter active relationships by ParticipationId. A confirmed withdrawal ends that attempt. New enrolment, re-enrolment or a changed resit flag cannot create a relationship. |

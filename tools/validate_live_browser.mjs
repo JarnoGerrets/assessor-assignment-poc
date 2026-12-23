@@ -470,6 +470,9 @@ async function run() {
   await mutate(student, enrollment(s), false);
   await progress(bp, 0, 28);
   await bp.locator(row(s)).filter({ hasText: 'Uitgetekend' }).waitFor();
+  // Let any separate publication hint for the committed termination drain before measuring rollback.
+  await wait(async () => (await call('participations/' + s)).participation.transfer.status === 'awaitingFeedback');
+  await sleep(900);
   report('automatic termination after withdrawal');
 
   database('fail', schema);

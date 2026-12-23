@@ -8,7 +8,7 @@ await using var bus = new ServiceBusClient(connection);
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 var ct = timeout.Token;
 
-if (args is ["send", "student-events" or "assignment-events"])
+if (args is ["send", "student-events"])
 {
     await using var sender = bus.CreateSender(args[1]);
     while (Console.ReadLine() is { } line)

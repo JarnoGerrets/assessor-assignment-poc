@@ -35,6 +35,7 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
     internal IInterceptor[] Interceptors { get; set; } = [];
     internal RecordingQueue Notifications { get; } = new();
     internal TestSources Sources { get; } = new();
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
     public Func<Task>? BeforeAssignment { get; set; }
 
     public async Task<HttpClient> StartAsync()
@@ -67,6 +68,7 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         builder.Services.AddSingleton<ScreenChanges>();
         builder.Services.AddSingleton<OutboxSignal>();
         builder.Services.AddSingleton(new TransferMapper(TimeSpan.FromSeconds(60)));
+        builder.Services.AddSingleton(Clock);
         builder.Services.AddScoped<AssignmentWriter>();
         builder.Services.AddScoped<AssignmentValidator>();
         builder.Services.AddScoped<HistoryQueries>();

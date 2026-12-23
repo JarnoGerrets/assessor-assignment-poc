@@ -1,6 +1,7 @@
 using AssessorAssignment.Api.Filters;
 using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Errors;
+using AssessorAssignment.Api.Mappers;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Infrastructure.Queries;
 
@@ -10,6 +11,10 @@ public static class SessionEndpoints
 {
     public static IEndpointRouteBuilder MapSessionEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet("/api/dashboard", GetDashboardAsync)
+            .AddEndpointFilter<DemoUserFilter>()
+            .AddEndpointFilter<SourceFailureFilter>();
+
         endpoints.MapGet("/api/sessions", GetSessionsAsync)
             .AddEndpointFilter<DemoUserFilter>()
             .AddEndpointFilter<SourceFailureFilter>();
@@ -17,7 +22,18 @@ public static class SessionEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> GetSessionsAsync(HttpContext context, SessionQueries queries, CancellationToken cancellationToken)
+    private static async Task<IResult> GetDashboardAsync(HttpContext context, SessionQueries queries,
+        TransferMapper transfers, TimeProvider clock, CancellationToken token)
+    {
+        if (context.Request.Query.Count != 0) return ApiErrors.InvalidRequest();
+        var domain = ((DemoUser)context.Items[typeof(DemoUser)]!).Domain;
+        var asOf = clock.GetUtcNow();
+        var sessions = await queries.GetSessionsAsync(domain.DomainId, token, asOf, transfers.FeedbackTimeout);
+        return Results.Ok(DashboardResponse.From(domain, asOf, sessions.Select(DashboardSession.From).ToArray()));
+    }
+
+    private static async Task<IResult> GetSessionsAsync(HttpContext context, SessionQueries queries,
+        TransferMapper transfers, TimeProvider clock, CancellationToken cancellationToken)
     {
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
         var filters = context.Request.Query;
@@ -25,11 +41,13 @@ public static class SessionEndpoints
         if (!AreFiltersValid(filters))
             return ApiErrors.InvalidRequest();
 
-        var asOf = DateTimeOffset.UtcNow;
-
-        var sessions = await queries.GetSessionsAsync(user.Domain.DomainId, cancellationToken);
-
-        var items = ApplyFilters(sessions.Select(SessionResponse.From), filters)
+        var asOf = clock.GetUtcNow();
+        var selection = filters["selection"].ToString();
+        var sessions = await queries.GetSessionsAsync(user.Domain.DomainId, cancellationToken,
+            selection is "attention" or "active" ? asOf : null, transfers.FeedbackTimeout);
+        var selected = sessions.Select(DashboardSession.From).Where(r => r.Matches(selection))
+            .Select(r => selection == "attention" ? r.Session with { AttentionReasons = r.Reasons } : r.Session);
+        var items = ApplyFilters(selected, filters)
             .OrderBy(x => (x.StartsAt ?? x.Deadline) == null)
             .ThenBy(x => x.StartsAt ?? x.Deadline)
             .ThenBy(x => x.SessionId)
@@ -73,6 +91,7 @@ public static class SessionEndpoints
             var valid = filter.Key switch
             {
                 "q" => true,
+                "selection" => value is "active" or "missing" or "attention",
                 "readiness" => value is "fullyAssigned" or "partiallyAssigned" or "notAssigned" or "noParticipants" or "unavailable",
                 "type" => value is "scheduled" or "submission",
                 "status" => value is "scheduled" or "cancelled" or "completed",

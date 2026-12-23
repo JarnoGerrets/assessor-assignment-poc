@@ -16,6 +16,7 @@ builder.Services.AddSourceClients(builder.Configuration);
 // HTTP reads and assignment writes also work without messaging.
 var serviceBusConnection = builder.Configuration["SERVICE_BUS_CONNECTION_STRING"];
 builder.Services.AddSignalR();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new TransferMapper(TimeSpan.FromSeconds(
     builder.Configuration.GetValue("AssignmentFeedback:TimeoutSeconds", 60))));
 builder.Services.AddHostedService<FeedbackTimeoutNotifier>();

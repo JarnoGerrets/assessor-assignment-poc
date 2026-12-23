@@ -157,6 +157,12 @@ Validate scope first, then known source data, revision, expected relationship an
 
 On a state-changing success, commit relationship(s), actor/time/reason audit, incremented per-participation revision and one persisted AssignmentStateChanged envelope atomically. Replacement/correction closes the old and starts the new at the same instant. Failure must preserve the original valid active relationship. Termination produces a final state with null ActiveAssignmentId and AssessorId. Publication is asynchronous; the immediate transfer result is normally pendingPublication. No separate outgoing event for the transient gap during replacement.
 
+### One assessment session per command
+
+Before processing any row, the API checks the distinct assessment sessions of all participations visible to the selected user. This applies to create, replace, correct and terminate. If the visible participations span more than one session, the entire request fails with HTTP 400 and error code `invalidRequest`, even when the sessions belong to the same assessment. The API returns an ErrorResponse without row results and writes no assignments, revisions, audit entries or outbox messages. Submit a separate request for each session.
+
+Unknown and out-of-domain participation IDs do not count towards this check. If the request passes validation, their first occurrence fails with `resourceNotFound` in the HTTP 200 result. Subsequent occurrences are skipped as duplicates. These rows disclose no student, assignment, revision or transfer data. Other valid rows can still succeed.
+
 ### OB-05: partial bulk is the agreed PoC decision
 
 Each participation is validated and committed independently. A later failed row does not roll back earlier successes. Exactly one result per input position, in input order; rowIndex is zero-based. First occurrence of a ParticipationId owns its attempt; later occurrences are skipped with duplicateParticipation even when the first row failed or supplied a different candidate. Never apply the second row. Duplicate handling must apply the same scope redaction as other results.
@@ -248,7 +254,7 @@ ErrorResponse.error has code:string, message:string, traceId:UUID and details:Er
 |---|---|---|
 | missingUserContext | Request 400 | Missing/blank required demo header |
 | invalidUserContext | Request 400 | Unknown/malformed/repeated demo header |
-| invalidRequest | Request 400 | Malformed shape/types/IDs/enums/query/empty items/missing key or required property; no rows processed |
+| invalidRequest | Request 400 | Malformed shape, types, IDs, enums or query, empty items, missing key or required property, or visible participations from multiple assessment sessions. No rows are processed. |
 | resourceNotFound | Read/retry 404; command row failed | Unknown or unauthorized resource, identical disclosure |
 | participationNotEnrolled | Row failed / candidate blocker | NotEnrolled |
 | sessionCancelled | Row failed / candidate blocker | SessionCancelled |

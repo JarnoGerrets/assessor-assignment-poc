@@ -66,6 +66,8 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         builder.Services.AddSingleton<ScreenChanges>();
         builder.Services.AddScoped<AssignmentWriter>();
         builder.Services.AddScoped<AssignmentValidator>();
+        builder.Services.AddScoped<HistoryQueries>();
+
 
         _app = builder.Build();
 
@@ -81,6 +83,7 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         _app.MapSessionEndpoints();
         _app.MapParticipationEndpoints();
         _app.MapAssignmentEndpoints();
+        _app.MapHistoryEndpoints();
 
         await using var context = _database.CreateContext();
 

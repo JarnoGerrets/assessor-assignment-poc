@@ -1,6 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json.Nodes;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Common;
 using AssessorAssignment.Contracts.Enums;
@@ -11,6 +8,9 @@ using AssessorAssignment.Infrastructure.Messaging;
 using AssessorAssignment.Infrastructure.Sources;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 
 namespace AssessorAssignment.Tests.Api;
 
@@ -287,24 +287,38 @@ public sealed partial class AssignmentTests
     public async Task Qualification_only_ends_matching_pairs_and_survives_partial_redelivery()
     {
         Seed();
-        SetIdempotencyKey();
+
         var second = AddParticipant(1);
         var other = AddParticipant(2);
         var otherAssessment = Guid.NewGuid();
         _api.Sources.Assessments.Add(new Assessment
         {
-            AssessmentId = otherAssessment, DomainId = _technology.Domain.DomainId, Code = "B", Name = "Other"
+            AssessmentId = otherAssessment,
+            DomainId = _technology.Domain.DomainId,
+            Code = "B",
+            Name = "Other"
         });
-        var session = new AssessmentSession { SessionId = Guid.NewGuid(), AssessmentId = otherAssessment,
-            Type = AssessmentType.Scheduled, Status = AssessmentSessionStatus.Scheduled };
+        var session = new AssessmentSession
+        {
+            SessionId = Guid.NewGuid(),
+            AssessmentId = otherAssessment,
+            Type = AssessmentType.Scheduled,
+            Status = AssessmentSessionStatus.Scheduled
+        };
         _api.Sources.AssessmentSessions.Add(session);
         _api.Sources.Participations.Last().SessionId = session.SessionId;
         _api.Sources.AssessorQualifications.Add(new AssessorQualification
         {
-            AssessorId = _assessorId, AssessmentId = otherAssessment, IsQualified = true
+            AssessorId = _assessorId,
+            AssessmentId = otherAssessment,
+            IsQualified = true
         });
-        using var response = await _client.PostAsJsonAsync("/api/assignments", Batch([_participationId, second, other]));
-        Assert.Equal(3, (await response.Content.ReadFromJsonAsync<CommandResult>())!.Summary.ProcessedCount);
+        var firstSession = await ExecuteBatchAsync("/api/assignments", CreateBatchItem(_participationId), CreateBatchItem(second));
+        var otherSession = await ExecuteBatchAsync("/api/assignments", CreateBatchItem(other));
+
+        Assert.Equal(2, firstSession.Summary.ProcessedCount);
+        Assert.Equal(1, otherSession.Summary.ProcessedCount);
+
         _api.Sources.AssessorQualifications.First().IsQualified = false;
         var hidden = _api.Sources.Participations[1];
         _api.Sources.Participations.Remove(hidden);

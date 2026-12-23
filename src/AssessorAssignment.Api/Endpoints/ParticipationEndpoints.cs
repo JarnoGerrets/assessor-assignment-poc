@@ -13,6 +13,10 @@ public static class ParticipationEndpoints
 {
     public static IEndpointRouteBuilder MapParticipationEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet("/api/participations/{participationId}", GetDetailsAsync)
+            .AddEndpointFilter<DemoUserFilter>()
+            .AddEndpointFilter<SourceFailureFilter>();
+
         endpoints.MapGet("/api/sessions/{sessionId}/participations", GetParticipationsAsync)
             .AddEndpointFilter<DemoUserFilter>()
             .AddEndpointFilter<SourceFailureFilter>();
@@ -26,6 +30,27 @@ public static class ParticipationEndpoints
             .AddEndpointFilter<SourceFailureFilter>();
 
         return endpoints;
+    }
+
+    private static async Task<IResult> GetDetailsAsync(string participationId, HttpContext context, ParticipationQueries queries, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParseExact(participationId, "D", out var id) || id == Guid.Empty || context.Request.Query.Count > 0)
+            return ApiErrors.InvalidRequest();
+
+        var user = (DemoUser)context.Items[typeof(DemoUser)]!;
+        var asOf = DateTimeOffset.UtcNow;
+        var roster = await queries.GetRosterForParticipationAsync(user.Domain.DomainId, id, cancellationToken);
+        var row = roster.Items.SingleOrDefault(x => x.ParticipationId == id);
+
+        if (row is null)
+            return ApiErrors.ResourceNotFound();
+
+        var message = roster.Transfers.Where(x => x.ParticipationId == id).MaxBy(x => x.CreatedAt);
+        var actions = ParticipationMapper.GetAvailableActions(row, roster.Session.Status);
+        var transfer = ParticipationMapper.MapTransfer(row, message);
+        var details = ParticipationMapper.Map(row, actions, transfer);
+
+        return Results.Ok(new DetailsResponse(SessionResponse.From(roster.Session), details, asOf));
     }
 
     private static async Task<IResult> GetParticipationsAsync(string sessionId, HttpContext context, ParticipationQueries participationQueries, CancellationToken cancellationToken)

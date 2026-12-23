@@ -11,6 +11,12 @@ public sealed record SessionRoster(SessionOverview Session, List<ParticipationOv
 
 public sealed class ParticipationQueries(AssignmentDbContext context, IStudentSource students, IAssessorSource assessors)
 {
+    public async Task<SessionRoster> GetRosterForParticipationAsync(Guid domainId, Guid participationId, CancellationToken token)
+    {
+        var participation = await students.GetParticipationAsync(domainId, participationId, token);
+        return await GetParticipationsAsync(domainId, participation.SessionId, token);
+    }
+
     public async Task<SessionRoster> GetParticipationsAsync(Guid domainId, Guid sessionId, CancellationToken token)
     {
         var session = await students.GetSessionAsync(domainId, sessionId, token);

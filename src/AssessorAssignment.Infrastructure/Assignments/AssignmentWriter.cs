@@ -1,4 +1,4 @@
-using AssessorAssignment.Contracts.Sources;
+﻿using AssessorAssignment.Contracts.Sources;
 using AssessorAssignment.Domain.Enums;
 using AssessorAssignment.Domain.Models;
 using AssessorAssignment.Infrastructure.Assignments.Models;
@@ -8,8 +8,8 @@ using AssessorAssignment.Infrastructure.Queries;
 using AssessorAssignment.Infrastructure.Queries.Models;
 using AssessorAssignment.Infrastructure.Sources;
 using Microsoft.EntityFrameworkCore;
-using MySqlConnector;
 using Microsoft.Extensions.Logging;
+using MySqlConnector;
 
 namespace AssessorAssignment.Infrastructure.Assignments;
 
@@ -30,6 +30,16 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         var ids = unique.Select(c => c.ParticipationId).ToArray();
         var reply = await students.LookupParticipationsAsync(domainId, ids, token);
         var rows = reply.Items.ToDictionary(p => p.ParticipationId);
+
+        var multipleSessions = rows.Values
+            .Select(x => x.SessionId)
+            .Distinct()
+            .Skip(1)
+            .Any();
+
+        if (multipleSessions)
+            throw new MultipleSessionsException();
+
         var pairs = new Dictionary<Guid, QualificationKey>();
         foreach (var command in unique)
         {
@@ -110,8 +120,11 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
     {
         var command = new TerminateAssignmentCommand
         {
-            DomainId = facts.DomainId, ParticipationId = facts.ParticipationId,
-            UserId = Guid.Empty, ExpectedActiveAssignmentId = assignmentId, ExpectedRevision = revision,
+            DomainId = facts.DomainId,
+            ParticipationId = facts.ParticipationId,
+            UserId = Guid.Empty,
+            ExpectedActiveAssignmentId = assignmentId,
+            ExpectedRevision = revision,
             Reason = reason
         };
         try
@@ -206,7 +219,8 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
 
         var counter = context.AssignmentRevisions.Attach(new AssignmentRevision
         {
-            ParticipationId = command.ParticipationId, Revision = participation.Revision
+            ParticipationId = command.ParticipationId,
+            Revision = participation.Revision
         }).Entity;
         var revision = ++counter.Revision;
 

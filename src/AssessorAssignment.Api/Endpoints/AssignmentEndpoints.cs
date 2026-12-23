@@ -12,7 +12,7 @@ namespace AssessorAssignment.Api.Endpoints;
 
 public static class AssignmentEndpoints
 {
-    private static readonly JsonSerializerOptions RequestOptions = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions RequestOptions = new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectNullableAnnotations = true,
@@ -38,7 +38,7 @@ public static class AssignmentEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> ExecuteAsync<T>(HttpContext context, AssignmentWriter writer, CancellationToken cancellationToken) where T : class
+    private static async Task<IResult> ExecuteAsync<T>(HttpContext context, AssignmentWriter writer, TransferMapper transfers, CancellationToken cancellationToken) where T : class
     {
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
 
@@ -69,9 +69,10 @@ public static class AssignmentEndpoints
         {
             var outcomes = await writer.WriteAsync(commands, cancellationToken);
 
+            var now = DateTimeOffset.UtcNow;
             var results = outcomes
                 .Select((row, index) => AssignmentMapper.MapRow(
-                    index, row.Result, AssignmentMapper.MapStudent(row.Participation)))
+                    index, row.Result, AssignmentMapper.MapStudent(row.Participation), transfers, now))
                 .ToList();
 
             return Results.Ok(AssignmentMapper.MapResult(requestId, results));
@@ -110,7 +111,7 @@ public static class AssignmentEndpoints
         };
     }
 
-    private static bool TryGetRequestId(HttpRequest request, out Guid requestId)
+    internal static bool TryGetRequestId(HttpRequest request, out Guid requestId)
     {
         requestId = Guid.Empty;
 

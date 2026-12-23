@@ -21,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<AssignmentEligibilityService>();
         services.AddScoped<AssignmentValidator>();
         services.AddScoped<AssignmentWriter>();
+        services.AddSingleton<OutboxSignal>();
         services.AddScoped<HistoryQueries>();
 
         return services;

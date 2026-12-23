@@ -1,4 +1,8 @@
+using System.Text.Json;
+using AssessorAssignment.Contracts.Common;
 using AssessorAssignment.Contracts.Incoming;
+using AssessorAssignment.Contracts.Outgoing;
+using AssessorAssignment.Infrastructure.Persistence.Entities;
 using Microsoft.Extensions.Logging;
 
 namespace AssessorAssignment.Infrastructure.Assignments;
@@ -16,6 +20,19 @@ public abstract record ScreenChange
     public sealed record Overflow : ScreenChange;
     public sealed record Assessor(Guid AssessorId) : ScreenChange;
     public sealed record Qualification(Guid AssessorId, Guid AssessmentId) : ScreenChange;
+
+    public static ScreenChange FromTransfer(OutboxMessage message)
+    {
+        try
+        {
+            var data = EventJson.Deserialize<AssignmentStateChanged>(message.Payload).Data;
+            if (data?.ParticipationId == message.ParticipationId && data.SessionId != Guid.Empty)
+                return new Session(data.SessionId);
+        }
+        catch (JsonException) { }
+        // A legacy payload without a usable session must not block settlement or later timeouts.
+        return new Participation(message.ParticipationId);
+    }
 
     public static ScreenChange FromSource(object data) => data switch
     {

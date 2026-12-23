@@ -15,7 +15,7 @@ namespace AssessorAssignment.Infrastructure.Assignments;
 
 public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource students,
     CandidateQueries candidateQueries, AssignmentValidator validator,
-    ILogger<AssignmentWriter> logger, ScreenChanges? changes = null)
+    ILogger<AssignmentWriter> logger, ScreenChanges? changes = null, OutboxSignal? outbox = null)
 {
     private sealed record PreparedRow(ParticipationFacts Facts, string? SourceError);
 
@@ -97,6 +97,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
             processed.Add(id, result);
             results.Add((result, row?.Facts));
         }
+        if (processed.Values.Any(r => r.Status == "processed")) outbox?.Notify();
         return results;
     }
 
@@ -132,6 +133,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
             var result = await ExecuteWithRetryAsync(command, facts, null, token, eventId);
             if (result.Status != "processed")
                 throw new DbUpdateConcurrencyException("Recheck current assignment on redelivery.");
+            outbox?.Notify();
             changes?.Publish(new ScreenChange.Assignment(facts.DomainId, facts.SessionId));
         }
         finally { context.ChangeTracker.Clear(); }

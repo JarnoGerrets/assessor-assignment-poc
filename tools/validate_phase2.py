@@ -124,7 +124,7 @@ def snapshot(work):
     data = test_database.snapshot(work)
     assert not (SOURCES | {"SourceEvents", "SourceEventPositions"}) & data.keys()
     assert set(data) == {"Assignments", "AssignmentRevisions", "AssignmentAuditLogs", "OutboxMessages",
-                         "__EFMigrationsHistory"}
+                         "FeedbackReceipts", "__EFMigrationsHistory"}
     migrations = ROOT / "src/AssessorAssignment.Infrastructure/Persistence/Migrations"
     expected = {p.stem for p in migrations.glob("[0-9]*.cs") if not p.name.endswith(".Designer.cs")}
     assert {row["MigrationId"] for row in data["__EFMigrationsHistory"]} == expected
@@ -203,6 +203,7 @@ def exercise(api, user, roster):
 
 def verify(data, user, roster, history):
     assert len(data["Assignments"]) == 36
+    assert not data["FeedbackReceipts"]
     assert len(data["AssignmentAuditLogs"]) == len(data["OutboxMessages"]) == 39
     assert len(data["AssignmentRevisions"]) == 29
     assignments = {row["Id"].lower(): row for row in data["Assignments"]}

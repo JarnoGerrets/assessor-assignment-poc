@@ -12,7 +12,7 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddSourceClients(builder.Configuration);
-// HTTP reads and assignment writes work independently of the optional event listeners.
+// HTTP reads and assignment writes also work without messaging.
 var serviceBusConnection = builder.Configuration["SERVICE_BUS_CONNECTION_STRING"];
 builder.Services.AddSignalR();
 builder.Services.AddSingleton(new LiveDomains(!string.IsNullOrWhiteSpace(serviceBusConnection)));
@@ -25,7 +25,9 @@ if (!string.IsNullOrWhiteSpace(serviceBusConnection))
 {
     builder.Services.AddSingleton(new RevalidationDomains(DemoUserDirectory.GetAll()
         .Select(user => user.Domain.DomainId).Distinct().ToArray()));
-    builder.Services.AddStudentMessaging(serviceBusConnection).AddAssessorMessaging(serviceBusConnection);
+    builder.Services.AddStudentMessaging(serviceBusConnection)
+        .AddAssessorMessaging(serviceBusConnection)
+        .AddAssignmentPublisher();
 }
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks();

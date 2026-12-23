@@ -30,6 +30,7 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
 {
     private readonly TestDatabase _database = new();
     private WebApplication? _app;
+    internal WriteAttempts Counter { get; } = new();
     internal IInterceptor[] Interceptors { get; set; } = [];
     internal RecordingQueue Notifications { get; } = new();
     internal TestSources Sources { get; } = new();
@@ -42,7 +43,8 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
 
-        builder.Services.AddScoped(_ => _database.CreateContext(Interceptors));
+        builder.Services.AddSingleton<ILogger<AssignmentWriter>>(Counter);
+        builder.Services.AddScoped(_ => _database.CreateContext([Counter, .. Interceptors]));
         if (hosts is null)
         {
             builder.Services.AddScoped(sp => Sources.CreateClient(sp.GetRequiredService<AssignmentDbContext>()));

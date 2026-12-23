@@ -13,6 +13,28 @@ namespace AssessorAssignment.Tests.Api;
 
 public sealed partial class AssignmentTests
 {
+    [Theory]
+    [InlineData(1205)]
+    [InlineData(1213)]
+    public async Task Persistent_lock_errors_retry_twice_without_partial_changes(int number)
+    {
+        Seed();
+        SetIdempotencyKey();
+        var counter = _api.Counter;
+        await using var db = _api.CreateContext();
+        await db.Database.ExecuteSqlRawAsync(number == 1205
+            ? "CREATE TRIGGER FailLock BEFORE INSERT ON OutboxMessages FOR EACH ROW SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO=1205"
+            : "CREATE TRIGGER FailLock BEFORE INSERT ON OutboxMessages FOR EACH ROW SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO=1213");
+        var error = await Record.ExceptionAsync(() => CreateAssignmentAsync());
+        Assert.NotNull(error);
+        Assert.Equal(number, Assert.IsType<MySqlException>(error.GetBaseException()).Number);
+        Assert.Equal(3, counter.Attempts);
+        Assert.Equal(3, number == 1205 ? counter.Timeouts : counter.Deadlocks);
+        Assert.Empty(_api.Notifications.Items);
+        Assert.Equal(2, _api.Sources.Paths.Count);
+        await AssertNoAssignmentChangesAsync();
+    }
+
     // Stop after InnoDB has acquired a revision lock. Other requests use their own scopes.
     private sealed class PauseWriter(int row = 1) : DbCommandInterceptor
     {

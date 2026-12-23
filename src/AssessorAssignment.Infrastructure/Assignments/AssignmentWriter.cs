@@ -9,12 +9,13 @@ using AssessorAssignment.Infrastructure.Queries.Models;
 using AssessorAssignment.Infrastructure.Sources;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
+using Microsoft.Extensions.Logging;
 
 namespace AssessorAssignment.Infrastructure.Assignments;
 
 public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource students,
     CandidateQueries candidateQueries, AssignmentValidator validator,
-    ScreenChanges? changes = null)
+    ILogger<AssignmentWriter> logger, ScreenChanges? changes = null)
 {
     private sealed record PreparedRow(ParticipationFacts Facts, string? SourceError);
 
@@ -138,8 +139,10 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
                 return await ExecuteAsync(command, facts, sourceError, token, eventId);
             }
             // Only replay a fully disposed transaction on a known lock error, never an ambiguous commit.
-            catch (Exception ex) when (attempt < 2 && ex.GetBaseException() is MySqlException { Number: 1205 or 1213 })
+            catch (Exception ex) when (ex.GetBaseException() is MySqlException { Number: 1205 or 1213 } error)
             {
+                logger.LogWarning(ex, "Database lock error {ErrorNumber} on assignment attempt {Attempt}", error.Number, attempt + 1);
+                if (attempt == 2) throw;
                 context.ChangeTracker.Clear();
                 await Task.Delay(Random.Shared.Next(20, 60) * (attempt + 1), token);
             }

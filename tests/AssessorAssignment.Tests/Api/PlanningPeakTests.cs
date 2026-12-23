@@ -54,6 +54,7 @@ public sealed class PlanningPeakTests(ITestOutputHelper output)
     {
         await using var api = new TestApi();
         using var client = await api.StartAsync();
+        var counter = api.Counter;
         var batches = sizes.Select((n, i) => Plan(api.Sources, i, n)).ToArray();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -84,7 +85,8 @@ public sealed class PlanningPeakTests(ITestOutputHelper output)
         release.SetResult();
         var durations = await Task.WhenAll(others.Prepend(first));
         clock.Stop();
-        output.WriteLine($"peak {string.Join("+", sizes)} total={clock.Elapsed.TotalMilliseconds:F2} wait={business:F2} ends={string.Join(",", durations.Select(t => t.ToString("F2")))} sources={api.Sources.Paths.Count} notifications={api.Notifications.Items.Count}");
+        output.WriteLine($"peak {string.Join("+", sizes)} total={clock.Elapsed.TotalMilliseconds:F2} wait={business:F2} ends={string.Join(",", durations.Select(t => t.ToString("F2")))} sources={api.Sources.Paths.Count} notifications={api.Notifications.Items.Count} retries={counter.Attempts - sizes.Sum()} deadlocks={counter.Deadlocks} timeouts={counter.Timeouts}");
+        Assert.InRange(counter.Attempts, sizes.Sum(), 3 * sizes.Sum());
         Assert.Equal(2 * sizes.Length, api.Sources.Paths.Count);
         Assert.Equal(sizes.Length, api.Notifications.Items.Count);
         await using var db = api.CreateContext();

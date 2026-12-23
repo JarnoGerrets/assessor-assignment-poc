@@ -33,7 +33,7 @@ public class LegacyImportTests
         Assert.Null(messages[1].PublishedAt);
         Assert.Equal(3, messages[1].RetryCount);
         Assert.Equal("timeout", messages[1].LastError);
-        Assert.Equal("{\"text\": \"caf?\"}", messages[1].Payload);
+        Assert.Equal("{\"text\": \"café\"}", messages[1].Payload);
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public class LegacyImportTests
                     (@log2,@b,'Replaced','editor',@change,'changed',@event);
                 CREATE TABLE OutboxMessages(EventId,ParticipationId,Revision,EventType,Payload,CreatedAt,PublishedAt,RetryCount,LastError);
                 INSERT INTO OutboxMessages VALUES (@e1,@pid,1,'AssignmentStateChanged','{}',@start,@change,0,NULL),
-                    (@e2,@pid,2,'AssignmentStateChanged','{"text": "caf?"}',@change,NULL,3,'timeout');
+                    (@e2,@pid,2,'AssignmentStateChanged','{"text": "café"}',@change,NULL,3,'timeout');
                 """;
             if (migration.EndsWith("_ExternalAssignmentReferences"))
                 command.CommandText += "CREATE TABLE SourceEvents(Outcome); INSERT INTO SourceEvents VALUES (@status);";

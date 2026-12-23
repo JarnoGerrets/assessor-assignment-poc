@@ -1,6 +1,16 @@
 # Central application HTTP contract — POC-01
 
-Contract proposal for [issue #13](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/13), based on the agreed PoC rules supplied for Functional Design v1.3. **Both developers must review this contract before treating it as the implementation baseline.** These routes and DTOs are documentation, not implemented endpoints or evidence of stakeholder validation. The current API only hosts health/OpenAPI; no handler, service, frontend, persistence schema or Service Bus contract changes are part of this ticket.
+Contract proposal for [issue #13](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/13), based on the agreed PoC rules supplied for Functional Design v1.3. **Both developers must review this contract before treating it as the implementation baseline.** Some routes below remain proposals.
+
+## Phase 2 implementation
+
+[Phase 3](phase-3.md) also uses the assignment writer for system terminations. The outbox records the final state. Dispatch, inbound feedback and controlled retries in section 6 remain backlog work.
+
+The current [central endpoints](../src/AssessorAssignment.Api/Endpoints) cover users, sessions, participants, candidates and assignment commands. Live participation detail and history endpoints are tracked separately in PR #68. See [phase 2](phase-2.md) for transaction boundaries, verification and the scope of each lookup.
+
+- `GET /api/sessions/{sessionId}/candidates?purpose=replace` also accepts `purpose=correct`. This read requires the demo user header and exactly one purpose. It returns `{ "items": [CandidatesResponse, ...], "totalCount": n }` with one entry per scoped participation. Match by participation ID. The individual rules, unavailable reasons and active-assignment exclusions apply to each entry. Unknown or foreign sessions return 404. Group dialogs use this endpoint to avoid a request per participant.
+- When a stored assignment's assessor profile is inaccessible, the assignment remains visible to authorized users with `{ "assessorId": null, "employeeNumber": null, "displayName": "Beoordelaar niet meer beschikbaar" }`. Candidate entries always retain their IDs and employee numbers. Filtering by a hidden assessor ID cannot reveal the relationship.
+- A failed source request uses the existing ErrorResponse envelope. HTTP 502 carries `invalidSourceResponse` for unusable replies or rejected internal requests, or `inconsistentSourceData` for contradictory facts or key coverage. HTTP 503 carries `sourceUnavailable`. HTTP 504 carries `sourceTimeout`. Unknown and forbidden resources share HTTP 404 `resourceNotFound`. Missing keys in a successful lookup retain the normal per-row errors. Request cancellation propagates.
 
 ## 1. Boundaries and conventions
 
@@ -86,7 +96,7 @@ Every field below is required; nullable fields retain their key. These reusable 
 | DomainRef | domainId: UUID; name: string |
 | AssessmentRef | assessmentId: UUID; code: string; name: string |
 | StudentRef | studentId: UUID; studentNumber: string; displayName: string (source first/last name combined) |
-| AssessorRef | assessorId: UUID; employeeNumber: string; displayName: string |
+| AssessorRef | assessorId: UUID?; employeeNumber: string?; displayName: string. Nulls only for an inaccessible assigned profile |
 | DemoUser | userId: UUID; displayName: string; domain: DomainRef |
 | Actor | type: demoUser or system; userId: UUID? (null only for system); displayName: string |
 | UsersResponse | items: DemoUser[]; totalCount: int |
@@ -165,6 +175,8 @@ The PoC guarantees durable protection of **assignment state**, rather than exact
 Every POST still requires Idempotency-Key for client correlation, echoed as requestId for assignment commands. Accidental repetition of an identical command keeps its key and payload; a newly confirmed action or outstanding-row recovery uses a new key. The server validates current authoritative state on every submission, including the same key after restart. A key never bypasses scope, expectedRevision, expected relationship or eligibility checks. Exact reproduction of historical status/body, an Idempotency-Replayed header, a durable command-response store and automatic resumption of partially executed batch commands are **outside this PoC scope**.
 
 A repeated command may return unchanged or conflict depending on current persisted state. An old expectedRevision after success yields a failed revisionConflict, even with the original key; the [identical repeated request/result](examples/assignment-repeat-result.json) and [unchanged history](examples/assignment-preserved-history-response.json) illustrate this after restart. At the current matching revision, a create requesting the already-active **same** assessor can return unchanged if all current eligibility checks pass; it adds nothing and keeps the current revision/transfer. A different assessor fails assignmentAlreadyExists; use replace. Repeated terminate against no active relationship fails noActiveAssignment at a matching revision, or revisionConflict if stale. Never reactivate an ended ID. Examples also include [stale request/result](examples/assignment-stale-result.json), [verified unchanged request/result](examples/assignment-unchanged-result.json) and [duplicate-row request/result](examples/duplicate-result.json).
+
+A manual create, replace, correction or termination can return `failed` with `temporaryWriteConflict`. The row keeps the submitted index and participation ID, available scoped student details and freshly read local state (active ID, revision and transfer). The server continues with the next distinct participation. Duplicate rows remain skipped. This code never represents an uncertain commit or a failed rollback. S08 offers the failed participation for review, fetches current facts and requires confirmation before another POST.
 
 An accepted all-failed assignment command is still HTTP 200 with failed counts. HTTP 200 alone does not establish row success. A lost response or technical interruption can leave some rows committed; a 5xx must not imply rollback of those rows. After interruption, the frontend first retrieves authoritative participations/details/history and revisions, preserves completed rows, refreshes candidates/facts and obtains confirmation for **only the outstanding intended changes**. It sends those rows with their current expected revisions and a new key. If current state differs from the intended mapping, show the conflict for review rather than silently replacing it. The server does not automatically finish the old batch. See [the interrupted snapshot](examples/bulk-interrupted-participations-response.json), [outstanding-only request](examples/bulk-outstanding-request.json) and [final state](examples/bulk-outstanding-participations-response.json).
 
@@ -253,6 +265,7 @@ ErrorResponse.error has code:string, message:string, traceId:UUID and details:Er
 | assignmentAlreadyExists | Row failed / candidate blocker | AlreadyAssigned for create with a different assessor |
 | noActiveAssignment | Row failed / candidate blocker | Replace/correct/terminate requires an active relationship |
 | revisionConflict | Row failed; retry request 409 | Expected revision/relationship no longer current |
+| temporaryWriteConflict | Command row failed, HTTP 200 | Three pre-commit lock failures, each with a confirmed transaction rollback. Review this participation again in S08. |
 | duplicateParticipation | Row skipped | Later occurrence in same request, deterministic first-occurrence rule |
 | missingTerminationReason | Row failed, or invalidRequest detail | Blank business reason; missing property is a preflight shape error |
 | invalidReplacementCandidate | Row failed | Same assessor selected or invalid replacement context; other eligibility failures retain their specific code |

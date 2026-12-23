@@ -22,11 +22,6 @@ namespace AssessorAssignment.Infrastructure.Persistence.Configuration
             builder.HasIndex(x => x.PublishedAt);
 
             builder.HasIndex(x => new { x.ParticipationId, x.Revision });
-
-            builder.HasOne<Participation>()
-                .WithMany()
-                .HasForeignKey(x => x.ParticipationId)
-                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

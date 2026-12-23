@@ -9,6 +9,11 @@ public static class DemoUserContext
         if (!request.Headers.TryGetValue(HeaderName, out var values))
             return (null, "missingUserContext");
 
+        return ResolveId(values);
+    }
+
+    public static (DemoUser? User, string? ErrorCode) ResolveId(Microsoft.Extensions.Primitives.StringValues values)
+    {
         if (values.Count != 1)
             return (null, "invalidUserContext");
 

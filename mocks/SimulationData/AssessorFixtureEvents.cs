@@ -3,7 +3,7 @@ using AssessorAssignment.Contracts.Incoming;
 
 namespace SimulationData;
 
-// Immutable initial fixture only. Future source mutations need fresh IDs and newer times (#40).
+// Immutable initial fixture only. Live mutations use fresh IDs and timestamps.
 public static class AssessorFixtureEvents
 {
     public static readonly DateTimeOffset OccurredAt = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

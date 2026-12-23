@@ -3,6 +3,7 @@ using System;
 using AssessorAssignment.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 #nullable disable
@@ -15,168 +16,78 @@ namespace AssessorAssignment.Infrastructure.Persistence.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
+            modelBuilder
+                .HasAnnotation("ProductVersion", "10.0.16")
+                .HasAnnotation("Relational:MaxIdentifierLength", 64);
+
+            MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
             modelBuilder.Entity("AssessorAssignment.Domain.Models.Assignment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("char(36)");
+
+                    b.Property<int?>("ActiveMarker")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("int")
+                        .HasComputedColumnSql("IF(`EndedAt` IS NULL, 1, NULL)", true);
 
                     b.Property<Guid>("AssessorId")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("char(36)");
 
                     b.Property<string>("AssignedBy")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<string>("EndReason")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
-                    b.Property<DateTimeOffset?>("EndedAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long?>("EndedAt")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("EndedBy")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<Guid>("ParticipationId")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("char(36)");
 
-                    b.Property<DateTimeOffset>("StartedAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("StartedAt")
+                        .HasColumnType("bigint");
 
                     b.HasKey("Id");
 
                     b.HasIndex("AssessorId");
 
-                    b.HasIndex("ParticipationId")
-                        .IsUnique()
-                        .HasFilter("\"EndedAt\" IS NULL");
-
-                    b.ToTable("Assignments", (string)null);
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.Assessment", b =>
-                {
-                    b.Property<Guid>("AssessmentId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("DomainId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("AssessmentId");
-
-                    b.HasIndex("DomainId");
-
-                    b.ToTable("Assessments");
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.AssessmentSession", b =>
-                {
-                    b.Property<Guid>("SessionId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("AssessmentId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTimeOffset?>("Deadline")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTimeOffset?>("StartsAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("SessionId");
-
-                    b.HasIndex("AssessmentId");
-
-                    b.ToTable("AssessmentSessions");
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.Assessor", b =>
-                {
-                    b.Property<Guid>("AssessorId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("EmployeeNumber")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("FirstName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("IsCertified")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("LastName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("AssessorId");
-
-                    b.HasIndex("EmployeeNumber")
+                    b.HasIndex("ParticipationId", "ActiveMarker")
                         .IsUnique();
 
-                    b.ToTable("Assessors");
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.AssessorQualification", b =>
-                {
-                    b.Property<Guid>("AssessorId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("AssessmentId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("IsQualified")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("AssessorId", "AssessmentId");
-
-                    b.HasIndex("AssessmentId");
-
-                    b.ToTable("AssessorQualifications");
+                    b.ToTable("Assignments", (string)null);
                 });
 
             modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.AssignmentAuditLog", b =>
                 {
                     b.Property<Guid>("Id")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("char(36)");
 
                     b.Property<string>("Action")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<Guid>("AssignmentId")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("char(36)");
 
-                    b.Property<DateTimeOffset>("PerformedAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("PerformedAt")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("PerformedBy")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<string>("Reason")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<Guid?>("SourceEventId")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("char(36)");
 
                     b.HasKey("Id");
 
@@ -188,61 +99,47 @@ namespace AssessorAssignment.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.AssignmentRevision", b =>
                 {
                     b.Property<Guid>("ParticipationId")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("char(36)");
 
                     b.Property<long>("Revision")
                         .IsConcurrencyToken()
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("bigint");
 
                     b.HasKey("ParticipationId");
 
                     b.ToTable("AssignmentRevisions");
                 });
 
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.EducationalDomain", b =>
-                {
-                    b.Property<Guid>("DomainId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("DomainId");
-
-                    b.ToTable("EducationalDomains");
-                });
-
             modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.OutboxMessage", b =>
                 {
                     b.Property<Guid>("EventId")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("char(36)");
 
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("EventType")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<string>("LastError")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
                     b.Property<Guid>("ParticipationId")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("char(36)");
 
                     b.Property<string>("Payload")
                         .IsRequired()
-                        .HasColumnType("TEXT");
+                        .HasColumnType("longtext");
 
-                    b.Property<DateTimeOffset?>("PublishedAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long?>("PublishedAt")
+                        .HasColumnType("bigint");
 
                     b.Property<int>("RetryCount")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("int");
 
                     b.Property<long>("Revision")
-                        .HasColumnType("INTEGER");
+                        .HasColumnType("bigint");
 
                     b.HasKey("EventId");
 
@@ -253,196 +150,11 @@ namespace AssessorAssignment.Infrastructure.Persistence.Migrations
                     b.ToTable("OutboxMessages");
                 });
 
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.Participation", b =>
-                {
-                    b.Property<Guid>("ParticipationId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("IsResit")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<Guid>("SessionId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("StudentId")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("ParticipationId");
-
-                    b.HasIndex("SessionId");
-
-                    b.HasIndex("StudentId");
-
-                    b.ToTable("Participations");
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.SourceEvent", b =>
-                {
-                    b.Property<Guid>("EventId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("EntityId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("EventType")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<long>("OccurredAtTicks")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Outcome")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Payload")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Reason")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("EventId");
-
-                    b.HasIndex("Outcome", "EventType");
-
-                    b.ToTable("SourceEvents");
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.SourceEventPosition", b =>
-                {
-                    b.Property<string>("EventType")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("EntityId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("EventId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<long>("OccurredAtTicks")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("EventType", "EntityId");
-
-                    b.ToTable("SourceEventPositions");
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.Student", b =>
-                {
-                    b.Property<Guid>("StudentId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("FirstName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("LastName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("StudentNumber")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("StudentId");
-
-                    b.HasIndex("StudentNumber")
-                        .IsUnique();
-
-                    b.ToTable("Students");
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Domain.Models.Assignment", b =>
-                {
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.Assessor", null)
-                        .WithMany()
-                        .HasForeignKey("AssessorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.Participation", null)
-                        .WithMany()
-                        .HasForeignKey("ParticipationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.Assessment", b =>
-                {
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.EducationalDomain", null)
-                        .WithMany()
-                        .HasForeignKey("DomainId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.AssessmentSession", b =>
-                {
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.Assessment", null)
-                        .WithMany()
-                        .HasForeignKey("AssessmentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.AssessorQualification", b =>
-                {
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.Assessment", null)
-                        .WithMany()
-                        .HasForeignKey("AssessmentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.Assessor", null)
-                        .WithMany()
-                        .HasForeignKey("AssessorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.AssignmentAuditLog", b =>
                 {
                     b.HasOne("AssessorAssignment.Domain.Models.Assignment", null)
                         .WithMany()
                         .HasForeignKey("AssignmentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.AssignmentRevision", b =>
-                {
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.Participation", null)
-                        .WithOne()
-                        .HasForeignKey("AssessorAssignment.Infrastructure.Persistence.Entities.AssignmentRevision", "ParticipationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.OutboxMessage", b =>
-                {
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.Participation", null)
-                        .WithMany()
-                        .HasForeignKey("ParticipationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("AssessorAssignment.Infrastructure.Persistence.Entities.Participation", b =>
-                {
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.AssessmentSession", null)
-                        .WithMany()
-                        .HasForeignKey("SessionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("AssessorAssignment.Infrastructure.Persistence.Entities.Student", null)
-                        .WithMany()
-                        .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

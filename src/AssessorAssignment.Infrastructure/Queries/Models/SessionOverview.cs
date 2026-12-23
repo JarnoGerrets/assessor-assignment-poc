@@ -1,4 +1,4 @@
-﻿using AssessorAssignment.Contracts.Enums;
+using AssessorAssignment.Contracts.Sources;
 
 namespace AssessorAssignment.Infrastructure.Queries.Models;
 
@@ -13,8 +13,8 @@ public sealed record SessionOverview
     public Guid DomainId { get; init; }
     public required string DomainName { get; init; }
 
-    public AssessmentType Type { get; init; }
-    public AssessmentSessionStatus Status { get; init; }
+    public SessionType Type { get; init; }
+    public SessionState Status { get; init; }
 
     public DateTimeOffset? StartsAt { get; init; }
     public DateTimeOffset? Deadline { get; init; }

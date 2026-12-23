@@ -1,0 +1,21 @@
+name: assignment-phase5-test
+services:
+  database:
+    image: mariadb:11.4.10
+    command: --default-storage-engine=InnoDB
+    ports:
+      - "127.0.0.1:${ASSIGNMENT_TEST_PORT:-3316}:3306"
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+      MARIADB_USER: assignment_test
+      MARIADB_PASSWORD: ${ASSIGNMENT_TEST_PASSWORD:?Set a test-only password}
+    volumes:
+      - test-data:/var/lib/mysql
+      - ./test-grants.sql:/docker-entrypoint-initdb.d/grants.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+volumes:
+  test-data:

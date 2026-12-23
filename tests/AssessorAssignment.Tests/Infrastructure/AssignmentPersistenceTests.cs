@@ -1,8 +1,7 @@
-﻿using AssessorAssignment.Contracts.Enums;
 using AssessorAssignment.Domain.Models;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
-using Microsoft.Data.Sqlite;
+using MySqlConnector;
 using Microsoft.EntityFrameworkCore;
 
 namespace AssessorAssignment.Tests.Infrastructure;
@@ -10,7 +9,7 @@ namespace AssessorAssignment.Tests.Infrastructure;
 public class AssignmentPersistenceTests
 {
     [Fact]
-    public async Task Migrate_EmptyDatabase_AppliesInitialMigration()
+    public async Task Migrate_EmptyDatabase_AppliesAllMigrations()
     {
         using var database = new TestDatabase();
         await using var context = database.CreateContext();
@@ -20,8 +19,19 @@ public class AssignmentPersistenceTests
         var migrations = await context.Database.GetAppliedMigrationsAsync();
         var pendingMigrations = await context.Database.GetPendingMigrationsAsync();
 
-        Assert.Contains(migrations, x => x.EndsWith("_InitialCreate"));
+        Assert.EndsWith("_InitialMariaDb", Assert.Single(migrations));
         Assert.Empty(pendingMigrations);
+        Assert.False(context.Database.HasPendingModelChanges());
+        Assert.True(context.Model.FindEntityType(typeof(AssignmentRevision))!.FindProperty("Revision")!.IsConcurrencyToken);
+        var tables = await context.Database.SqlQueryRaw<string>("""
+            SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+            AND ENGINE = 'InnoDB' AND LEFT(TABLE_NAME, 2) <> '__' ORDER BY TABLE_NAME
+            """).ToArrayAsync();
+        Assert.Equal(["AssignmentAuditLogs", "AssignmentRevisions", "Assignments", "OutboxMessages"], tables);
+        Assert.Equal("RESTRICT", Assert.Single(await context.Database.SqlQueryRaw<string>("""
+            SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE()
+            AND TABLE_NAME='AssignmentAuditLogs' AND REFERENCED_TABLE_NAME='Assignments'
+            """).ToArrayAsync()));
     }
 
     [Fact]
@@ -65,9 +75,7 @@ public class AssignmentPersistenceTests
 
         var exception = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
 
-        var sqliteException = Assert.IsType<SqliteException>(exception.InnerException);
-
-        Assert.Equal(2067, sqliteException.SqliteExtendedErrorCode);
+        Assert.Equal(1062, Assert.IsType<MySqlException>(exception.InnerException).Number);
     }
 
     [Fact]
@@ -100,69 +108,31 @@ public class AssignmentPersistenceTests
         Assert.Single(assignments, x => !x.IsActive);
     }
 
+    [Fact]
+    public async Task Concurrent_database_inserts_without_writer_cannot_bypass_unique_key()
+    {
+        using var database = new TestDatabase();
+        await using var first = database.CreateContext();
+        await using var second = database.CreateContext();
+        await first.Database.MigrateAsync();
+        await using var transaction = await first.Database.BeginTransactionAsync();
+        var original = await CreateAssignmentAsync(first);
+        await using var competitor = await second.Database.BeginTransactionAsync();
+        second.Assignments.Add(new Assignment(original.ParticipationId, Guid.NewGuid(), "Test", DateTimeOffset.UtcNow));
+        var pending = second.SaveChangesAsync();
+        Assert.False(pending.IsCompleted);
+        await transaction.CommitAsync();
+        var failure = await Assert.ThrowsAsync<DbUpdateException>(() => pending);
+        Assert.Equal(1062, Assert.IsType<MySqlException>(failure.InnerException).Number);
+        await competitor.RollbackAsync();
+        Assert.Equal(original.Id, (await first.Assignments.AsNoTracking().SingleAsync()).Id);
+    }
+
     private static async Task<Assignment> CreateAssignmentAsync(AssignmentDbContext context)
     {
-        var domain = new EducationalDomain
-        {
-            DomainId = Guid.NewGuid(),
-            Name = "ICT"
-        };
-
-        var student = new Student
-        {
-            StudentId = Guid.NewGuid(),
-            StudentNumber = "S001",
-            FirstName = "Test",
-            LastName = "Student"
-        };
-
-        var assessor = new Assessor
-        {
-            AssessorId = Guid.NewGuid(),
-            EmployeeNumber = "E001",
-            FirstName = "Test",
-            LastName = "Assessor",
-            IsCertified = true
-        };
-
-        var assessment = new Assessment
-        {
-            AssessmentId = Guid.NewGuid(),
-            DomainId = domain.DomainId,
-            Code = "ICT-001",
-            Name = "Software Engineering"
-        };
-
-        var session = new AssessmentSession
-        {
-            SessionId = Guid.NewGuid(),
-            AssessmentId = assessment.AssessmentId,
-            Type = AssessmentType.Scheduled,
-            Status = AssessmentSessionStatus.Scheduled,
-            StartsAt = DateTimeOffset.UtcNow.AddDays(1)
-        };
-
-        var participation = new Participation
-        {
-            ParticipationId = Guid.NewGuid(),
-            StudentId = student.StudentId,
-            SessionId = session.SessionId,
-            Status = EnrollmentStatus.Enrolled
-        };
-
-        var qualification = new AssessorQualification
-        {
-            AssessorId = assessor.AssessorId,
-            AssessmentId = assessment.AssessmentId,
-            IsQualified = true
-        };
-
-        var assignment = new Assignment(participation.ParticipationId, assessor.AssessorId, "TestUser", DateTimeOffset.UtcNow);
-
-        context.AddRange(domain, student, assessor, assessment, session, participation, qualification, assignment);
-
+        var assignment = new Assignment(Guid.NewGuid(), Guid.NewGuid(), "TestUser", DateTimeOffset.UtcNow);
+        context.Assignments.Add(assignment);
         await context.SaveChangesAsync();
-
         return assignment;
     }
 }

@@ -1,7 +1,6 @@
 ﻿using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Enums;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Net.Http.Json;
@@ -11,33 +10,6 @@ namespace AssessorAssignment.Tests.Api;
 
 public sealed partial class AssignmentTests
 {
-    private async Task<Guid> AddParticipationAsync(string studentNumber, EnrollmentStatus status = EnrollmentStatus.Enrolled)
-    {
-        await using var context = _api.CreateContext();
-
-        var studentId = Guid.NewGuid();
-        var participationId = Guid.NewGuid();
-
-        context.Students.Add(new Student
-        {
-            StudentId = studentId,
-            StudentNumber = studentNumber,
-            FirstName = "Test",
-            LastName = studentNumber
-        });
-
-        context.Participations.Add(new Participation
-        {
-            ParticipationId = participationId,
-            StudentId = studentId,
-            SessionId = _sessionId,
-            Status = status
-        });
-
-        await context.SaveChangesAsync();
-
-        return participationId;
-    }
 
     private async Task<CommandResult> ExecuteBatchAsync(string endpoint, params object[] items)
     {
@@ -63,10 +35,10 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Batch_CreateMultipleAssignments_ProcessesAllParticipants()
     {
-        await SeedAsync();
+        Seed();
 
-        var secondId = await AddParticipationAsync("S002");
-        var thirdId = await AddParticipationAsync("S003");
+        var secondId = AddParticipant(2);
+        var thirdId = AddParticipant(3);
 
         var result = await ExecuteBatchAsync("/api/assignments",
             CreateBatchItem(_participationId),
@@ -96,10 +68,15 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Batch_WithdrawnParticipant_PreservesSuccessfulAssignments()
     {
-        await SeedAsync();
+        Seed();
 
-        var withdrawnId = await AddParticipationAsync("S002", EnrollmentStatus.Withdrawn);
-        var thirdId = await AddParticipationAsync("S003");
+        var withdrawnId = AddParticipant(2);
+
+        _api.Sources.Participations
+            .Single(x => x.ParticipationId == withdrawnId)
+            .Status = EnrollmentStatus.Withdrawn;
+
+        var thirdId = AddParticipant(3);
 
         var result = await ExecuteBatchAsync("/api/assignments",
             CreateBatchItem(_participationId),
@@ -143,7 +120,7 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Batch_DuplicateParticipation_ProcessesOnlyFirstOccurrence()
     {
-        await SeedAsync();
+        Seed();
 
         var result = await ExecuteBatchAsync("/api/assignments",
             CreateBatchItem(_participationId),
@@ -172,7 +149,7 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Batch_FirstOccurrenceFails_DuplicateRemainsSkipped()
     {
-        await SeedAsync();
+        Seed();
 
         var result = await ExecuteBatchAsync("/api/assignments",
             CreateBatchItem(_participationId, expectedRevision: 5),
@@ -193,7 +170,7 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Batch_UnknownParticipation_DoesNotExposeData()
     {
-        await SeedAsync();
+        Seed();
 
         var unknownId = Guid.NewGuid();
 
@@ -228,9 +205,9 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Batch_RetryFailedParticipant_PreservesPreviousSuccess()
     {
-        await SeedAsync();
+        Seed();
 
-        var secondId = await AddParticipationAsync("S002");
+        var secondId = AddParticipant(2);
 
         var firstResult = await ExecuteBatchAsync("/api/assignments",
             CreateBatchItem(_participationId),
@@ -295,10 +272,10 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Batch_ReplaceMultipleAssignments_PreservesHistory()
     {
-        await SeedAsync();
-        await SeedReplacementAssessorAsync();
+        Seed();
+        SeedReplacementAssessor();
 
-        var secondId = await AddParticipationAsync("S002");
+        var secondId = AddParticipant(2);
 
         var created = await ExecuteBatchAsync("/api/assignments",
             CreateBatchItem(_participationId),
@@ -343,10 +320,10 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Batch_ReplaceWithStaleRevision_PreservesSuccessfulChanges()
     {
-        await SeedAsync();
-        await SeedReplacementAssessorAsync();
+        Seed();
+        SeedReplacementAssessor();
 
-        var secondId = await AddParticipationAsync("S002");
+        var secondId = AddParticipant(2);
 
         var created = await ExecuteBatchAsync("/api/assignments",
             CreateBatchItem(_participationId),
@@ -393,9 +370,9 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Batch_TerminateMultipleAssignments_EndsAllRelationships()
     {
-        await SeedAsync();
+        Seed();
 
-        var secondId = await AddParticipationAsync("S002");
+        var secondId = AddParticipant(2);
 
         var created = await ExecuteBatchAsync("/api/assignments",
             CreateBatchItem(_participationId),
@@ -445,10 +422,10 @@ public sealed partial class AssignmentTests
     [InlineData(false)]
     public async Task Batch_WithdrawnParticipant_RespectsOperationRules(bool terminate)
     {
-        await SeedAsync();
-        await SeedReplacementAssessorAsync();
+        Seed();
+        SeedReplacementAssessor();
 
-        var secondId = await AddParticipationAsync("S002");
+        var secondId = AddParticipant(2);
 
         var created = await ExecuteBatchAsync("/api/assignments",
             CreateBatchItem(_participationId),
@@ -460,15 +437,9 @@ public sealed partial class AssignmentTests
         Assert.NotNull(first.AssignmentId);
         Assert.NotNull(second.AssignmentId);
 
-        await using (var context = _api.CreateContext())
-        {
-            var participation = await context.Participations
-                .SingleAsync(x => x.ParticipationId == secondId);
-
-            participation.Status = EnrollmentStatus.Withdrawn;
-
-            await context.SaveChangesAsync();
-        }
+        _api.Sources.Participations
+            .Single(x => x.ParticipationId == secondId)
+            .Status = EnrollmentStatus.Withdrawn;
 
         var result = terminate
             ? await ExecuteBatchAsync("/api/assignments/terminate",
@@ -509,50 +480,47 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Batch_OutsideUserDomain_ProcessesOnlyAuthorizedParticipants()
     {
-        await SeedAsync();
+        Seed();
 
         var business = DemoUserDirectory.GetAll()
-            .Single(x => x.Domain.Name == "Business");
+            .Single(x => x.Domain.Name == "Business")
+            .Domain;
 
+        var sources = _api.Sources;
         var businessAssessmentId = Guid.NewGuid();
         var businessSessionId = Guid.NewGuid();
         var businessParticipationId = Guid.NewGuid();
 
-        await using (var context = _api.CreateContext())
+        sources.EducationalDomains.Add(new EducationalDomain
         {
-            context.EducationalDomains.Add(new EducationalDomain
-            {
-                DomainId = business.Domain.DomainId,
-                Name = business.Domain.Name
-            });
+            DomainId = business.DomainId,
+            Name = business.Name
+        });
 
-            context.Assessments.Add(new Assessment
-            {
-                AssessmentId = businessAssessmentId,
-                DomainId = business.Domain.DomainId,
-                Code = "BUS-001",
-                Name = "Business Management"
-            });
+        sources.Assessments.Add(new Assessment
+        {
+            AssessmentId = businessAssessmentId,
+            DomainId = business.DomainId,
+            Code = "BUS-001",
+            Name = "Business Management"
+        });
 
-            context.AssessmentSessions.Add(new AssessmentSession
-            {
-                SessionId = businessSessionId,
-                AssessmentId = businessAssessmentId,
-                Type = AssessmentType.Scheduled,
-                Status = AssessmentSessionStatus.Scheduled,
-                StartsAt = DateTimeOffset.UtcNow.AddDays(1)
-            });
+        sources.AssessmentSessions.Add(new AssessmentSession
+        {
+            SessionId = businessSessionId,
+            AssessmentId = businessAssessmentId,
+            Type = AssessmentType.Scheduled,
+            Status = AssessmentSessionStatus.Scheduled,
+            StartsAt = DateTimeOffset.UtcNow.AddDays(1)
+        });
 
-            context.Participations.Add(new Participation
-            {
-                ParticipationId = businessParticipationId,
-                SessionId = businessSessionId,
-                StudentId = _studentId,
-                Status = EnrollmentStatus.Enrolled
-            });
-
-            await context.SaveChangesAsync();
-        }
+        sources.Participations.Add(new Participation
+        {
+            ParticipationId = businessParticipationId,
+            SessionId = businessSessionId,
+            StudentId = _studentId,
+            Status = EnrollmentStatus.Enrolled
+        });
 
         var result = await ExecuteBatchAsync("/api/assignments",
             CreateBatchItem(_participationId),
@@ -591,9 +559,9 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Batch_TerminateAfterReplacement_RetriesOnlyTheChangedParticipation()
     {
-        await SeedAsync();
-        await SeedReplacementAssessorAsync();
-        var secondId = await AddParticipationAsync("S002");
+        Seed();
+        SeedReplacementAssessor();
+        var secondId = AddParticipant(2);
 
         var created = await ExecuteBatchAsync("/api/assignments",
             CreateBatchItem(_participationId),
@@ -650,36 +618,35 @@ public sealed partial class AssignmentTests
         Assert.Equal(5, await context.OutboxMessages.CountAsync());
     }
 
-    [Fact]
-    public async Task Batch_DifferentSessions_ReturnsBadRequestWithoutChanges()
+    [Theory]
+    [InlineData("create")]
+    [InlineData("replace")]
+    [InlineData("correct")]
+    [InlineData("terminate")]
+    public async Task Batch_DifferentSessions_ReturnsBadRequestWithoutChanges(string action)
     {
-        await SeedAsync();
+        Seed();
 
         var secondSessionId = Guid.NewGuid();
-        var secondParticipationId = Guid.NewGuid();
 
-        await using (var context = _api.CreateContext())
+        _api.Sources.AssessmentSessions.Add(new AssessmentSession
         {
-            context.AssessmentSessions.Add(new AssessmentSession
-            {
-                SessionId = secondSessionId,
-                AssessmentId = _assessmentId,
-                Type = AssessmentType.Scheduled,
-                Status = AssessmentSessionStatus.Scheduled,
-                StartsAt = DateTimeOffset.UtcNow.AddDays(7)
-            });
+            SessionId = secondSessionId,
+            AssessmentId = _assessmentId,
+            Type = AssessmentType.Scheduled,
+            Status = AssessmentSessionStatus.Scheduled,
+            StartsAt = DateTimeOffset.UtcNow.AddDays(7)
+        });
 
-            context.Participations.Add(new Participation
-            {
-                ParticipationId = secondParticipationId,
-                StudentId = _studentId,
-                SessionId = secondSessionId,
-                Status = EnrollmentStatus.Enrolled,
-                IsResit = true
-            });
+        var secondParticipationId = AddParticipant(2, secondSessionId);
 
-            await context.SaveChangesAsync();
-        }
+        var endpoint = action switch
+        {
+            "create" => "/api/assignments",
+            "replace" or "correct" => "/api/assignments/replace",
+            "terminate" => "/api/assignments/terminate",
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
 
         SetIdempotencyKey();
 
@@ -687,12 +654,12 @@ public sealed partial class AssignmentTests
         {
             items = new[]
             {
-                CreateBatchItem(_participationId),
-                CreateBatchItem(secondParticipationId)
-            }
+            CreateSessionValidationItem(_participationId, action),
+            CreateSessionValidationItem(secondParticipationId, action)
+        }
         };
 
-        using var response = await _client.PostAsJsonAsync("/api/assignments", request);
+        using var response = await _client.PostAsJsonAsync(endpoint, request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
@@ -703,5 +670,27 @@ public sealed partial class AssignmentTests
         Assert.Equal("invalidRequest", error.GetProperty("code").GetString());
 
         await AssertNoAssignmentChangesAsync();
+    }
+
+    private object CreateSessionValidationItem(Guid participationId, string action)
+    {
+        return action switch
+        {
+            "create" => CreateBatchItem(participationId),
+
+            "replace" or "correct" => new
+            {
+                participationId,
+                replacementAssessorId = _replacementAssessorId,
+                expectedActiveAssignmentId = Guid.NewGuid(),
+                expectedRevision = 0,
+                kind = action,
+                reason = "Session validation"
+            },
+
+            "terminate" => TerminateBatchItem(participationId, Guid.NewGuid(), 0),
+
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
     }
 }

@@ -101,6 +101,15 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
         if (!result) throw missing();
         return structuredClone(result);
       }
+      const sessionCandidates = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/candidates$/);
+      if (method === 'GET' && sessionCandidates) {
+        const purpose = url.searchParams.get('purpose');
+        if (!['replace', 'correct'].includes(purpose)) throw invalid();
+        const roster = state.participations(sessionCandidates[1], user);
+        if (!roster) throw missing();
+        const items = roster.items.map(row => state.candidates(row.participationId, purpose, user));
+        return structuredClone({ items, totalCount: items.length });
+      }
       const participationRoute = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/participations$/);
       if (method === 'GET' && participationRoute) {
         const snapshot = state.participations(participationRoute[1], user);
@@ -173,6 +182,10 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
     }
     return `/api/participations/${id}`;
   };
+  const sessionPath = id => {
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) throw new TypeError('Ongeldig toetsmoment.');
+    return `/api/sessions/${id}`;
+  };
   return Object.freeze({ mode: adapter.mode, request, getUsers: () => request('/api/users'),
     getParticipation: (id, options) => request(participationPath(id), options),
     getParticipationHistory: (id, options) => request(`${participationPath(id)}/history`, options),
@@ -180,16 +193,17 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
       const query = purpose === 'assign' ? '' : `?${new URLSearchParams({ purpose })}`;
       return request(`/api/participations/${id}/candidates${query}`, options);
     },
+    getSessionCandidates: (id, purpose, options) =>
+      request(`${sessionPath(id)}/candidates?${new URLSearchParams({ purpose })}`, options),
     assign: (items, key) => command('/api/assignments', items, key),
     replace: (items, key) => command('/api/assignments/replace', items, key),
     terminate: (items, key) => command('/api/assignments/terminate', items, key),
     getParticipations(sessionId, filters = {}, options) {
-      if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(sessionId)) throw new TypeError('Ongeldig toetsmoment.');
       const query = new URLSearchParams();
       for (const key of ['q', 'assignmentFilter', 'assessorId']) {
         if (filters[key]?.trim()) query.set(key, filters[key].trim());
       }
-      return request(`/api/sessions/${sessionId}/participations${query.size ? `?${query}` : ''}`, options);
+      return request(`${sessionPath(sessionId)}/participations${query.size ? `?${query}` : ''}`, options);
     },
     getSessions({ q = '', readiness = '' } = {}, options) {
       const query = new URLSearchParams();

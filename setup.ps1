@@ -48,6 +48,15 @@
         if (-not ($config -match '^\s*ACCEPT_EULA\s*=\s*Y\s*$') -or -not ($config -match '^\s*MSSQL_SA_PASSWORD\s*=\s*\S+')) {
             throw 'Existing infrastructure/.env requires ACCEPT_EULA=Y and a valid MSSQL_SA_PASSWORD. It has not been overwritten.'
         }
+        foreach ($key in @('ASSIGNMENT_PASSWORD','ASSIGNMENT_TEST_PASSWORD')) {
+            if (-not ($config -match "^$key=")) {
+                $bytes = New-Object byte[] 24
+                $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+                try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+                Add-Content -LiteralPath $envFile -Encoding Ascii -Value ("`r`n$key=" + [BitConverter]::ToString($bytes).Replace('-', ''))
+            }
+        }
+        . ./infrastructure/database.ps1
         # Prevent inherited shell variables from silently overriding the local .env.
         $oldPassword = [Environment]::GetEnvironmentVariable('MSSQL_SA_PASSWORD','Process')
         $oldEula = [Environment]::GetEnvironmentVariable('ACCEPT_EULA','Process')
@@ -55,7 +64,8 @@
             Remove-Item Env:MSSQL_SA_PASSWORD -ErrorAction SilentlyContinue
             Remove-Item Env:ACCEPT_EULA -ErrorAction SilentlyContinue
             Invoke-Checked docker @('compose','--env-file',$envFile,'-f',$composeFile,'config','--quiet')
-            Invoke-Checked docker @('compose','--env-file',$envFile,'-f',$composeFile,'up','-d')
+            Invoke-Checked docker @('compose','--env-file',$envFile,'-f',$composeFile,'up','-d','--wait')
+            Invoke-Checked docker @('compose','-f','infrastructure/docker-compose.mariadb-test.yml','up','-d','--wait')
         } finally {
             [Environment]::SetEnvironmentVariable('MSSQL_SA_PASSWORD',$oldPassword,'Process')
             [Environment]::SetEnvironmentVariable('ACCEPT_EULA',$oldEula,'Process')

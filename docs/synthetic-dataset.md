@@ -26,6 +26,6 @@ SimulationData provides deterministic synthetic source data for mock application
 
 Identifiers are deterministic using SHA-256-based hashing. Qualification relationships use the assessor/assessment pair as their key. The fixture uses fixed dates and synthetic groupings for generation only; these are not student ownership rules or validated production volumes.
 
-The external source supplies certification and current qualification flags. Expiration dates are not simulated separately. Runtime source mutations, cancelled-session fixtures and simulated application users remain outstanding.
+The external source supplies certification and current qualification flags. Expiration dates are not simulated separately. [Targeted source mutations](demo/mutations.md) change only a running source. The central demo directory supplies simulated users. Cancellation has no automatic termination policy.
 
 Automated tests validate fixture quantities, identifiers, relationships, mixed sessions, cross-domain participation and qualification scenarios. They do not validate the central application's business logic.

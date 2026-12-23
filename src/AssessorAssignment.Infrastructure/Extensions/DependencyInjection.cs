@@ -1,4 +1,4 @@
-﻿using AssessorAssignment.Domain.Services;
+using AssessorAssignment.Domain.Services;
 using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Queries;
@@ -12,7 +12,7 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
     {
         services.AddDbContext<AssignmentDbContext>(options =>
-            options.UseSqlite(connectionString));
+            options.UseAssignmentDatabase(connectionString));
 
         services.AddScoped<SessionQueries>();
         services.AddScoped<ParticipationQueries>();
@@ -21,7 +21,6 @@ public static class DependencyInjection
         services.AddScoped<AssignmentEligibilityService>();
         services.AddScoped<AssignmentValidator>();
         services.AddScoped<AssignmentWriter>();
-        services.AddScoped<AssignmentBatchHandler>();
 
         return services;
     }

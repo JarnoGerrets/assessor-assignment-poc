@@ -1,3 +1,4 @@
+import { preserveView } from './live.js';
 import { emptyState, errorState, lineIcon, loadingState } from './components.js';
 import { assignmentProgress, readinessLabels } from './assignment-status.js';
 
@@ -15,7 +16,8 @@ const node = (tag, text, className) => {
 export function sessionTime(session) {
   const value = session.type === 'submission' ? session.deadline : session.startsAt;
   if (!value || Number.isNaN(Date.parse(value))) return 'Tijdstip onbekend';
-  return `${session.type === 'submission' ? 'Deadline: ' : ''}${dateTime.format(new Date(value))}`;
+  const status = { cancelled: ' · Geannuleerd', completed: ' · Afgerond' }[session.status] || '';
+  return `${session.type === 'submission' ? 'Deadline: ' : ''}${dateTime.format(new Date(value))}${status}`;
 }
 
 function sessionTable(items) {
@@ -85,27 +87,28 @@ export async function loadMoments({ client, context, signal }) {
   container.append(form, announcement, results);
   let controller;
   let version = 0;
-  async function update() {
+  async function update(live = false) {
     controller?.abort(); controller = new AbortController();
     const attempt = ++version;
-    const filters = { q: search.value.trim(), readiness: filter.value };
+    const filters = live === true ? { ...context.sessionFilters } : { q: search.value.trim(), readiness: filter.value };
     Object.assign(context.sessionFilters, filters);
     announcement.textContent = '';
     results.setAttribute('aria-busy', 'true');
-    results.replaceChildren(loadingState('Toetsmomenten laden…'));
+    if (live !== true) results.replaceChildren(loadingState('Toetsmomenten laden…'));
     try {
       const response = await client.getSessions(filters, { signal: AbortSignal.any([signal, controller.signal]) });
       scope.assertCurrent();
       if (attempt !== version) return;
       if (!Array.isArray(response.items) || response.totalCount !== response.items.length) throw new Error('De sessielijst heeft een ongeldig formaat.');
-      results.replaceChildren(response.items.length ? sessionTable(response.items) :
-        emptyState('Geen toetsmomenten gevonden', 'Er zijn geen toetsmomenten voor deze zoekopdracht. Pas de filters aan of kies Wissen.'));
+      preserveView(results, () => results.replaceChildren(response.items.length ? sessionTable(response.items) :
+        emptyState('Geen toetsmomenten gevonden', 'Er zijn geen toetsmomenten voor deze zoekopdracht. Pas de filters aan of kies Wissen.')));
       const summary = `${response.totalCount} toetsmoment${response.totalCount === 1 ? '' : 'en'}`;
       results.append(node('p', `${summary} · Tijden: Europe/Amsterdam · Peildatum: ${dateTime.format(new Date(response.asOf))}`, 'session-footer'));
       announcement.textContent = summary;
     } catch (error) {
       if (signal.aborted || attempt !== version || error.name === 'AbortError') return;
       scope.assertCurrent();
+      if (live === true) throw error;
       results.replaceChildren(errorState(error, update));
     } finally {
       if (!signal.aborted && attempt === version) results.setAttribute('aria-busy', 'false');
@@ -115,6 +118,7 @@ export async function loadMoments({ client, context, signal }) {
   form.addEventListener('reset', event => {
     event.preventDefault(); search.value = ''; filter.value = ''; update(); search.focus();
   });
+  container.refreshLive = () => update(true);
   await update();
   return container;
 }

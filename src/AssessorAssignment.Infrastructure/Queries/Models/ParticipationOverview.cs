@@ -1,4 +1,4 @@
-﻿using AssessorAssignment.Contracts.Enums;
+using AssessorAssignment.Contracts.Sources;
 
 namespace AssessorAssignment.Infrastructure.Queries.Models;
 
@@ -12,7 +12,7 @@ public sealed record ParticipationOverview
     public string? StudentFirstName { get; init; }
     public string? StudentLastName { get; init; }
 
-    public EnrollmentStatus EnrollmentStatus { get; init; }
+    public EnrollmentState EnrollmentStatus { get; init; }
     public bool IsResit { get; init; }
 
     public Guid? AssignmentId { get; init; }

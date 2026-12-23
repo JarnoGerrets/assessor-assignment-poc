@@ -14,12 +14,14 @@ flowchart LR
     L -->|Recheck via HTTP| A
     L --> W[Assignment writer]
     API --> W
-    W -->|One transaction per change| D[(SQLite assignments, revisions, audit, outbox)]
+    W -->|One transaction per change| D[(MariaDB assignments, revisions, audit, outbox)]
     D -.->|Pending dispatcher #36| T[assignment-events]
     T --> C[AssessmentConsumer]
     C --> F[assignment-feedback]
     F -.->|Pending listener #38| API
 ```
+
+[Phase 5](docs/phase-5.md) moves the four operational tables to MariaDB 11.4 with InnoDB. Independent participations can commit concurrently. See the [SQLite cutover](docs/phase-5.md#controlled-cutover) before starting with existing data.
 
 [Phase 4](docs/phase-4.md) adds live updates to the existing screens. Open the same assessment session in two Technology windows to see changes. The browser rereads authorized data over HTTP after a relevant signal, reconnect or return to a tab. [Session filtering](docs/phase-4.md#external-changes) keeps unrelated rosters and the overview idle on student name changes. Local writes stay live without Service Bus. External notifications require both publishers and the listeners to use the same broker.
 
@@ -27,13 +29,15 @@ Solid arrows show implemented flows. Dashed arrows mark open work. [Phase 3](doc
 
 ## Start from PowerShell
 
+Run `.\setup.ps1` once with Docker Desktop running. This prepares both database services, starts the existing emulator and builds and tests the project. Later, use `docker compose -f infrastructure/docker-compose.yml up -d --wait` to restart the development services. For HTTP only you can start just `mariadb` by appending its name to that command. No local MariaDB installation is required.
+
 Use three windows at the repository root. Start the sources first. **Choose the messaging mode before starting any process.** For HTTP only, run the following in each window.
 
 ```powershell
 Remove-Item Env:SERVICE_BUS_CONNECTION_STRING -ErrorAction SilentlyContinue
 ```
 
-For events, run `.\setup.ps1` once in a separate window with Docker Desktop running. Follow the [emulator instructions](docs/service-bus-setup.md). Set the emulator connection in **all three** windows.
+For events, follow the [emulator instructions](docs/service-bus-setup.md). Set the emulator connection in **all three** windows.
 
 ```powershell
 $env:SERVICE_BUS_CONNECTION_STRING = 'Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;'
@@ -51,19 +55,18 @@ Window 2 runs the assessor source.
 dotnet run --project .\mocks\AssessorPublisher -- serve
 ```
 
-Window 3 uses a fresh database. **Development automatically migrates the configured file.** For an existing installation, first follow the [backup and pending-work procedure](docs/phase-3.md#upgrade).
+Window 3 loads the ignored local configuration. Development applies EF migrations to the selected MariaDB schema. The named volume retains existing data.
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:5181/health
 Invoke-RestMethod http://127.0.0.1:5182/health
-$db = Join-Path $env:TEMP ("assignment-" + [guid]::NewGuid() + ".db")
-$env:ConnectionStrings__DefaultConnection = "Data Source=$db;Foreign Keys=True"
+. .\infrastructure\database.ps1
 dotnet run --project .\src\AssessorAssignment.Api --launch-profile http
 ```
 
-Open [the application](http://localhost:5140/) and select Demo Technology. To restart the API on the same file, repeat only the last command in window 3. No initial publication is required. With messaging enabled, try the [targeted mutations](docs/demo/mutations.md) from a fourth shell. Without messaging, reads and manual commands function, outbox entries remain pending and automatic revalidation is offline.
+Open [the application](http://localhost:5140/) and select Demo Technology. To restart the API on the same database, repeat only the last command in window 3. No initial publication is required. With messaging enabled, try the [targeted mutations](docs/demo/mutations.md) from a fourth shell. Without messaging, reads and manual commands function, outbox entries remain pending and automatic revalidation is offline.
 
-## Optional messaging setup
+## Development setup
 
 This guide describes how to configure the local development
 environment on a Windows machine from scratch.
@@ -182,8 +185,8 @@ The automated setup performs the following operations:
 - Generates local development credentials when required.
 - Creates the local environment configuration.
 - Preserves existing local credentials.
-- Starts the Docker infrastructure.
-- Verifies service bus readiness.
+- Starts MariaDB development and test containers on loopback ports 3315 and 3316, plus the emulator and SQL Server.
+- Verifies database and service bus readiness.
 - Configures the local emulator connection string.
 - Restores NuGet dependencies.
 - Builds the .NET solution.
@@ -232,7 +235,7 @@ assessors and individual assessment participations.
 | Technology | Purpose |
 |---|---|
 | C# / .NET 10 LTS | Application development |
-| SQLite / EF Core | Assignment history, audit, revisions and outbox |
+| MariaDB 11.4 / EF Core 10 | Assignment history, audit, revisions and outbox |
 | ASP.NET Core | Web applications and APIs |
 | SignalR | Domain-scoped screen updates with a locally pinned JavaScript client |
 | Azure Service Bus Emulator | Asynchronous messaging |
@@ -311,6 +314,8 @@ The source integration tests start two local Kestrel servers on dynamic loopback
 Node.js 24 and Python 3 are needed for the frontend and example checks respectively.
 
 ```powershell
+. .\infrastructure\database.ps1
+docker compose -f infrastructure/docker-compose.mariadb-test.yml up -d --wait
 dotnet build -c Release
 dotnet test -c Release --no-build
 python tools/validate_phase2.py
@@ -318,7 +323,7 @@ node --test tests/frontend/*.test.mjs
 .\tools\Validate-HttpContract.ps1
 ```
 
-See [phase 4 reproduction](docs/phase-4.md#reproduction) for the real three-context Chromium test, browser dependency and isolated Service Bus checks.
+See [phase 5](docs/phase-5.md) for controlled concurrency, migration, restart and performance checks. See [phase 4 reproduction](docs/phase-4.md#reproduction) for the real three-context Chromium test, browser dependency and isolated Service Bus checks.
 
 ## Development Workflow
 
@@ -343,6 +348,7 @@ configuration.
 
 ## Technical Documentation
 
+- [MariaDB, concurrency and SQLite cutover](docs/phase-5.md)
 - [Frontend foundation and isolated preview (POC-03)](docs/frontend.md)
 - [Service Bus Setup Guide](docs/service-bus-setup.md)
 - [Shared Message Contracts](docs/message-contracts.md)

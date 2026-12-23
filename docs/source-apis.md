@@ -198,7 +198,7 @@ Successful GETs return a record or an array, including `[]` for an empty collect
 | Malformed JSON, missing required fields, wrong media type or unexpected status | InvalidResponse |
 | Caller cancellation | OperationCanceledException |
 
-Do not treat failures as empty results or approval. A visible row with a missing profile or relation remains a row. The central rule must handle its explicit nulls. No request observes a guaranteed atomic snapshot across two services and SQLite.
+Do not treat failures as empty results or approval. A visible row with a missing profile or relation remains a row. The central rule must handle its explicit nulls. No request observes a guaranteed atomic snapshot across two services and MariaDB.
 
 ## Phase 1 coverage analysis for phase 2
 
@@ -217,6 +217,6 @@ Do not treat failures as empty results or approval. A visible row with a missing
 | Conflict reread and AssignmentEventFactory | Scoped participation gives participation, student and session IDs | Recheck local revision, determine final assignment state, audit and enqueue |
 | PRs #65, #67 and #68 as inspected | Bulk roster and pairs support distribution and batch handling. Single participation and assessor lookup support details/history | Preserve per-row results, history, audit and transfer state. Recheck these branches at integration time |
 
-Fetch distinct source keys before the row loop. A session overview needs one student request and at most one qualification bulk request. A roster needs session metadata, participants and candidate facts, independent of student count. A mixed write batch can fetch participations and then the distinct target pairs. Do not retain source responses between requests. Keep network waits outside SQLite write transactions and handle source changes between reads and commit explicitly.
+Fetch distinct source keys before the row loop. A session overview needs one student request and at most one qualification bulk request. A roster needs session metadata, participants and candidate facts, independent of student count. A mixed write batch can fetch participations and then the distinct target pairs. Do not retain source responses between requests. Keep network waits outside MariaDB write transactions and handle source changes between reads and commit explicitly.
 
 **Phase 2 outcome.** The [new migration](phase-2.md#database-migration) removes the four external foreign keys. Writes accept IDs with no local source rows. An unresolved incumbent is displayed with a neutral name and no public profile identifiers. Scoped HTTP reads replace the old DomainScope queries. The central session candidate route shares facts for group changes. No changes were required to either source contract.

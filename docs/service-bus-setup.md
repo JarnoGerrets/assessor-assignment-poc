@@ -9,13 +9,15 @@ Use Docker Desktop with Linux containers, the .NET 10 SDK and PowerShell. The [R
 | assignment-events | assessment-consumer | AssessmentConsumer. Automatic dispatch from the outbox is open in #36 |
 | assignment-feedback | assignment-service | Consumer responses. Central processing is open in #38 |
 
-For a smoke test start both source hosts and the API as in the README. Use a [targeted mutation](demo/mutations.md). Inspect the central completion log and the [database](phase-3.md). The no-argument publishers replay the fixed 900 and 100 events. These are optional. The consumer handles assignment-events only. For a development instance with the emulator variable set run `dotnet run --project .\mocks\AssessmentConsumer` and inspect /api/state on its listening address.
+For a smoke test start both source hosts and the API as in the README. Use a [targeted mutation](demo/mutations.md). Inspect the central completion log and the [database](phase-5.md). The no-argument publishers replay the fixed 900 and 100 events. These are optional. The consumer handles assignment-events only. For a development instance with the emulator variable set run `dotnet run --project .\mocks\AssessmentConsumer` and inspect /api/state on its listening address.
 
 ## Isolated acceptance run
 
 Use an unused Compose project and free ports 5673 and 5301. Check Docker Desktop first. This file sets ACCEPT_EULA=Y. Run only after accepting the Microsoft terms. Start with empty subscriptions. The script requires Python 3.10+ and the .NET SDK, including NuGet access for the file-based SDK probe.
 
 ```powershell
+. .\infrastructure\database.ps1
+docker compose -f infrastructure/docker-compose.mariadb-test.yml up -d --wait
 dotnet build -c Release
 $env:POC06_SQL_PASSWORD = 'Poc72!' + [guid]::NewGuid().ToString('N')
 docker compose -p poc72-2212-live -f infrastructure/docker-compose.student-test.yml config --quiet

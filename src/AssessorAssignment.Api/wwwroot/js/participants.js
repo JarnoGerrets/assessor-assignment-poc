@@ -126,7 +126,9 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       };
       return refresh();
     }
-    const screen = renderResults({ result, command, context, onReturn: returnToOrigin,
+    const screen = renderResults({ result, command, context, session, onReturn: returnToOrigin,
+      // The read-only contract gallery is independent of the adapter's current assignments.
+      client: !command && client.mode === 'examples' ? null : client,
       returnLabel: participationId ? 'Terug naar deelname' : undefined,
       onHandoff: participationId ? null : returnToParticipants,
       recoverMultiple: command?.bulk,
@@ -168,6 +170,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   } };
   function show(screen, focus = screen) {
     scope.assertCurrent();
+    container.dispose?.();
     container.replaceWith(screen);
     container = screen;
     screen.tabIndex = -1;

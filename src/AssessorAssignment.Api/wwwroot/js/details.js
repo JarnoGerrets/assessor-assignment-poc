@@ -1,8 +1,9 @@
+import { transferView } from './transfer-view.js';
 import { preserveView } from './live.js';
 import { changeAvailability, openParticipationChange } from './change.js';
 import { backButton, detailFact, disclosure, errorState } from './components.js';
 import { sessionTime } from './moments.js';
-import { enrollmentStatus, statusLabel, transferStatus, validityStatus } from './assignment-status.js';
+import { enrollmentStatus, statusLabel, validityStatus } from './assignment-status.js';
 
 const dateTime = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Europe/Amsterdam' });
 const actions = { change: 'Beoordelaar wijzigen', terminate: 'Beëindigen' };
@@ -75,7 +76,7 @@ function historyContent(history, participation, onRetry) {
 }
 
 export async function loadDetails(options) {
-  const { client, context, sessionId, participationId, onBack, onRetry, onResult, rosterDetails } = options;
+  const { client, context, sessionId, participationId, rosterDetails } = options;
   const scope = context.capture();
   // Phase 3 exposes the current relationship through S03. Keep the example history flow independent.
   const roster = rosterDetails ? await client.getParticipations(sessionId) : null;
@@ -83,6 +84,12 @@ export async function loadDetails(options) {
     : await client.getParticipation(participationId).catch(() => null);
   scope.assertCurrent();
 
+  return renderDetails(options, detail);
+}
+
+function renderDetails(options, detail, expanded = []) {
+  const { client, context, sessionId, participationId, onBack, onRetry, onResult } = options;
+  const scope = context.capture();
   const screen = node('section', undefined, 'participation-details');
   screen.setAttribute('aria-labelledby', 'participation-title');
   const back = backButton('Terug naar deelnemers');
@@ -112,7 +119,22 @@ export async function loadDetails(options) {
     return screen;
   }
 
-  const { student, activeAssignment: active, transfer } = participation;
+  const { student, activeAssignment: active } = participation;
+  const transfers = transferView({ screen, rows: [participation], session, client, scope, onRoster(next) {
+    if (!screen.isConnected) return;
+    const updated = next.items.find(row => row.participationId === participationId);
+    // Keep the focused control, disclosures and dialog when only feedback changes.
+    const facts = ({ assessment, type, startsAt, deadline, status }, row) =>
+      JSON.stringify([assessment, type, startsAt, deadline, status, row], (key, value) =>
+        key === 'transfer' ? undefined : key === 'availableActions' ? value.filter(action => action !== 'retryTransfer') :
+          typeof value === 'bigint' ? value.toString() : value);
+    if (facts(session, participation) === facts(next.session, updated)) return;
+    const open = [...screen.querySelectorAll('details')].map(section => section.open);
+    const replacement = renderDetails(options, { session: next.session, participation: updated }, open);
+    screen.dispose();
+    preserveView(screen, () => screen.replaceWith(replacement));
+    options.onReplace(replacement);
+  } });
   const identity = node('div', undefined, 'details-identity');
   const person = node('div');
   const assessment = node('div');
@@ -133,7 +155,7 @@ export async function loadDetails(options) {
   facts.append(detailFact('Huidige beoordelaar', node('strong', assessor, 'details-assessor')),
     detailFact('Toegewezen sinds', active ? timestamp(active.startedAt) : 'Niet van toepassing'),
     detailFact('Geldigheid', validityStatus(participation.assignmentValidity)),
-    detailFact('Externe overdracht', transferStatus(transfer?.status)));
+    detailFact('Externe overdracht', transfers.cell(participation)));
   current.append(facts);
 
   const controls = node('div', undefined, 'participant-actions details-actions');
@@ -147,33 +169,21 @@ export async function loadDetails(options) {
     };
     controls.append(button);
   }
-  if (controls.childElementCount) current.append(controls);
+  const footer = node('div', undefined, 'details-footer');
+  if (controls.childElementCount) footer.append(controls);
+  footer.append(transfers.panel);
+  current.append(footer);
   screen.append(current);
-
-  if (rosterDetails) {
-    screen.append(node('p', 'Historie en wijzigingsoverzicht zijn nog niet beschikbaar via de centrale API.', 'hint'));
-    screen.refreshLive = async () => {
-      const next = await loadDetails(options);
-      scope.assertCurrent();
-      if (!screen.isConnected) return;
-      const dialog = document.querySelector('dialog[open]');
-      if (dialog?.dataset.submitted) return;
-      if (!next.roster) throw new Error('De deelname is niet meer beschikbaar.');
-      preserveView(screen, () => screen.replaceWith(next));
-      options.onReplace(next);
-      await dialog?.refreshLive?.(next.roster);
-    };
-    screen.roster = roster;
-    return screen;
-  }
 
   const pending = node('p', 'Toewijzingshistorie en wijzigingsoverzicht laden…', 'hint');
   pending.setAttribute('role', 'status');
   screen.append(pending);
-  client.getParticipationHistory(participationId)
+  client.getParticipationHistory(participationId, { signal: transfers.signal })
     .then(history => {
       scope.assertCurrent();
-      pending.replaceWith(...historyContent(history, participation, onRetry));
+      const sections = historyContent(history, participation, onRetry);
+      sections.forEach((section, index) => { if (expanded[index]) section.open = true; });
+      pending.replaceWith(...sections);
     })
     .catch(() => {
       if (!scope.signal.aborted) pending.replaceWith(...historyContent(null, participation, onRetry));

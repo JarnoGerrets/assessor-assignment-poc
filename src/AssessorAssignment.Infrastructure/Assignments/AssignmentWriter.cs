@@ -97,11 +97,6 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         {
             return await ExecuteWithRetryAsync(command, facts, sourceError, token);
         }
-        catch (DbUpdateConcurrencyException)
-        {
-            context.ChangeTracker.Clear();
-            return await GetConflictResultAsync(facts, token);
-        }
         finally
         {
             // Each row has an independent transaction. Do not retain earlier tracked entities.
@@ -132,27 +127,62 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
     private async Task<AssignmentWriteResult> ExecuteWithRetryAsync(AssignmentCommand command,
         ParticipationFacts facts, string? sourceError, CancellationToken token, Guid? eventId = null)
     {
-        for (var attempt = 0; ; attempt++)
+        const int maxAttempts = 3;
+        string conflict;
+        for (var attempt = 1; ; attempt++)
         {
+            // A retry starts only after the previous transaction has been disposed.
+            if (attempt > 1)
+                await Task.Delay(Random.Shared.Next(20, 60) * (attempt - 1), token);
+
+            await using var transaction = await context.Database.BeginTransactionAsync(token);
+            AssignmentWriteResult result;
             try
             {
-                return await ExecuteAsync(command, facts, sourceError, token, eventId);
+                result = await StageRowAsync(command, facts, sourceError, token, eventId);
             }
-            // Only replay a fully disposed transaction on a known lock error, never an ambiguous commit.
-            catch (Exception ex) when (ex.GetBaseException() is MySqlException { Number: 1205 or 1213 } error)
+            catch (DbUpdateConcurrencyException) when (!eventId.HasValue)
             {
-                logger.LogWarning(ex, "Database lock error {ErrorNumber} on assignment attempt {Attempt}", error.Number, attempt + 1);
-                if (attempt == 2) throw;
-                context.ChangeTracker.Clear();
-                await Task.Delay(Random.Shared.Next(20, 60) * (attempt + 1), token);
+                await transaction.RollbackAsync(CancellationToken.None);
+                conflict = "revisionConflict";
+                break;
             }
+            catch (Exception ex) when (DatabaseError(ex) is { Number: 1205 or 1213 } error)
+            {
+                // A lock timeout can roll back just the statement. Require an acknowledged
+                // rollback of the whole row, including a replacement's earlier close.
+                await transaction.RollbackAsync(CancellationToken.None);
+                context.ChangeTracker.Clear();
+                token.ThrowIfCancellationRequested();
+                logger.LogWarning(ex, "Database lock error {ErrorNumber} on assignment attempt {Attempt}", error.Number, attempt);
+                if (attempt < maxAttempts) continue;
+                if (eventId.HasValue) throw; // Leave the delivery unsettled for redelivery.
+                conflict = "temporaryWriteConflict";
+                break;
+            }
+
+            // Commit, rollback and disposal failures must never be treated as safe row failures.
+            if (result.Status == "processed")
+                await transaction.CommitAsync(token);
+            return result;
         }
+
+        context.ChangeTracker.Clear();
+        return await GetConflictResultAsync(facts, conflict, token);
     }
 
-    private async Task<AssignmentWriteResult> ExecuteAsync(AssignmentCommand command, ParticipationFacts facts,
-        string? sourceError, CancellationToken cancellationToken, Guid? eventId = null)
+    private static MySqlException? DatabaseError(Exception exception)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        // Unwrap only EF's update and execution strategy wrappers. A connection or
+        // cancellation exception carrying an earlier lock error must still abort.
+        while (exception is DbUpdateException or InvalidOperationException && exception.InnerException is { } inner)
+            exception = inner;
+        return exception as MySqlException;
+    }
+
+    private async Task<AssignmentWriteResult> StageRowAsync(AssignmentCommand command, ParticipationFacts facts,
+        string? sourceError, CancellationToken cancellationToken, Guid? eventId)
+    {
         // Acquire the exact PK before the first consistent read. A new zero row rolls
         // back with rejected commands. Concurrent first writers wait on the same key.
         await context.Database.ExecuteSqlInterpolatedAsync($"""
@@ -186,7 +216,6 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         context.OutboxMessages.Add(outboxMessage);
 
         await context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
 
         return new AssignmentWriteResult
         {
@@ -309,10 +338,10 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         };
     }
 
-    private async Task<AssignmentWriteResult> GetConflictResultAsync(ParticipationFacts facts, CancellationToken token)
+    private async Task<AssignmentWriteResult> GetConflictResultAsync(ParticipationFacts facts, string conflict, CancellationToken token)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(token);
         var current = await candidateQueries.GetLocalContextAsync(facts, token);
-        return await GetCurrentResultAsync(facts.ParticipationId, current, "failed", "revisionConflict", token);
+        return await GetCurrentResultAsync(facts.ParticipationId, current, "failed", conflict, token);
     }
 }

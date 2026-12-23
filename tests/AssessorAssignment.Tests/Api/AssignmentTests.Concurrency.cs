@@ -25,9 +25,11 @@ public sealed partial class AssignmentTests
         await db.Database.ExecuteSqlRawAsync(number == 1205
             ? "CREATE TRIGGER FailLock BEFORE INSERT ON OutboxMessages FOR EACH ROW SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO=1205"
             : "CREATE TRIGGER FailLock BEFORE INSERT ON OutboxMessages FOR EACH ROW SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO=1213");
-        var error = await Record.ExceptionAsync(() => CreateAssignmentAsync());
-        Assert.NotNull(error);
-        Assert.Equal(number, Assert.IsType<MySqlException>(error.GetBaseException()).Number);
+        var row = Assert.Single((await CreateAssignmentAsync()).Results);
+        Assert.Equal("failed", row.Status);
+        Assert.Equal("temporaryWriteConflict", row.ErrorCode);
+        Assert.Equal(0, row.CurrentRevision);
+        Assert.Equal(_studentId, row.Student!.StudentId);
         Assert.Equal(3, counter.Attempts);
         Assert.Equal(3, number == 1205 ? counter.Timeouts : counter.Deadlocks);
         Assert.Empty(_api.Notifications.Items);

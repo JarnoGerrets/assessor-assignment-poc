@@ -79,4 +79,9 @@ if __name__ == "__main__":
                        "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='rollback'",
                "recover": "DROP TRIGGER FailLive",
                "drop": f"DROP DATABASE `{schema}`"}
+        if action == "lock":
+            participation = uuid.UUID(sys.argv[3])
+            sql[action] = ("DELIMITER //\nCREATE TRIGGER FailLive BEFORE INSERT ON OutboxMessages FOR EACH ROW "
+                           f"BEGIN IF NEW.ParticipationId='{participation}' THEN "
+                           "SIGNAL SQLSTATE 'HY000' SET MYSQL_ERRNO=1205; END IF; END//\n")
         execute(sql[action], schema)

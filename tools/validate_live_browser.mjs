@@ -21,7 +21,8 @@ const errors = [];
 const executablePath = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 const browser = await chromium.launch({ executablePath });
-const dll = project => resolve(process.argv[2] || project + '/bin/Release/net10.0', basename(project) + '.dll');
+const dll = project => resolve(process.argv[2] ||
+  join(process.env.LIVE_ROOT || '.', project, 'bin/Release/net10.0'), basename(project) + '.dll');
 function launch(project, args, messaging) {
   const child = spawn('dotnet', [dll(project), ...args], { windowsHide: true, cwd: work,
     env: { ...process.env,
@@ -148,7 +149,7 @@ async function openAssign(page, id) {
 async function cancel(page) { await page.click('dialog button[type=button]'); }
 // The standard fixture has at most 29 enrolled per moment. Supply 300 distinct
 // controlled rows over HTTP, using the same assessment and real assessor service.
-async function largeBatch(session, candidate) {
+async function largeBatch(session, candidate, measureTransfers) {
   const root = '/api/domains/' + session.domain.domainId;
   const path = root + '/sessions/' + session.sessionId;
   const source = await (await fetch(student.url + path)).json();
@@ -157,10 +158,19 @@ async function largeBatch(session, candidate) {
     studentId: crypto.randomUUID(), student: { ...template.student, studentNumber: 'LIVE-' + String(i).padStart(3, '0') } }));
   source.enrolledParticipationIds = rows.map(r => r.participationId);
   const studentReads = [];
+  const original = student.url;
   const controlled = createServer(async (req, res) => {
     studentReads.push(req.url);
     res.setHeader('Content-Type', 'application/json');
     let body;
+    if (measureTransfers && !req.url.startsWith(path) && !req.url.startsWith(root + '/participations/')) {
+      const result = await fetch(original + req.url, { method: req.method,
+        headers: { 'Content-Type': 'application/json' },
+        ...(req.method === 'POST' && { body: req, duplex: 'half' }) });
+      res.statusCode = result.status;
+      res.end(await result.text());
+      return;
+    }
     if (req.url === root + '/sessions') body = [source];
     else if (req.url === path) body = source;
     else if (req.url === path + '/participations') body = rows;
@@ -178,6 +188,7 @@ async function largeBatch(session, candidate) {
   await once(controlled, 'listening');
   try {
     student.url = 'http://127.0.0.1:' + controlled.address().port;
+    if (measureTransfers) return await measureTransfers(rows, studentReads);
     const ready = B.stats.ready;
     await central(false);
     await wait(() => B.stats.ready > ready);
@@ -231,7 +242,7 @@ async function largeBatch(session, candidate) {
     for (const item of rows) item.participationId = crypto.randomUUID();
     source.enrolledParticipationIds = rows.map(r => r.participationId);
     await recoverLockedRow(rows, studentReads, session.sessionId);
-  } finally { controlled.close(); }
+  } finally { student.url = original; controlled.close(); }
 }
 
 async function recoverLockedRow(rows, studentReads, sessionId) {
@@ -410,6 +421,16 @@ async function scopedChanges(session, items, candidate) {
 async function run() {
   student = await host('mocks/StudentPublisher', ['serve']);
   assessor = await host('mocks/AssessorPublisher', ['serve']);
+  if (process.env.LIVE_TRANSFERS) {
+    const { transfers } = await import('./live_transfers.mjs');
+    await central(true);
+    A = await open();
+    B = await open();
+    C = await open(true);
+    await transfers({ A, B, C, host, call, command, create, end, row, openAssign, wait, reset, largeBatch,
+      central, assessor, schema, output });
+    return;
+  }
   await central(false);
   A = await open();
   B = await open(false, true);
@@ -439,7 +460,7 @@ async function run() {
   assert.deepEqual(B.stats.changes, [{ kind: 'assignment', sessionIds: [sid] }]);
   assert.equal(B.stats.reads.length, 1);
   report('create, no broker, own S08');
-  const resultText = await ap.innerText('.processing-results');
+  const resultText = await ap.innerText('.result-heading');
   await bp.locator(row(p) + ' input').check();
   await bp.click('[data-action=replace]');
   await bp.check('input[value=replace]');
@@ -468,7 +489,8 @@ async function run() {
   reset();
   await command('/terminate', [end(replacement)]);
   await bp.locator('.details-assessor').filter({ hasText: 'Geen beoordelaar' }).waitFor();
-  assert.equal(await ap.innerText('.processing-results'), resultText);
+  assert.equal(await ap.innerText('.result-heading'), resultText);
+  await ap.getByText('Inmiddels gewijzigd', { exact: true }).waitFor();
   report('terminate + S06');
   await bp.click('.participation-details .back-button');
   await progress(bp, 0);
@@ -707,7 +729,7 @@ async function run() {
   assert.equal(B.stats.changes.length, 1);
   assert.equal(B.stats.reads.length, 1);
   report('bulk terminate ' + batch.length);
-  assert.equal(await ap.innerText('.processing-results'), resultText);
+  assert.equal(await ap.innerText('.result-heading'), resultText);
 
   await bp.click('.participants .back-button');
   await bp.waitForSelector('.session-overview');

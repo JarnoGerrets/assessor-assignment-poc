@@ -61,9 +61,12 @@ async function host(project, args, messaging = true, address = 'http://127.0.0.1
   return { child, url: url() };
 }
 let api, student, assessor;
-async function central(messaging) {
+// This suite normally runs without a consumer. Keep unrelated deadlines out of the
+// exact frame/GET counts, and exercise an actual deadline separately below.
+async function central(messaging, feedbackSeconds = 600) {
   if (api) await stop(api.child);
   api = await host('src/AssessorAssignment.Api', [
+    '--AssignmentFeedback:TimeoutSeconds=' + feedbackSeconds,
     '--webroot=' + resolve('src/AssessorAssignment.Api/wwwroot'),
     '--Sources:Student:TimeoutSeconds=10', '--Sources:Assessor:TimeoutSeconds=10',
     '--Sources:Student:BaseAddress=' + student.url + '/', '--Sources:Assessor:BaseAddress=' + assessor.url + '/',
@@ -475,11 +478,27 @@ async function run() {
   await bp.click('.clear-selection');
   const ready = B.stats.ready;
   reset();
-  await central(true);
+  await central(true, 8);
   await wait(() => B.stats.ready > ready);
   await bp.waitForSelector('#live-warning', { state: 'hidden' });
   assert.ok(B.stats.reads.includes('/api/' + roster));
   report('API restart');
+
+  // The terminated revision still requires confirmation. Let its publisher hint settle.
+  const transferPath = 'participations/' + p + '/transfer';
+  await wait(async () => (await call(transferPath)).status === 'awaitingFeedback');
+  await sleep(1000);
+  reset();
+  await wait(() => B.stats.changes.length > 0 && B.stats.reads.length > 0);
+  assert.equal((await call(transferPath)).status, 'unconfirmed');
+  assert.deepEqual(B.stats.changes, [{ kind: 'source', sessionIds: [sid] }]);
+  assert.deepEqual(B.stats.reads, ['/api/' + roster]);
+  report('feedback deadline on terminated participation');
+  const beforeRestart = B.stats.ready;
+  await central(true);
+  await wait(() => B.stats.ready > beforeRestart);
+  await sleep(800);
+  reset();
   await scopedChanges(session, items, a);
 
   const enrollment = id => 'participations/' + id + '/enrollment';

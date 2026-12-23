@@ -23,27 +23,17 @@ if (args is ["send", "student-events"])
         }, ct);
     }
 }
-else if (args is ["feedback", var count])
-{
-    await using var receiver = bus.CreateReceiver("assignment-feedback", "assignment-service");
-    for (var i = 0; i < int.Parse(count); i++)
-    {
-        var message = await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(15), ct)
-            ?? throw new TimeoutException("Missing feedback");
-        Console.WriteLine(message.Body.ToString());
-        await receiver.CompleteMessageAsync(message, ct);
-    }
-}
 else if (args is ["check"])
 {
-    foreach (var topic in new[] { "student-events", "assessor-events" })
+    foreach (var topic in new[] { "student-events", "assessor-events", "assignment-feedback", "assignment-events" })
     {
-        await using var receiver = bus.CreateReceiver(topic, "assignment-service");
-        await using var dead = bus.CreateReceiver(topic, "assignment-service",
+        var subscription = topic == "assignment-events" ? "assessment-consumer" : "assignment-service";
+        await using var receiver = bus.CreateReceiver(topic, subscription);
+        await using var dead = bus.CreateReceiver(topic, subscription,
             new ServiceBusReceiverOptions { SubQueue = SubQueue.DeadLetter });
         if (await receiver.PeekMessageAsync(cancellationToken: ct) is not null ||
             await dead.PeekMessageAsync(cancellationToken: ct) is not null)
             throw new InvalidOperationException($"Unexpected outstanding or dead-lettered message on {topic}");
     }
 }
-else throw new ArgumentException("Expected send, feedback or check.");
+else throw new ArgumentException("Expected send or check.");

@@ -1,7 +1,6 @@
 using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Sources;
-using AssessorAssignment.Infrastructure.Persistence.Entities;
 using AssessorAssignment.Infrastructure.Queries.Models;
 using System.Text.Json;
 
@@ -26,7 +25,7 @@ public static class ParticipationMapper
 
             Revision = participation.Revision,
             AssignmentValidity = GetAssignmentValidity(participation),
-            AvailableActions = availableActions,
+            AvailableActions = transfer.RetryAllowed ? [.. availableActions, "retryTransfer"] : availableActions,
             Transfer = transfer
         };
     }
@@ -125,36 +124,5 @@ public static class ParticipationMapper
         actions.Add("terminate");
 
         return actions;
-    }
-
-    public static TransferResponse MapTransfer(ParticipationOverview participation, OutboxMessage? message)
-    {
-        return MapTransfer(participation.ParticipationId, participation.Revision, message);
-    }
-
-    public static TransferResponse MapTransfer(Guid participationId, long revision, OutboxMessage? message)
-    {
-        if (message is null && revision > 0)
-            throw new InvalidOperationException("Missing outbox message for the current revision.");
-
-        var status = message switch
-        {
-            null => "notApplicable",
-            { PublishedAt: not null } => "awaitingFeedback",
-            { LastError: not null } => "failed",
-            _ => "pendingPublication"
-        };
-
-        return new TransferResponse
-        {
-            ParticipationId = participationId,
-            Revision = revision,
-            EventId = message?.EventId,
-            Status = status,
-            LastUpdatedAt = message?.PublishedAt ?? message?.CreatedAt,
-            ErrorCode = status == "failed" ? "publicationFailed" : null,
-            ErrorMessage = status == "failed" ? "Publication failed." : null,
-            RetryAllowed = false
-        };
     }
 }

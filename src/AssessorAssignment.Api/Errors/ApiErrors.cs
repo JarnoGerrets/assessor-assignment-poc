@@ -13,6 +13,8 @@ public static class ApiErrors
         _ => Results.Json(CreateError("invalidSourceResponse", "A source request failed."), statusCode: 502)
     };
 
+    public static IResult Conflict(string code, string message) => Results.Conflict(CreateError(code, message));
+
     public static IResult InvalidRequest()
     {
         return BadRequest("invalidRequest", "One or more request parameters are invalid.");

@@ -19,7 +19,10 @@ public class AssignmentPersistenceTests
         var migrations = await context.Database.GetAppliedMigrationsAsync();
         var pendingMigrations = await context.Database.GetPendingMigrationsAsync();
 
-        Assert.EndsWith("_InitialMariaDb", Assert.Single(migrations));
+        Assert.Collection(migrations,
+            first => Assert.EndsWith("_InitialMariaDb", first),
+            second => Assert.EndsWith("_ScheduleOutboxRetries", second),
+            third => Assert.EndsWith("_RecordAssignmentFeedback", third));
         Assert.Empty(pendingMigrations);
         Assert.False(context.Database.HasPendingModelChanges());
         Assert.True(context.Model.FindEntityType(typeof(AssignmentRevision))!.FindProperty("Revision")!.IsConcurrencyToken);
@@ -27,11 +30,34 @@ public class AssignmentPersistenceTests
             SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
             AND ENGINE = 'InnoDB' AND LEFT(TABLE_NAME, 2) <> '__' ORDER BY TABLE_NAME
             """).ToArrayAsync();
-        Assert.Equal(["AssignmentAuditLogs", "AssignmentRevisions", "Assignments", "OutboxMessages"], tables);
+        Assert.Equal(["AssignmentAuditLogs", "AssignmentRevisions", "Assignments", "FeedbackReceipts", "OutboxMessages"], tables);
         Assert.Equal("RESTRICT", Assert.Single(await context.Database.SqlQueryRaw<string>("""
             SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE()
             AND TABLE_NAME='AssignmentAuditLogs' AND REFERENCED_TABLE_NAME='Assignments'
             """).ToArrayAsync()));
+    }
+
+    [Fact]
+    public async Task Schedule_migration_preserves_preexisting_pending_and_published_rows()
+    {
+        using var database = new TestDatabase();
+        await using var db = database.CreateContext();
+        await db.Database.MigrateAsync("20261223003424_InitialMariaDb");
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO OutboxMessages
+                (EventId, ParticipationId, Revision, EventType, Payload, CreatedAt, PublishedAt, RetryCount, LastError)
+            VALUES
+                (UUID(), UUID(), 1, 'AssignmentStateChanged', 'old', 1, 2, 0, NULL),
+                (UUID(), UUID(), 1, 'AssignmentStateChanged', 'pending', 3, NULL, 2, 'timeout')
+            """);
+        await db.Database.MigrateAsync();
+        var existing = await db.OutboxMessages.OrderBy(x => x.CreatedAt).ToArrayAsync();
+        Assert.All(existing, row => Assert.Null(row.NextAttemptAt));
+        Assert.Equal(2, existing[0].PublishedAt!.Value.UtcTicks);
+        Assert.Null(existing[1].PublishedAt);
+        Assert.Equal("pending", existing[1].Payload);
+        Assert.Equal("timeout", existing[1].LastError);
+        Assert.Equal(2, existing[1].RetryCount);
     }
 
     [Fact]

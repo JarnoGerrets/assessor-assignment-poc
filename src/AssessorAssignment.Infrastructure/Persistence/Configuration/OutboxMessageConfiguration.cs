@@ -19,7 +19,7 @@ namespace AssessorAssignment.Infrastructure.Persistence.Configuration
             builder.Property(x => x.Payload)
                 .IsRequired();
 
-            builder.HasIndex(x => x.PublishedAt);
+            builder.HasIndex(x => new { x.PublishedAt, x.NextAttemptAt });
 
             builder.HasIndex(x => new { x.ParticipationId, x.Revision });
         }

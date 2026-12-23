@@ -17,8 +17,14 @@ public static class SourceProcessorOptions
     };
 }
 
+public interface IIncomingMessageHandler
+{
+    Task HandleAsync(string json, Func<CancellationToken, Task> complete,
+        Func<string, CancellationToken, Task> deadLetter, CancellationToken ct);
+}
+
 public abstract class SourceListener<THandler>(string topic, ServiceBusClient client, IServiceScopeFactory scopes,
-    ILogger logger) : BackgroundService where THandler : SourceMessageHandler
+    ILogger logger, string invalidReason = "InvalidSourceEvent") : BackgroundService where THandler : class, IIncomingMessageHandler
 {
     // StartAsync is deliberately gated: BackgroundService.ExecuteAsync runs asynchronously
     // in .NET 10 and cannot by itself enforce a startup prerequisite.
@@ -47,7 +53,7 @@ public abstract class SourceListener<THandler>(string topic, ServiceBusClient cl
                         await args.CompleteMessageAsync(args.Message, ct);
                         logger.LogInformation("Completed {Topic} message {MessageId}", topic, args.Message.MessageId);
                     },
-                    (reason, ct) => args.DeadLetterMessageAsync(args.Message, "InvalidSourceEvent", reason, ct),
+                    (reason, ct) => args.DeadLetterMessageAsync(args.Message, invalidReason, reason, ct),
                     args.CancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

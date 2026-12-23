@@ -15,17 +15,22 @@ flowchart LR
     L --> W[Assignment writer]
     API --> W
     W -->|One transaction per change| D[(MariaDB assignments, revisions, audit, outbox)]
-    D -.->|Pending dispatcher #36| T[assignment-events]
+    D -->|Committed outbox| P[AssignmentPublisher]
+    P --> T[assignment-events]
     T --> C[AssessmentConsumer]
     C --> F[assignment-feedback]
-    F -.->|Pending listener #38| API
+    F -->|FeedbackListener| D
 ```
 
-[Phase 5](docs/phase-5.md) moves the four operational tables to MariaDB 11.4 with InnoDB. Independent participations can commit concurrently. See the [SQLite cutover](docs/phase-5.md#controlled-cutover) before starting with existing data.
+With `SERVICE_BUS_CONNECTION_STRING` configured, the [assignment publisher](docs/assignment-publisher.md) automatically sends committed changes, including existing pending rows, on startup and during use. The [feedback listener](docs/assignment-feedback.md) records consumer replies in MariaDB. Local assignments stay saved through publication failures, rejection and silence. Start `dotnet run --project .\mocks\AssessmentConsumer` with the same broker in another window and open `/api/state` on its listening address to check receipt.
+
+Check `GET /api/participations/{id}/transfer` with the demo user header. The observation window starts at publication and defaults to 60 seconds. Set `$env:AssignmentFeedback__TimeoutSeconds = '15'` before starting the API for a shorter experiment. When `retryAllowed` is true, the [retry endpoint](docs/assignment-feedback.md#controlled-retry) reuses the saved event and revision. The extended UI belongs to #39.
+
+[Phase 5](docs/phase-5.md) moves the original four operational tables to MariaDB 11.4 with InnoDB. Independent participations can commit concurrently. See the [SQLite cutover](docs/phase-5.md#controlled-cutover) before starting with existing data.
 
 [Phase 4](docs/phase-4.md) adds live updates to the existing screens. Open the same assessment session in two Technology windows to see changes. The browser rereads authorized data over HTTP after a relevant signal, reconnect or return to a tab. [Session filtering](docs/phase-4.md#external-changes) keeps unrelated rosters and the overview idle on student name changes. Local writes stay live without Service Bus. External notifications require both publishers and the listeners to use the same broker.
 
-Solid arrows show implemented flows. Dashed arrows mark open work. [Phase 3](docs/phase-3.md) explains processing, migration safety, test evidence and the remaining integration work. See the [HTTP source contracts](docs/source-apis.md), [central routes](docs/http-api.md) and [first assignment walkthrough](docs/demo/first-run.md).
+[Phase 3](docs/phase-3.md) explains processing, migration safety, test evidence and the remaining integration work. See the [HTTP source contracts](docs/source-apis.md), [central routes](docs/http-api.md) and [first assignment walkthrough](docs/demo/first-run.md).
 
 ## Start from PowerShell
 
@@ -323,7 +328,7 @@ node --test tests/frontend/*.test.mjs
 .\tools\Validate-HttpContract.ps1
 ```
 
-See [phase 5](docs/phase-5.md) for controlled concurrency, migration, restart and performance checks. See [phase 4 reproduction](docs/phase-4.md#reproduction) for the real three-context Chromium test, browser dependency and isolated Service Bus checks.
+See the [isolated Service Bus run](docs/service-bus-setup.md) for automatic publication, duplicate delivery, load and outage checks. See [phase 5](docs/phase-5.md) for controlled concurrency, migration, restart and performance checks. See [phase 4 reproduction](docs/phase-4.md#reproduction) for the real three-context Chromium test and browser dependency.
 
 ## Development Workflow
 

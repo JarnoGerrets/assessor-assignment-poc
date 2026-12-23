@@ -2,6 +2,7 @@ import { backButton, detailFact } from './components.js';
 import { statusLabel, transferStatus } from './assignment-status.js';
 export { transferLabels } from './assignment-status.js';
 export const failureLabels = Object.freeze({
+  temporaryWriteConflict: 'De wijziging kon door gelijktijdige verwerking niet worden opgeslagen. Probeer deze deelname opnieuw.',
   revisionConflict: 'De deelname is gewijzigd. Controleer de actuele gegevens en bevestig opnieuw.',
   assessorNotQualified: 'Deze beoordelaar is niet meer bevoegd voor deze toets.',
   assessorNotCertified: 'Deze beoordelaar is niet meer gecertificeerd.',

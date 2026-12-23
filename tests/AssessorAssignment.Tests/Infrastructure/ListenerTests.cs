@@ -1,8 +1,6 @@
 using AssessorAssignment.Infrastructure.Extensions;
 using AssessorAssignment.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -18,7 +16,10 @@ public class ListenerTests
         using var uninitialised = new TestDatabase();
         await using var db = uninitialised.CreateContext();
         if (initialMigrationOnly)
-            await db.GetService<IMigrator>().MigrateAsync("20261217143338_InitialCreate");
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE __EFMigrationsHistory (MigrationId varchar(150) PRIMARY KEY, ProductVersion varchar(32));
+                INSERT INTO __EFMigrationsHistory VALUES ('20261222222500_RemoveSourceProjections', '10.0.16');
+                """);
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddInfrastructure(db.Database.GetConnectionString()!);

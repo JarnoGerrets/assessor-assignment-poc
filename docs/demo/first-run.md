@@ -1,11 +1,11 @@
 # First assignment walkthrough (POC-16, #28)
 
-Start the three hosts with a fresh file as described in the [README](../../README.md). No fixture publication is needed.
+Start the three hosts with a fresh database as described in the [README](../../README.md). No fixture publication is needed.
 
 1. Open [the application](http://localhost:5140/) with the default HTTP adapter. Select Demo Technology. In S02 open **ASM-001 Java Programming, 4 January 2027 at 10:00 Amsterdam time**. The December session is completed and does not allow new assignments.
 2. In S03 select only STU-0002. Choose **Toewijzen** and confirm Assessor 001 in S04. Check the local result and transfer in S08. Return to participants and repeat for STU-0003 with Assessor 002.
 3. For the negative check below, keep STU-0004 unassigned. Run the request once. In the recorded run it was sent between the two successful assignments.
-4. Switch to Demo Business and verify that the Technology session is absent. Request the same participant list directly as Business. Switch back to Technology, reload, and compare the two assignments with the records in SQLite.
+4. Switch to Demo Business and verify that the Technology session is absent. Request the same participant list directly as Business. Switch back to Technology, reload, and compare the two assignments with the records in MariaDB.
 5. Record the IDs, restart the API using the same database in window 3. Wait for health, then reload without rerunning the publishers. Compare IDs within the run. A fresh database generates new assignment and event IDs.
 
 ## Negative checks

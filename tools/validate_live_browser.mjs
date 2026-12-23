@@ -1,12 +1,11 @@
 // Run after a Release build with the isolated emulator on 5673. See docs/phase-4.md.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve, join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
-import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from '../.artifacts/live-tools/node_modules/playwright-core/index.mjs';
 
@@ -14,6 +13,9 @@ const bus = 'Endpoint=sb://localhost:5673;SharedAccessKeyName=RootManageSharedAc
 const work = mkdtempSync(join(tmpdir(), 'poc73-'));
 const output = resolve('.artifacts/live');
 mkdirSync(output, { recursive: true });
+const database = (...args) => execFileSync(process.env.PYTHON || 'python',
+  ['tools/test_database.py', ...args], { encoding: 'utf8', windowsHide: true }).trim();
+const schema = database('create');
 const processes = new Set();
 const errors = [];
 const executablePath = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -22,7 +24,11 @@ const browser = await chromium.launch({ executablePath });
 const dll = project => resolve(process.argv[2] || project + '/bin/Release/net10.0', basename(project) + '.dll');
 function launch(project, args, messaging) {
   const child = spawn('dotnet', [dll(project), ...args], { windowsHide: true, cwd: work,
-    env: { ...process.env, DOTNET_ENVIRONMENT: 'Development', SERVICE_BUS_CONNECTION_STRING: messaging ? bus : '' } });
+    env: { ...process.env,
+      ConnectionStrings__DefaultConnection: project.endsWith('.Api')
+        ? `Server=127.0.0.1;Port=${process.env.ASSIGNMENT_TEST_PORT || 3316};Database=${schema};User ID=assignment_test;Password=${process.env.ASSIGNMENT_TEST_PASSWORD}`
+        : '',
+      DOTNET_ENVIRONMENT: 'Development', SERVICE_BUS_CONNECTION_STRING: messaging ? bus : '' } });
   processes.add(child);
   child.log = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', data => child.log += data);
@@ -59,7 +65,6 @@ async function central(messaging) {
   if (api) await stop(api.child);
   api = await host('src/AssessorAssignment.Api', [
     '--webroot=' + resolve('src/AssessorAssignment.Api/wwwroot'),
-    '--ConnectionStrings:DefaultConnection=Data Source=live.db;Foreign Keys=True',
     '--Sources:Student:TimeoutSeconds=10', '--Sources:Assessor:TimeoutSeconds=10',
     '--Sources:Student:BaseAddress=' + student.url + '/', '--Sources:Assessor:BaseAddress=' + assessor.url + '/',
   ], messaging, api?.url);
@@ -161,6 +166,8 @@ async function largeBatch(session, candidate) {
       for await (const chunk of req) input += chunk;
       const keys = new Set(JSON.parse(input).keys);
       body = { items: rows.filter(row => keys.has(row.participationId)), notFound: [] };
+    } else if (req.url.startsWith(root + '/participations/')) {
+      body = rows.find(r => req.url === root + '/participations/' + r.participationId);
     } else body = [];
     res.end(JSON.stringify(body));
   });
@@ -181,7 +188,59 @@ async function largeBatch(session, candidate) {
     assert.equal(B.stats.changes.length, 1);
     assert.equal(B.stats.reads.length, 1);
     report('300 controlled participations');
+
+    // Fresh controlled roster for the partial result. The ordinary 300-row case above remains independent.
+    for (const item of rows) item.participationId = crypto.randomUUID();
+    source.enrolledParticipationIds = rows.map(r => r.participationId);
+    await recoverLockedRow(rows, candidate, session.sessionId);
   } finally { controlled.close(); }
+}
+
+async function recoverLockedRow(rows, candidate, sessionId) {
+  const { page, stats } = B;
+  const blocked = rows[149].participationId;
+  await page.reload();
+  await progress(page, 0, 300);
+  await openAssign(page, blocked);
+  await page.selectOption('#assignment-assessor', candidate.assessorId);
+  // S04 on this branch submits one creation. Expand only this first request at the
+  // transport boundary. S08 receives the real API response and owns the entire retry.
+  const path = '**/api/assignments';
+  const items = rows.map(r => create(r.participationId, candidate.assessorId));
+  await page.route(path, route => route.continue({ postData: JSON.stringify({ items }) }), { times: 1 });
+  const posts = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/assignments') posts.push(request);
+  });
+  database('lock', schema, blocked);
+  try {
+    const response = page.waitForResponse(path, { timeout: 60000 });
+    await page.click('dialog [type=submit]');
+    const result = await (await response).json();
+    assert.deepEqual(result.summary, { totalSubmitted: 300, processedCount: 299, failedCount: 1,
+      skippedCount: 0, unchangedCount: 0 });
+    assert.equal(result.results[149].errorCode, 'temporaryWriteConflict');
+    await page.waitForSelector('.processing-results [data-failed]');
+    assert.equal(await page.locator('.processing-results tbody input').count(), 1);
+    assert.match(await page.innerText(row(blocked)), /LIVE-149.*gelijktijdige verwerking/s);
+  } finally { database('recover', schema); }
+
+  stats.reads.length = 0;
+  await page.check(row(blocked) + ' input');
+  await page.click('.result-actions button:first-child');
+  await page.waitForSelector('#assignment-assessor:enabled');
+  assert.ok(stats.reads.includes('/api/sessions/' + sessionId + '/participations'));
+  assert.ok(stats.reads.includes('/api/participations/' + blocked + '/candidates'));
+  await page.selectOption('#assignment-assessor', candidate.assessorId);
+  assert.equal(posts.length, 1, 'recovery must wait for confirmation');
+  await page.click('dialog [type=submit]');
+  await page.waitForSelector('.processing-results.result-success');
+  assert.equal(posts.length, 2);
+  assert.notEqual(posts[1].headers()['idempotency-key'], posts[0].headers()['idempotency-key']);
+  assert.deepEqual(posts[1].postDataJSON().items, [items[149]]);
+  await page.click('.processing-results .back-button');
+  await progress(page, 300, 300);
+  console.log('PASS S08 299/300, fresh roster and candidates, confirmed retry of row 150 only');
 }
 
 // B is on an early Technology session. D sees another assessment's later session,
@@ -413,11 +472,9 @@ async function run() {
   await bp.locator(row(s)).filter({ hasText: 'Uitgetekend' }).waitFor();
   report('automatic termination after withdrawal');
 
-  const db = new DatabaseSync(join(work, 'live.db'));
-  db.exec("CREATE TRIGGER FailLive BEFORE INSERT ON OutboxMessages BEGIN SELECT RAISE(ABORT, 'rollback'); END");
+  database('fail', schema);
   assert.equal(await call('assignments', [create(t, a.assessorId)]), 500);
-  db.exec('DROP TRIGGER FailLive');
-  db.close();
+  database('recover', schema);
   await sleep(1100);
   assert.equal(B.stats.changes.length, 0);
   report('rollback');
@@ -579,5 +636,6 @@ catch (error) {
 } finally {
   await browser.close();
   await Promise.all([...processes].map(stop));
+  database('drop', schema);
   rmSync(work, { recursive: true, force: true });
 }

@@ -1,7 +1,28 @@
 
 name: assessor-assignment-poc
 
+volumes:
+  assignment-data:
+
 services:
+  mariadb:
+    image: mariadb:11.4.10
+    command: --default-storage-engine=InnoDB
+    ports:
+      - "127.0.0.1:${ASSIGNMENT_PORT:-3315}:3306"
+    volumes:
+      - assignment-data:/var/lib/mysql
+    environment:
+      MARIADB_DATABASE: assignments
+      MARIADB_USER: assignment_app
+      MARIADB_PASSWORD: ${ASSIGNMENT_PASSWORD:?Run setup.ps1 first}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
   servicebus:
     container_name: servicebus-emulator
     image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest

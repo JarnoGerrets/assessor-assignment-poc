@@ -1,6 +1,6 @@
 # Phase 4 · Live assignment screens
 
-[Issue #73](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/73) builds on the [phase 3 architecture](phase-3.md). One central API instance owns the hub and the existing SQLite writer. Run the [three PowerShell windows](../README.md#start-from-powershell) with a fresh database. Use the same messaging setting for all hosts. The UI and hub share the API origin. No additional service or JavaScript build is required.
+[Issue #73](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/73) builds on the [phase 3 architecture](phase-3.md). One central API instance owns the hub and the [MariaDB writer](phase-5.md). Run the [three PowerShell windows](../README.md#start-from-powershell) with a fresh database. Use the same messaging setting for all hosts. The UI and hub share the API origin. No additional service or JavaScript build is required.
 
 ## Try it locally
 
@@ -29,13 +29,13 @@ No student, assessor, assignment or participation identifiers, names, explanatio
 
 ### Internal changes
 
-AssignmentWriter keeps the independent transactions for create, replace, correct and terminate, including bulk commands. The writer collects successful sessions after commit. Disposal flushes the set after the existing write gate is released, including when a later row fails or cancellation interrupts the loop. Failed, duplicate and unchanged rows add nothing. Automatic termination uses the same commit path and enqueues after each success. Its in-memory handoff does no network I/O. Audit, revisions and outbox have no delivery dependency.
+AssignmentWriter keeps the independent transactions for create, replace, correct and terminate, including bulk commands. The writer collects successful sessions after commit. Disposal flushes the set after the final transaction is disposed, including when a later row fails or cancellation interrupts the loop. Failed, duplicate and unchanged rows add nothing. Automatic termination uses the same commit path and enqueues after each success. Its in-memory handoff does no network I/O. Audit, revisions and outbox have no delivery dependency.
 
 ```mermaid
 sequenceDiagram
     participant A as Employee A
     participant API as Central API
-    participant DB as SQLite
+    participant DB as MariaDB
     participant Hub as Dispatcher and hub
     participant B as Employee B in same domain
     A->>API: Confirm command with expected state
@@ -44,7 +44,7 @@ sequenceDiagram
         API->>DB: Check revision, save relationship, audit, revision and outbox
         DB-->>API: Commit or rollback
     end
-    API->>Hub: Queue only committed sessions after gate release
+    API->>Hub: Queue only committed sessions after commit
     API-->>A: Original command results
     Hub-->>B: Changed
     B->>API: GET current view and relevant candidates
@@ -81,7 +81,7 @@ sequenceDiagram
     participant S as Student source
     participant Bus as Service Bus
     participant API as Listener and writer
-    participant DB as SQLite
+    participant DB as MariaDB
     participant Hub as Live dispatcher
     participant B as Browser
     S->>Bus: ParticipationUpserted after withdrawal
@@ -140,6 +140,8 @@ A user switch aborts scoped HTTP, discards old selections, filters and screens, 
 Use .NET 10, Python 3, Node 24, Chrome or Edge and Docker. Set CHROME_PATH if needed. Follow [isolated acceptance](service-bus-setup.md#isolated-acceptance-run) to start the disposable emulator on 5673 with empty subscriptions. Never run another listener against that broker during the tests. Run each test sequentially from the repository root.
 
 ```powershell
+. .\infrastructure\database.ps1
+docker compose -f infrastructure/docker-compose.mariadb-test.yml up -d --wait
 dotnet build -c Release
 dotnet test -c Release --no-build
 node --test tests/frontend/*.test.mjs
@@ -154,7 +156,7 @@ Run the three [existing browser suites](phase-3.md#repeat-the-checks) with the s
 
 The locally served Microsoft client comes from `@microsoft/signalr@10.0.0`, MIT, [license](../src/AssessorAssignment.Api/wwwroot/vendor/signalr-10.0.0/LICENSE.txt). To verify it, run `npm.cmd pack @microsoft/signalr@10.0.0 --ignore-scripts --pack-destination .artifacts` and extract `package/dist/browser/signalr.min.js` from the tarball. Its SHA-256 is `10DD7681421E4638A55A3367A68AC0EAC1973BE1B4471B91B1B9E2306BB0B050`. No CDN or npm installation is required at runtime.
 
-## Validation on 23 December 2026
+## Historical phase 4 validation on 23 December 2026
 
 The clean parent at 165534b passed 216 .NET and 34 frontend tests plus three Chromium suites. The phase 4 Release run passed 228 .NET tests with zero skipped, 38 frontend tests, the three existing Chromium suites and [the new live suite](../tools/validate_live_browser.mjs). Both runs passed 62 JSON examples, 54 HTTP exchanges and the HTTP and broker process checks. Four typed contract tests passed. The existing xUnit2031 warning remains. A running API held the default Release files open, so the isolated output commands above were used. Docker Compose configuration passed.
 
@@ -214,4 +216,4 @@ The same 900 student and 100 staff messages were replayed against the isolated e
 
 Source endpoint executions include revalidation, impact lookups and browser-triggered reads. The new routes accounted for 24 student and 2 staff requests within the 151. Group sends are inferred from one receiving socket per domain, checking identical Technology frames in A and B. Browser totals include all three contexts. The script counts successful listener completions. No redelivery was required in these replays. The separate outage test above covers redelivery. The extra eight source calls and three fewer browser reads are observations from one pair of runs. Timing changes the batch boundaries. The per-batch limit and the zero reads for unrelated views are the reproducible checks.
 
-The browser script controls loss of connectivity, failing requests, delayed responses and visibility. Source mutations use the actual mock endpoints and isolated Service Bus emulator. No physical two-day suspension was tested. The hints are best effort and ephemeral. A lost send can leave a visible tab stale until a later signal or catch-up. Missed broker events still require the [phase 3 recovery procedure](phase-3.md#delivery-and-limits). The in-process groups and write gate assume one API instance. No schema, provider, broker contract, distribution algorithm or CI trigger changes are part of this phase.
+The browser script controls loss of connectivity, failing requests, delayed responses and visibility. Source mutations use the actual mock endpoints and isolated Service Bus emulator. No physical two-day suspension was tested. The hints are best effort and ephemeral. A lost send can leave a visible tab stale until a later signal or catch-up. Missed broker events still require the [phase 3 recovery procedure](phase-3.md#delivery-and-limits). The in-process groups still assume one API instance. [Phase 5](phase-5.md) replaces the original SQLite write gate.

@@ -103,6 +103,7 @@ public static class AssignmentMapper
         {
             "resourceNotFound" => "Resource not found.",
             "missingSourceData" => "Required source data is missing.",
+            "temporaryWriteConflict" => "Concurrent processing prevented the change. Retry this participation.",
             "revisionConflict" => "The participation has changed. Refresh and try again.",
             "assignmentAlreadyExists" => "An active assignment already exists.",
             "participationNotEnrolled" => "The student is no longer enrolled.",

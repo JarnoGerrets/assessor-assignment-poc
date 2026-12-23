@@ -1,4 +1,4 @@
-﻿using AssessorAssignment.Api.Responses;
+using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Common;
 using AssessorAssignment.Contracts.Outgoing;
 using AssessorAssignment.Domain.Enums;
@@ -197,9 +197,7 @@ public sealed partial class AssignmentTests
         {
             await context.Database.ExecuteSqlRawAsync("""
             CREATE TRIGGER FailOutbox AFTER INSERT ON OutboxMessages
-            BEGIN
-                SELECT RAISE(ABORT, 'Forced outbox failure');
-            END;
+            FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Forced outbox failure';
             """);
         }
 

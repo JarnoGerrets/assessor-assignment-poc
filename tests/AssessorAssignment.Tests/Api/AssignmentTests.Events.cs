@@ -77,8 +77,8 @@ public sealed partial class AssignmentTests
         await using var db = _api.CreateContext();
         await db.Database.ExecuteSqlRawAsync("""
             CREATE TRIGGER FailSecond BEFORE INSERT ON OutboxMessages
-            WHEN (SELECT count(*) FROM OutboxMessages) = 1
-            BEGIN SELECT RAISE(ABORT, 'second row fails'); END;
+            FOR EACH ROW BEGIN IF (SELECT count(*) FROM OutboxMessages) = 1 THEN
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'second row fails'; END IF; END;
             """);
         await Assert.ThrowsAsync<DbUpdateException>(() =>
             _client.PostAsJsonAsync("/api/assignments", Batch([_participationId, second])));
@@ -202,8 +202,10 @@ public sealed partial class AssignmentTests
         _api.Sources.Participations.Single().Status = EnrollmentStatus.Withdrawn;
         var json = Withdrawal();
         await using var db = _api.CreateContext();
-        await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER Fail BEFORE INSERT ON OutboxMessages BEGIN SELECT RAISE(ABORT, 'fail'); END;");
+        await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER Fail BEFORE INSERT ON OutboxMessages FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fail';");
+        var before = _api.Notifications.Items.Count;
         await Assert.ThrowsAsync<DbUpdateException>(() => Deliver(json));
+        Assert.Equal(before, _api.Notifications.Items.Count);
         Assert.True((await db.Assignments.AsNoTracking().SingleAsync()).IsActive);
         Assert.Equal(1, (await db.AssignmentRevisions.AsNoTracking().SingleAsync()).Revision);
         Assert.Single(await db.AssignmentAuditLogs.ToListAsync());
@@ -215,7 +217,7 @@ public sealed partial class AssignmentTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Event_arriving_during_manual_change_rechecks_after_commit(bool replacing)
+    public async Task Withdrawal_committed_while_manual_source_read_waits_rejects_stale_command(bool replacing)
     {
         var original = await CreateActiveAssignmentAsync();
         SeedReplacementAssessor();
@@ -223,7 +225,7 @@ public sealed partial class AssignmentTests
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _api.Sources.Intercept = async (request, ct) =>
         {
-            if (replacing && !request.RequestUri!.AbsolutePath.EndsWith("/qualifications/lookup")) return null;
+            if (entered.Task.IsCompleted || (replacing && !request.RequestUri!.AbsolutePath.EndsWith("/qualifications/lookup"))) return null;
             entered.TrySetResult();
             await resume.Task.WaitAsync(ct);
             return null;
@@ -231,21 +233,19 @@ public sealed partial class AssignmentTests
         var manual = replacing ? ReplaceAssignmentAsync(original, _replacementAssessorId) : TerminateAssignmentAsync(original);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         _api.Sources.Participations.Single().Status = EnrollmentStatus.Withdrawn;
-        var automatic = Deliver(Withdrawal());
-        Assert.False(automatic.IsCompleted);
+        await Deliver(Withdrawal()).WaitAsync(TimeSpan.FromSeconds(10));
         resume.SetResult();
-        await Task.WhenAll(manual, automatic);
         await using var db = _api.CreateContext();
         Assert.Empty(await db.Assignments.Where(a => a.EndedAt == null).ToListAsync());
-        var changes = replacing ? 3 : 2;
-        Assert.Equal("processed", Assert.Single((await manual).Results).Status);
+        const int changes = 2;
+        Assert.Equal("revisionConflict", Assert.Single((await manual).Results).ErrorCode);
         Assert.Equal(changes, (await db.AssignmentRevisions.SingleAsync()).Revision);
         Assert.Equal(changes, await db.AssignmentAuditLogs.CountAsync());
         Assert.Equal(changes, await db.OutboxMessages.CountAsync());
     }
 
     [Fact]
-    public async Task Bulk_prepared_before_withdrawal_cannot_swallow_event_or_cancel_other_attempt()
+    public async Task Withdrawal_before_bulk_commit_is_visible_on_next_read_and_rechecked_on_redelivery()
     {
         Seed();
         SetIdempotencyKey();
@@ -266,12 +266,18 @@ public sealed partial class AssignmentTests
         var batch = _client.PostAsJsonAsync("/api/assignments", Batch([_participationId, resit]));
         await read.Task.WaitAsync(TimeSpan.FromSeconds(10));
         _api.Sources.Participations.First().Status = EnrollmentStatus.Withdrawn;
-        var change = Deliver(Withdrawal());
-        Assert.False(change.IsCompleted);
+        var signal = Withdrawal();
+        await Deliver(signal);
+        _api.Sources.Intercept = null;
         resume.SetResult();
         using var response = await batch;
         Assert.Equal(2, (await response.Content.ReadFromJsonAsync<CommandResult>())!.Summary.ProcessedCount);
-        await change;
+        var roster = await _client.GetFromJsonAsync<ParticipationsResponse>(Roster);
+        var withdrawn = Assert.Single(roster!.Items, x => x.ParticipationId == _participationId);
+        Assert.NotNull(withdrawn.ActiveAssignment);
+        Assert.Equal("withdrawn", withdrawn.EnrollmentStatus);
+        Assert.Equal("invalid", withdrawn.AssignmentValidity);
+        await Deliver(signal);
         await using var db = _api.CreateContext();
         Assert.Equal(resit, (await db.Assignments.SingleAsync(a => a.EndedAt == null)).ParticipationId);
         Assert.Equal(3, await db.OutboxMessages.CountAsync());

@@ -8,12 +8,14 @@ using AssessorAssignment.Infrastructure.Queries;
 using AssessorAssignment.Infrastructure.Queries.Models;
 using AssessorAssignment.Infrastructure.Sources;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
+using Microsoft.Extensions.Logging;
 
 namespace AssessorAssignment.Infrastructure.Assignments;
 
 public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource students,
-    CandidateQueries candidateQueries, AssignmentValidator validator, AssignmentWriteGate gate,
-    ScreenChanges? changes = null)
+    CandidateQueries candidateQueries, AssignmentValidator validator,
+    ILogger<AssignmentWriter> logger, ScreenChanges? changes = null)
 {
     private sealed record PreparedRow(ParticipationFacts Facts, string? SourceError);
 
@@ -62,9 +64,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         if (commands.Count == 0)
             return [];
 
-        // Dispose after the lease, including when cancellation interrupts the next row.
         using var batch = new ScreenChanges.Batch(changes);
-        using var lease = await gate.EnterAsync(token);
         var rows = await PrepareAsync(commands, token);
         var processed = new Dictionary<Guid, AssignmentWriteResult>();
         var results = new List<(AssignmentWriteResult, ParticipationFacts?)>(commands.Count);
@@ -95,12 +95,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
     {
         try
         {
-            return await ExecuteAsync(command, facts, sourceError, token);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            context.ChangeTracker.Clear();
-            return await GetConflictResultAsync(facts, token);
+            return await ExecuteWithRetryAsync(command, facts, sourceError, token);
         }
         finally
         {
@@ -109,7 +104,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         }
     }
 
-    // The revalidation caller holds the same gate as WriteAsync, including during source checks.
+    // Revalidate both the observed ID and revision under the row lock. Redelivery reads fresh facts.
     internal async Task EndFromSourceAsync(ParticipationFacts facts, Guid assignmentId, long revision,
         Guid eventId, string reason, CancellationToken token)
     {
@@ -121,7 +116,7 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         };
         try
         {
-            var result = await ExecuteAsync(command, facts, null, token, eventId);
+            var result = await ExecuteWithRetryAsync(command, facts, null, token, eventId);
             if (result.Status != "processed")
                 throw new DbUpdateConcurrencyException("Recheck current assignment on redelivery.");
             changes?.Publish(new ScreenChange.Assignment(facts.DomainId, facts.SessionId));
@@ -129,10 +124,72 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         finally { context.ChangeTracker.Clear(); }
     }
 
-    private async Task<AssignmentWriteResult> ExecuteAsync(AssignmentCommand command, ParticipationFacts facts,
-        string? sourceError, CancellationToken cancellationToken, Guid? eventId = null)
+    private async Task<AssignmentWriteResult> ExecuteWithRetryAsync(AssignmentCommand command,
+        ParticipationFacts facts, string? sourceError, CancellationToken token, Guid? eventId = null)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        const int maxAttempts = 3;
+        string conflict;
+        for (var attempt = 1; ; attempt++)
+        {
+            // A retry starts only after the previous transaction has been disposed.
+            if (attempt > 1)
+                await Task.Delay(Random.Shared.Next(20, 60) * (attempt - 1), token);
+
+            await using var transaction = await context.Database.BeginTransactionAsync(token);
+            AssignmentWriteResult result;
+            try
+            {
+                result = await StageRowAsync(command, facts, sourceError, token, eventId);
+            }
+            catch (DbUpdateConcurrencyException) when (!eventId.HasValue)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                conflict = "revisionConflict";
+                break;
+            }
+            catch (Exception ex) when (DatabaseError(ex) is { Number: 1205 or 1213 } error)
+            {
+                // A lock timeout can roll back just the statement. Require an acknowledged
+                // rollback of the whole row, including a replacement's earlier close.
+                await transaction.RollbackAsync(CancellationToken.None);
+                context.ChangeTracker.Clear();
+                token.ThrowIfCancellationRequested();
+                logger.LogWarning(ex, "Database lock error {ErrorNumber} on assignment attempt {Attempt}", error.Number, attempt);
+                if (attempt < maxAttempts) continue;
+                if (eventId.HasValue) throw; // Leave the delivery unsettled for redelivery.
+                conflict = "temporaryWriteConflict";
+                break;
+            }
+
+            // Commit, rollback and disposal failures must never be treated as safe row failures.
+            if (result.Status == "processed")
+                await transaction.CommitAsync(token);
+            return result;
+        }
+
+        context.ChangeTracker.Clear();
+        return await GetConflictResultAsync(facts, conflict, token);
+    }
+
+    private static MySqlException? DatabaseError(Exception exception)
+    {
+        // Unwrap only EF's update and execution strategy wrappers. A connection or
+        // cancellation exception carrying an earlier lock error must still abort.
+        while (exception is DbUpdateException or InvalidOperationException && exception.InnerException is { } inner)
+            exception = inner;
+        return exception as MySqlException;
+    }
+
+    private async Task<AssignmentWriteResult> StageRowAsync(AssignmentCommand command, ParticipationFacts facts,
+        string? sourceError, CancellationToken cancellationToken, Guid? eventId)
+    {
+        // Acquire the exact PK before the first consistent read. A new zero row rolls
+        // back with rejected commands. Concurrent first writers wait on the same key.
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO AssignmentRevisions (ParticipationId, Revision)
+            VALUES ({command.ParticipationId}, 0)
+            ON DUPLICATE KEY UPDATE Revision = Revision
+            """, cancellationToken);
         var participation = await candidateQueries.GetLocalContextAsync(facts, cancellationToken);
         var errorCode = AssignmentValidator.ValidateLocal(command, participation, sourceError);
 
@@ -147,7 +204,11 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         var (activeAssignment, auditLog) = await ApplyChangeAsync(command, now, cancellationToken, eventId);
         auditLog.SourceEventId = eventId;
 
-        var revision = await IncrementRevisionAsync(command.ParticipationId, cancellationToken);
+        var counter = context.AssignmentRevisions.Attach(new AssignmentRevision
+        {
+            ParticipationId = command.ParticipationId, Revision = participation.Revision
+        }).Entity;
+        var revision = ++counter.Revision;
 
         var outboxMessage = AssignmentEventFactory.Create(facts, activeAssignment, revision, now);
 
@@ -155,7 +216,6 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         context.OutboxMessages.Add(outboxMessage);
 
         await context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
 
         return new AssignmentWriteResult
         {
@@ -241,29 +301,6 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         return assignment ?? throw new DbUpdateConcurrencyException("The active assignment has changed.");
     }
 
-    private async Task<long> IncrementRevisionAsync(Guid participationId, CancellationToken cancellationToken)
-    {
-        var revision = await context.AssignmentRevisions
-            .SingleOrDefaultAsync(x => x.ParticipationId == participationId, cancellationToken);
-
-        if (revision is null)
-        {
-            revision = new AssignmentRevision
-            {
-                ParticipationId = participationId,
-                Revision = 1
-            };
-
-            context.AssignmentRevisions.Add(revision);
-        }
-        else
-        {
-            revision.Revision++;
-        }
-
-        return revision.Revision;
-    }
-
     private static AssignmentAuditLog CreateAuditLog(Guid assignmentId, AssignmentAction action, string actor, DateTimeOffset now, string? reason = null)
     {
         return new AssignmentAuditLog
@@ -301,10 +338,10 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         };
     }
 
-    private async Task<AssignmentWriteResult> GetConflictResultAsync(ParticipationFacts facts, CancellationToken token)
+    private async Task<AssignmentWriteResult> GetConflictResultAsync(ParticipationFacts facts, string conflict, CancellationToken token)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(token);
         var current = await candidateQueries.GetLocalContextAsync(facts, token);
-        return await GetCurrentResultAsync(facts.ParticipationId, current, "failed", "revisionConflict", token);
+        return await GetCurrentResultAsync(facts.ParticipationId, current, "failed", conflict, token);
     }
 }

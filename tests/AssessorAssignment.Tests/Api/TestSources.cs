@@ -1,10 +1,10 @@
+using AssessorAssignment.Contracts.Enums;
+using AssessorAssignment.Contracts.Sources;
+using AssessorAssignment.Infrastructure.Persistence;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using AssessorAssignment.Contracts.Enums;
-using AssessorAssignment.Contracts.Sources;
-using AssessorAssignment.Infrastructure.Persistence;
 
 namespace AssessorAssignment.Tests.Api;
 
@@ -100,6 +100,28 @@ internal sealed class TestSources
 
         switch (route)
         {
+            case ["assessments"]:
+                return assessments.Values
+                    .Select(a => new AssessmentFacts(a.AssessmentId, a.Code, a.Name))
+                    .OrderBy(a => a.Code)
+                    .ToArray();
+
+            case ["assessors"]:
+                return staff.Values
+                    .Select(a => new AssessorFacts(domainId, a.AssessorId, a.EmployeeNumber, a.FirstName, a.LastName, a.IsCertified))
+                    .ToArray();
+
+            case ["enrollments", "lookup"]:
+                var enrollmentIds = await Keys<Guid>();
+
+                var enrollments = enrollmentIds
+                    .Where(rows.ContainsKey)
+                    .Select(key => rows[key])
+                    .Select(p => new EnrollmentFacts(domainId, p.ParticipationId, Enum.Parse<EnrollmentState>(p.Status.ToString())))
+                    .ToArray();
+
+                return new LookupResponse<Guid, EnrollmentFacts>(
+                    enrollments, enrollmentIds.Except(rows.Keys).ToArray());
             case ["sessions"]:
                 return sessions.Values.Select(Session).ToArray();
             case ["sessions", var id]:

@@ -76,7 +76,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
         notice.textContent = message;
         notice.hidden = !message;
       },
-      async read() {
+      async read(retry) {
         const scope = context.capture();
         await loading;
         scope.assertCurrent();
@@ -85,7 +85,8 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
         const dialog = document.querySelector('dialog[open]');
         if (dialog?.dataset.submitted) return;
         if (screen?.refreshLive) {
-          await screen.refreshLive();
+          if (context.page === 'beoordelaars') await screen.refreshLive(retry);
+          else await screen.refreshLive();
         } else if (dialog?.refreshLive) {
           // Recovery from S08. Never rewrite historical row results.
           const pending = client.getParticipations(context.sessionId);

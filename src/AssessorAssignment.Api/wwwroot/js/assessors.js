@@ -1,3 +1,4 @@
+import { ApiError } from './client.js';
 import { element, emptyState, errorState, lineIcon, loadingState } from './components.js';
 import { preserveView } from './live.js';
 
@@ -74,8 +75,8 @@ export async function loadAssessors({ client, signal, user }) {
   const info = element('div', null, 'assessor-info');
   const count = element('strong');
   count.setAttribute('role', 'status');
-  info.append(count, element('span', 'Actieve toewijzingen tellen voor heel ' + user.domain.name + '.', 'hint'));
-  const results = element('section', null, 'panel session-results');
+  info.append(count, element('span', 'Actieve toewijzingen voor alle toetsen binnen ' + user.domain.name + '.', 'hint'));
+  const results = element('section', null, 'session-results');
   results.setAttribute('aria-label', 'Beoordelaars');
   root.append(form, info, results);
 
@@ -106,6 +107,7 @@ export async function loadAssessors({ client, signal, user }) {
   function render() {
     if (!items) return;
     const visible = visibleAssessors(items, filter.value, sort, ascending);
+    results.classList.toggle('panel', visible.length > 0);
     count.textContent = visible.length + (visible.length === 1 ? ' beoordelaar' : ' beoordelaars') +
       (query ? ' voor “' + query + '”' : '');
     if (!visible.length) {
@@ -144,11 +146,12 @@ export async function loadAssessors({ client, signal, user }) {
     });
   }
 
-  async function update(live = false) {
+  async function update(retry) {
     controller?.abort();
     controller = new AbortController();
     const request = controller.signal;
-    if (!live) {
+    if (!retry) {
+      results.classList.remove('panel');
       items = null;
       count.textContent = '';
       results.replaceChildren(loadingState('Beoordelaars laden…'));
@@ -157,7 +160,7 @@ export async function loadAssessors({ client, signal, user }) {
     try {
       const response = await client.getAssessors(query, { signal: request });
       if (signal.aborted || request.aborted) return;
-      if (!validOverview(response)) throw Object.assign(new Error(), { status: 502 });
+      if (!validOverview(response)) throw new ApiError(502);
       items = response.items;
       const selection = filter.value;
       const options = new Map(items.flatMap(p => p.qualifiedAssessments.map(a => [a.assessmentId, a])));
@@ -172,8 +175,9 @@ export async function loadAssessors({ client, signal, user }) {
       if (signal.aborted || request.aborted || error.name === 'AbortError') return;
       items = null;
       count.textContent = '';
-      results.replaceChildren(errorState(new Error(message(error)), () => update()));
-      if (live) throw error;
+      results.classList.remove('panel');
+      results.replaceChildren(errorState(new Error(message(error)), () => retry ? retry() : update()));
+      if (retry) throw error;
     } finally {
       if (!signal.aborted && !request.aborted) results.setAttribute('aria-busy', 'false');
     }
@@ -195,7 +199,7 @@ export async function loadAssessors({ client, signal, user }) {
     apply();
     search.focus();
   });
-  root.refreshLive = () => update(true);
+  root.refreshLive = update;
   await update();
   return root;
 }

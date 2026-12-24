@@ -81,7 +81,7 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     if (!currentView(target)) return;
     clearTimeout(readRetry);
     const current = generation;
-    try { await read(); }
+    try { await read(request); }
     catch (error) {
       if (current === generation && currentView(target)) throw error;
       return;
@@ -96,7 +96,8 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     const target = requested;
     if (failures < 3 && (!error.status || error.status >= 500))
       readRetry = setTimeout(() => { if (currentView(target)) request(); }, backoff(failures++));
-    failure = [502, 503, 504].includes(error.status)
+    // The assessor page replaces the table with its own accessible error and retry.
+    failure = assessors() ? '' : [502, 503, 504].includes(error.status)
       ? 'Brongegevens tijdelijk niet beschikbaar. De getoonde gegevens kunnen verouderd zijn.'
       : 'Actualiseren via de centrale API is mislukt. De getoonde gegevens kunnen verouderd zijn.';
     display();

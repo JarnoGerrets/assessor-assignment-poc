@@ -1,3 +1,6 @@
+#main:has(.assessors) #identity-help,#page:has(.assessors)>.sub{display:none}
+#page:has(.assessors)>h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+.assessors .session-filters{margin-top:0}
 .assessors .session-field select{width:100%;min-width:0}
 .assessors .session-field{grid-template-columns:minmax(0,1fr)}
 .assessor-info{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;overflow-wrap:anywhere}

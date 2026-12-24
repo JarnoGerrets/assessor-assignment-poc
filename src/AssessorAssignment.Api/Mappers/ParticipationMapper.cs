@@ -70,7 +70,7 @@ public static class ParticipationMapper
     {
         if (Guid.TryParse(actor, out var userId))
         {
-            var user = DemoUserDirectory.GetById(userId);
+            var user = DemoUserDirectory.FindActor(userId);
 
             if (user is not null)
                 return new ActorResponse("demoUser", user.UserId, user.DisplayName);

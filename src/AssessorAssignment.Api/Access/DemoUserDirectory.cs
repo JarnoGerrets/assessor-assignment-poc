@@ -30,13 +30,16 @@ public static class DemoUserDirectory
             new DomainRef(Guid.Parse("67cdea15-3387-2182-e844-cf8f86b62a70"), "Social Sciences"))
     ]);
 
-    public static IReadOnlyList<DemoUser> GetAll()
-    {
-        return Users;
-    }
+    private static readonly IReadOnlyList<DemoUser> WithColleagues = Array.AsReadOnly<DemoUser>(
+    [
+        .. Users,
+        new(Guid.Parse("08f5aa9a-e502-4bc8-ac7c-87520d213e4d"), "Bas", Users[0].Domain),
+        new(Guid.Parse("26351a88-5a79-4383-8db7-306ea1a1b838"), "Jarno", Users[0].Domain)
+    ]);
 
-    public static DemoUser? GetById(Guid userId)
-    {
-        return Users.FirstOrDefault(user => user.UserId == userId);
-    }
+    public static IReadOnlyList<DemoUser> GetAll(IConfiguration? configuration = null) =>
+        configuration?.GetValue<bool>("Demo:TechnologyColleagues") == true ? WithColleagues : Users;
+
+    // Historical actors remain identifiable if the optional users are later disabled.
+    public static DemoUser? FindActor(Guid userId) => WithColleagues.FirstOrDefault(user => user.UserId == userId);
 }

@@ -189,6 +189,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   }
   async function showDetails(participationId) {
     const pending = show(loadingState('Deelname laden…'));
+    pending.dataset.openingDetails = '';
     let invalidated = false;
     pending.refreshLive = () => { invalidated = true; };
     window.scrollTo(0, 0);

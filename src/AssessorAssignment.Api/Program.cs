@@ -15,7 +15,9 @@ builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddSourceClients(builder.Configuration);
 // HTTP reads and assignment writes also work without messaging.
 var serviceBusConnection = builder.Configuration["SERVICE_BUS_CONNECTION_STRING"];
-builder.Services.AddSignalR();
+// A navigation or leave must be able to supersede an outstanding session check.
+builder.Services.AddSignalR().AddHubOptions<AssignmentHub>(options => options.MaximumParallelInvocationsPerClient = 4);
+builder.Services.AddSingleton<SessionPresence>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new TransferMapper(TimeSpan.FromSeconds(
     builder.Configuration.GetValue("AssignmentFeedback:TimeoutSeconds", 60))));

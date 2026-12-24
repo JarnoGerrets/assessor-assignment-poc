@@ -6,9 +6,9 @@ public static class UserEndpoints
 {
     public static IEndpointRouteBuilder MapUserEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/users", () =>
+        endpoints.MapGet("/api/users", (IConfiguration configuration) =>
         {
-            var users = DemoUserDirectory.GetAll();
+            var users = DemoUserDirectory.GetAll(configuration);
 
             return Results.Ok(new
             {

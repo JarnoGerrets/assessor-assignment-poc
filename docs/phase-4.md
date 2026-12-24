@@ -14,18 +14,21 @@ The standalone preview serves examples at `http://127.0.0.1:8765/?adapter=exampl
 
 ## Protocol and scope
 
-[AssignmentHub](../src/AssessorAssignment.Api/Live/AssignmentHub.cs) is mapped at `/live/assignments?userId=<demo-user-uuid>`. The browser's native WebSocket API cannot attach the custom HTTP header used by business requests. The hub resolves exactly one query value through the same UUID validation and DemoUserDirectory as X-Demo-User-Id. Unknown and duplicate values abort the connection. On each connection the server adds the connection to its own resolved domain. There are no callable group or session subscription methods. HTTP routes still enforce scope and final validation.
+[AssignmentHub](../src/AssessorAssignment.Api/Live/AssignmentHub.cs) is mapped at `/live/assignments?userId=<demo-user-uuid>`. The browser's native WebSocket API cannot attach the custom HTTP header used by business requests. The hub resolves exactly one query value through the same UUID validation and DemoUserDirectory as X-Demo-User-Id. Unknown and duplicate values abort the connection. On each connection the server adds the connection to its own resolved domain. Only the server chooses that group. HTTP routes still enforce scope and final validation.
+
+The browser invokes `SetSession(sessionId, visit)` on this connection for [session presence](demo/presence.md). A null ID leaves. A new ID requires a successful domain-scoped student source check. This has no effect on the domain group or the business refresh queue.
 
 **This is demo identity.** Anyone can select any published demo user. User IDs may appear in request logs. Use only synthetic data. Production requires authenticated identities and server-side authorization.
 
 | Client method | Meaning |
 |---|---|
 | `Ready(sourceEventsConfigured)` | Group registration completed. The browser catches up over HTTP, including writes between its initial GET and registration. The boolean indicates listener configuration only. |
+| `PresenceChanged({visit,version,names})` | Ordered snapshot for one authorized tab. Only the peer status label changes. |
 | `Changed({kind:"assignment",sessionIds:[…]})` | One or more committed local changes. IDs are session IDs from current domain-scoped HTTP facts. |
 | `Changed({kind:"roster",sessionIds:[…]})` | Student, candidate or other roster-only change. Skip S02. Match the open session on S03–S07. |
 | `Changed({kind:"source",sessionIds:[…]})` | External change that can also affect S02. For either external kind an empty array removes the session filter within the group. |
 
-No student, assessor, assignment or participation identifiers, names, explanations, revisions or source payloads cross the hub. A future committed transfer change can use the same queue with its own kind. Dispatch and feedback (#36 and #38) remain separate.
+No student, assessor, assignment or participation identifiers, names, explanations, revisions or source payloads cross the hub. Only the presence snapshot contains the other employees' display names. Dispatch and feedback (#36 and #38) remain separate.
 
 ### Internal changes
 

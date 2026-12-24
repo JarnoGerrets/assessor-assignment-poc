@@ -69,8 +69,10 @@ let api, student, assessor;
 async function central(messaging, feedbackSeconds = 600) {
   if (api) await stop(api.child);
   api = await host('src/AssessorAssignment.Api', [
+    ...(process.env.LIVE_PRESENCE ? ['--Demo:TechnologyColleagues=true'] : []),
     '--AssignmentFeedback:TimeoutSeconds=' + feedbackSeconds,
-    ...(process.env.LIVE_ASSESSORS ? ['--Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command=Information'] : []),
+    ...(process.env.LIVE_ASSESSORS || process.env.LIVE_PRESENCE
+      ? ['--Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command=Information'] : []),
     '--webroot=' + resolve('src/AssessorAssignment.Api/wwwroot'),
     '--Sources:Student:TimeoutSeconds=10', '--Sources:Assessor:TimeoutSeconds=10',
     '--Sources:Student:BaseAddress=' + student.url + '/', '--Sources:Assessor:BaseAddress=' + assessor.url + '/',
@@ -88,7 +90,7 @@ async function open(business = false, failFirst = false, home = false) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
-  const stats = { changes: [], reads: [], ready: 0 };
+  const stats = { changes: [], presence: [], reads: [], ready: 0 };
   page.on('pageerror', e => errors.push(e.message));
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
@@ -98,6 +100,7 @@ async function open(business = false, failFirst = false, home = false) {
     for (const chunk of String(payload).split('\x1e').filter(Boolean)) {
       const frame = JSON.parse(chunk);
       if (frame.target === 'Ready') stats.ready++;
+      if (frame.target === 'PresenceChanged') stats.presence.push(frame.arguments[0]);
       if (frame.target === 'Changed') stats.changes.push(frame.arguments[0]);
     }
   }));
@@ -439,6 +442,13 @@ async function scopedChanges(session, items, candidate) {
 async function run() {
   student = await host('mocks/StudentPublisher', ['serve']);
   assessor = await host('mocks/AssessorPublisher', ['serve']);
+  if (process.env.LIVE_PRESENCE) {
+    const { validatePresence } = await import('./live_presence.mjs');
+    await central(true);
+    A = await open();
+    return validatePresence({ A, open, current: () => api, restart: () => central(true), wait,
+      call, row, openAssign, cancel, largeBatch, assessor, output });
+  }
   if (dashboard) {
     const { validateDashboard } = await import('./validate_dashboard_browser.mjs');
     return validateDashboard({ student, assessor, host, wait, open, output,

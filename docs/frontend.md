@@ -4,6 +4,8 @@ Implements [issue #15](https://github.com/JarnoGerrets/assessor-assignment-poc/i
 
 ## Live screens
 
+[Session presence](demo/presence.md) shows colleagues in S03 through S07. The same SignalR connection delivers a separate status update to the current screen and open dialog. This feature requires the real API. The walkthrough includes the optional Technology users, lifecycle, screenshots and measurements with 300 participants.
+
 [S01 Dashboard](demo/dashboard.md) is the default screen. `js/dashboard.js` reads the scoped dashboard through the same client as S02, with shared progress indicators, domain changes, SignalR refresh and an explicit example clock. See the [walkthrough](demo/dashboard.md) for measurements and screenshots at 1366, 1536 and 1920 pixels.
 
 [POC-27 transfer feedback and recovery](transfer-feedback-ui.md) describes the current S06 and S08 behaviour, interactive examples, screenshots and measurements. Earlier validation records below refer to their respective development phases.

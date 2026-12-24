@@ -26,6 +26,13 @@
 #main:has(.participants,.participation-details,.processing-results) #identity-help,#page:has(.participants,.participation-details,.processing-results)>.sub{display:none}
 #main:has(.participants,.participation-details,.processing-results) #example-mode{margin-bottom:var(--assignment-gap)}
 #page:has(.participants,.participation-details,.processing-results)>h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+.session-presence{display:flex;align-items:center;gap:7px;float:inline-end;min-height:var(--assignment-control-height);margin-inline-start:12px;color:var(--purple);font-size:14px;font-weight:600;line-height:1.35}
+.session-presence svg{width:19px;height:19px}
+body:has(dialog.assignment-dialog[open]) #page .session-presence{visibility:hidden}
+.assignment-dialog-heading .session-presence{max-width:49%;min-height:28px;font-size:13px}
+.assignment-dialog-heading:has(.session-presence){display:flow-root}
+@media(max-width:950px){.session-presence{max-width:54%}}
+@media(max-width:670px){.session-presence,.assignment-dialog-heading .session-presence{float:none;max-width:none;margin:0 0 6px}}
 .participant-meta{display:flex;justify-content:space-between;align-items:center;gap:12px 24px;flex-wrap:wrap;padding:12px var(--assignment-inset);margin-bottom:var(--assignment-gap)}
 .participant-meta h2{margin:0 0 2px;font-size:20px}
 .participant-meta p{margin:0}

@@ -2,11 +2,11 @@
 
 namespace AssessorAssignment.Api.Access;
 
-public sealed class DemoUserFilter : IEndpointFilter
+public sealed class DemoUserFilter(IConfiguration? configuration = null) : IEndpointFilter
 {
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        var (user, errorCode) = DemoUserContext.Resolve(context.HttpContext.Request);
+        var (user, errorCode) = DemoUserContext.Resolve(context.HttpContext.Request, configuration);
 
         if (user is null)
         {

@@ -6,6 +6,10 @@ export { readinessLabels } from './assignment-status.js';
 const dateTime = new Intl.DateTimeFormat('nl-NL', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Amsterdam',
 });
+const attentionLabels = {
+  missing: 'Toewijzingen ontbreken', invalid: 'Ongeldige toewijzing', unavailable: 'Broninformatie ontbreekt',
+  failed: 'Overdracht mislukt', unconfirmed: 'Bevestiging uitgebleven',
+};
 const node = (tag, text, className) => {
   const element = document.createElement(tag);
   if (text !== undefined) element.textContent = text;
@@ -46,7 +50,12 @@ function sessionTable(items) {
     const code = node('th', session.assessment.code); code.scope = 'row'; row.append(code);
     const time = sessionTime(session);
     const type = ({ scheduled: 'Gepland', submission: 'Inlevering' })[session.type] || 'Onbekend';
-    cell(node('strong', session.assessment.name));
+    const name = node('div');
+    name.append(node('strong', session.assessment.name));
+    for (const reason of session.attentionReasons ?? []) {
+      if (attentionLabels[reason]) name.append(node('div', attentionLabels[reason], 'hint'));
+    }
+    cell(name);
     cell(type);
     cell(session.domain.name);
     cell(time);
@@ -78,6 +87,11 @@ export async function loadMoments({ client, context, signal }) {
   filter.append(new Option('Alle statussen', ''), ...Object.entries(readinessLabels).map(([value, label]) => new Option(label, value)));
   filter.value = context.sessionFilters.readiness;
   field('Toewijzingsstatus', filter);
+  const selection = node('select'); selection.id = 'session-selection';
+  selection.append(new Option('Alle toetsmomenten', ''), new Option('Met actieve toewijzingen', 'active'),
+    new Option('Nog toe te wijzen', 'missing'), new Option('Met aandachtspunten', 'attention'));
+  selection.value = context.sessionFilters.selection || '';
+  field('Selectie', selection);
   const submit = node('button', 'Toepassen', 'primary'); submit.type = 'submit';
   const reset = node('button', 'Wissen'); reset.type = 'reset';
   form.append(submit, reset);
@@ -90,7 +104,8 @@ export async function loadMoments({ client, context, signal }) {
   async function update(live = false) {
     controller?.abort(); controller = new AbortController();
     const attempt = ++version;
-    const filters = live === true ? { ...context.sessionFilters } : { q: search.value.trim(), readiness: filter.value };
+    const filters = live === true ? { ...context.sessionFilters } :
+      { q: search.value.trim(), readiness: filter.value, selection: selection.value };
     Object.assign(context.sessionFilters, filters);
     announcement.textContent = '';
     results.setAttribute('aria-busy', 'true');
@@ -116,7 +131,7 @@ export async function loadMoments({ client, context, signal }) {
   }
   form.addEventListener('submit', event => { event.preventDefault(); update(); });
   form.addEventListener('reset', event => {
-    event.preventDefault(); search.value = ''; filter.value = ''; update(); search.focus();
+    event.preventDefault(); search.value = ''; filter.value = ''; selection.value = ''; update(); search.focus();
   });
   container.refreshLive = () => update(true);
   await update();

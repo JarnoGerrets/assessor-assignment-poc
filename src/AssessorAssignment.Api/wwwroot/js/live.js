@@ -1,20 +1,36 @@
 // One running read and at most one trailing read, also during a sustained burst.
 export function refreshQueue(read, failed, delay = 160) {
   let timer, running = false, dirty = false, disposed = false;
+  let lastRead = -Infinity, interval = 0;
   function schedule() {
     if (disposed || running || timer || !dirty || document.hidden) return;
+    const wait = typeof delay === 'function' ? delay() : delay;
+    const screenDelay = Number.isFinite(wait) && wait >= 0 ? wait : 160;
     timer = setTimeout(async () => {
       timer = null;
       if (disposed || document.hidden) return;
       running = true;
       dirty = false;
+      lastRead = performance.now();
       try { await read(); }
       catch (error) { if (!disposed && error.name !== 'AbortError') failed(error); }
       finally { running = false; schedule(); }
-    }, typeof delay === 'function' ? delay() : delay);
+    }, Math.max(screenDelay, interval - (performance.now() - lastRead)));
   }
   return {
-    request() { dirty = true; schedule(); },
+    reset() {
+      clearTimeout(timer);
+      timer = null;
+      dirty = false;
+      lastRead = -Infinity;
+    },
+    request(minInterval = 0) {
+      // Reconnect and return-to-tab reads take precedence over a delayed bulk refresh.
+      if (timer && minInterval < interval) { clearTimeout(timer); timer = null; }
+      interval = dirty ? Math.min(interval, minInterval) : minInterval;
+      dirty = true;
+      schedule();
+    },
     dispose() { disposed = true; clearTimeout(timer); },
   };
 }
@@ -26,7 +42,8 @@ export function concernsSession(change, sessionId) {
 
 const backoff = attempt => [1000, 2000, 5000, 10000][attempt] ?? 30000;
 
-export function connectLive({ userId, sessionId, read, report, delay, signalR = globalThis.signalR }) {
+export function connectLive({ userId, sessionId, dashboard = () => false, view = sessionId,
+  read, report, delay, signalR = globalThis.signalR }) {
   const events = new AbortController();
   const { signal } = events;
   let connected = false, warning = '', failure = '', broker = '';
@@ -41,25 +58,38 @@ export function connectLive({ userId, sessionId, read, report, delay, signalR = 
     warning = 'Liveverbinding verbroken. Gegevens kunnen verouderd zijn.';
     display();
   };
-  let requestedSession;
-  function request() {
-    requestedSession = sessionId();
-    queue.request();
+  let requested;
+  const currentView = target => target && target.view === view() && target.session === sessionId()
+    && target.dashboard === dashboard();
+  function request(minInterval = 0) {
+    if (!currentView(requested)) {
+      queue.reset();
+      clearTimeout(readRetry);
+      failures = 0;
+      requested = { view: view(), session: sessionId(), dashboard: dashboard() };
+    }
+    queue.request(minInterval);
   }
   const queue = refreshQueue(async () => {
-    if (requestedSession !== sessionId()) return;
+    const target = requested;
+    if (!currentView(target)) return;
     clearTimeout(readRetry);
     const current = generation;
-    await read();
-    if (current !== generation) return;
+    try { await read(); }
+    catch (error) {
+      if (current === generation && currentView(target)) throw error;
+      return;
+    }
+    if (current !== generation || !currentView(target)) return;
     failures = 0;
     failure = '';
     if (connected) warning = '';
     display();
   }, error => {
     // A reconnected API may precede its sources. Retry transient failures only, never poll.
+    const target = requested;
     if (failures < 3 && (!error.status || error.status >= 500))
-      readRetry = setTimeout(() => { if (requestedSession === sessionId()) request(); }, backoff(failures++));
+      readRetry = setTimeout(() => { if (currentView(target)) request(); }, backoff(failures++));
     failure = [502, 503, 504].includes(error.status)
       ? 'Brongegevens tijdelijk niet beschikbaar. De getoonde gegevens kunnen verouderd zijn.'
       : 'Actualiseren via de centrale API is mislukt. De getoonde gegevens kunnen verouderd zijn.';
@@ -74,7 +104,7 @@ export function connectLive({ userId, sessionId, read, report, delay, signalR = 
     request();
   };
   const changed = change => {
-    if (!signal.aborted && concernsSession(change, sessionId())) request();
+    if (!signal.aborted && concernsSession(change, sessionId())) request(dashboard() ? 3000 : 0);
   };
   const connection = signalR && new signalR.HubConnectionBuilder()
     .withUrl('/live/assignments?' + new URLSearchParams({ userId }))

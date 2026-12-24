@@ -284,6 +284,121 @@ public sealed partial class AssignmentTests
     }
 
     [Fact]
+    public async Task Withdrawal_OnlyEndsAffectedParticipationForSameStudent()
+    {
+        var originalId = await CreateActiveAssignmentAsync();
+
+        var resitSessionId = Guid.NewGuid();
+        var resitParticipationId = Guid.NewGuid();
+
+        _api.Sources.AssessmentSessions.Add(new AssessmentSession
+        {
+            SessionId = resitSessionId,
+            AssessmentId = _assessmentId,
+            Type = AssessmentType.Scheduled,
+            Status = AssessmentSessionStatus.Scheduled,
+            StartsAt = DateTimeOffset.UtcNow.AddDays(14)
+        });
+
+        _api.Sources.Participations.Add(new Participation
+        {
+            ParticipationId = resitParticipationId,
+            StudentId = _studentId,
+            SessionId = resitSessionId,
+            Status = EnrollmentStatus.Enrolled,
+            IsResit = true
+        });
+
+        var result = await ExecuteBatchAsync("/api/assignments", CreateBatchItem(resitParticipationId));
+
+        Assert.Equal(1, result.Summary.ProcessedCount);
+
+        var resitAssignmentId = Assert.Single(result.Results).AssignmentId;
+
+        Assert.NotNull(resitAssignmentId);
+
+        var participation = _api.Sources.Participations
+            .Single(p => p.ParticipationId == _participationId);
+
+        participation.Status = EnrollmentStatus.Withdrawn;
+
+        var message = Withdrawal();
+
+        await Deliver(message);
+        await Deliver(message);
+
+        await using var db = _api.CreateContext();
+
+        var original = await db.Assignments.SingleAsync(a => a.Id == originalId);
+        var resit = await db.Assignments.SingleAsync(a => a.Id == resitAssignmentId.Value);
+
+        Assert.NotNull(original.EndedAt);
+        Assert.Equal("system:source-revalidation", original.EndedBy);
+        Assert.Null(resit.EndedAt);
+
+        Assert.Equal(2, await db.Assignments.CountAsync());
+
+        var revisions = await db.AssignmentRevisions
+            .ToDictionaryAsync(r => r.ParticipationId, r => r.Revision);
+
+        Assert.Equal(2, revisions[_participationId]);
+        Assert.Equal(1, revisions[resitParticipationId]);
+
+        Assert.Equal(2, await db.AssignmentAuditLogs.CountAsync(a => a.AssignmentId == originalId));
+        Assert.Equal(1, await db.AssignmentAuditLogs.CountAsync(a => a.AssignmentId == resitAssignmentId.Value));
+
+        Assert.Equal(3, await db.OutboxMessages.CountAsync());
+    }
+
+    [Fact]
+    public async Task Reenrollment_ReopensWorkWithoutRestoringEndedAssignment()
+    {
+        var assignmentId = await CreateActiveAssignmentAsync();
+
+        var participation = _api.Sources.Participations.Single();
+
+        participation.Status = EnrollmentStatus.Withdrawn;
+
+        await Deliver(Withdrawal());
+
+        var withdrawn = await _client.GetFromJsonAsync<SessionsResponse>("/api/sessions");
+
+        var withdrawnSession = Assert.Single(withdrawn!.Items);
+
+        Assert.Equal(0, withdrawnSession.EnrolledParticipantCount);
+        Assert.Equal(0, withdrawnSession.ValidAssignmentCount);
+        Assert.Equal(0, withdrawnSession.MissingAssignmentCount);
+        Assert.Equal("noParticipants", withdrawnSession.Readiness);
+
+        participation.Status = EnrollmentStatus.Enrolled;
+
+        var reenrollment = Event(new ParticipationUpserted(
+            _participationId, _studentId, _sessionId, EnrollmentStatus.Enrolled, false));
+
+        await Deliver(reenrollment);
+
+        var enrolled = await _client.GetFromJsonAsync<SessionsResponse>("/api/sessions");
+
+        var enrolledSession = Assert.Single(enrolled!.Items);
+
+        Assert.Equal(1, enrolledSession.EnrolledParticipantCount);
+        Assert.Equal(0, enrolledSession.ValidAssignmentCount);
+        Assert.Equal(1, enrolledSession.MissingAssignmentCount);
+        Assert.Equal("notAssigned", enrolledSession.Readiness);
+
+        await using var db = _api.CreateContext();
+
+        var assignment = await db.Assignments.SingleAsync();
+
+        Assert.Equal(assignmentId, assignment.Id);
+        Assert.NotNull(assignment.EndedAt);
+
+        Assert.Equal(2, (await db.AssignmentRevisions.SingleAsync()).Revision);
+        Assert.Equal(2, await db.AssignmentAuditLogs.CountAsync());
+        Assert.Equal(2, await db.OutboxMessages.CountAsync());
+    }
+
+    [Fact]
     public async Task Qualification_only_ends_matching_pairs_and_survives_partial_redelivery()
     {
         Seed();

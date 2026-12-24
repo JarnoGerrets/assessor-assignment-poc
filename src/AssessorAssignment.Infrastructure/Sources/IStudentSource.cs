@@ -7,6 +7,9 @@ public interface IStudentSource
     Task<LookupResponse<SessionLinkKey, SessionLinks>> LookupSessionLinksAsync(
         Guid domainId, SessionLinkKey[] keys, CancellationToken cancellationToken);
     Task<DomainFacts> GetDomainAsync(Guid domainId, CancellationToken cancellationToken);
+
+    Task<AssessmentFacts[]> GetAssessmentsAsync(Guid domainId, CancellationToken cancellationToken);
+
     Task<SessionFacts[]> GetSessionsAsync(Guid domainId, CancellationToken cancellationToken);
     Task<SessionFacts> GetSessionAsync(Guid domainId, Guid sessionId, CancellationToken cancellationToken);
     Task<ParticipationFacts[]> GetParticipantsAsync(Guid domainId, Guid sessionId, CancellationToken cancellationToken);

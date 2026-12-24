@@ -28,6 +28,8 @@ public sealed class LiveImpact(IStudentSource students, IAssessorSource assessor
         var sessions = new HashSet<Guid>();
         var keys = new HashSet<SessionLinkKey>();
         var staff = new HashSet<Guid>();
+        var qualifications = new HashSet<Guid>();
+        var affectsAssessors = false;
         var overview = false;
         var local = false;
         foreach (var change in changes)
@@ -43,6 +45,7 @@ public sealed class LiveImpact(IStudentSource students, IAssessorSource assessor
                     overview |= i.Enrolled;
                     break;
                 case ScreenChange.Assessment a when a.DomainId == domain:
+                    affectsAssessors = true;
                     keys.Add(new(SessionLinkKind.Assessment, a.AssessmentId));
                     break;
                 case ScreenChange.Session s:
@@ -59,6 +62,7 @@ public sealed class LiveImpact(IStudentSource students, IAssessorSource assessor
                     break;
                 case ScreenChange.Qualification q:
                     // The event pair survives revocation, even if the candidate is now absent.
+                    qualifications.Add(q.AssessmentId);
                     keys.Add(new(SessionLinkKind.Assessment, q.AssessmentId));
                     break;
             }
@@ -67,6 +71,7 @@ public sealed class LiveImpact(IStudentSource students, IAssessorSource assessor
         if (staff.Count > 0)
         {
             var links = await assessors.LookupAssessmentLinksAsync(domain, staff.ToArray(), ct);
+            affectsAssessors |= links.Items.Any();
             foreach (var id in links.Items.SelectMany(link => link.AssessmentIds))
                 keys.Add(new(SessionLinkKind.Assessment, id));
         }
@@ -76,6 +81,7 @@ public sealed class LiveImpact(IStudentSource students, IAssessorSource assessor
             var links = await students.LookupSessionLinksAsync(domain, keys.ToArray(), ct);
             foreach (var item in links.Items)
             {
+                if (item.Key.Kind == SessionLinkKind.Assessment) affectsAssessors = true;
                 var candidatesOnly = item.Key.Kind == SessionLinkKind.Assessment &&
                     !changes.Contains(new ScreenChange.Assessment(domain, item.Key.Id));
                 foreach (var session in item.Sessions)
@@ -88,7 +94,14 @@ public sealed class LiveImpact(IStudentSource students, IAssessorSource assessor
             }
         }
 
-        if (sessions.Count == 0) return null;
-        return new(!overview ? "roster" : local ? "assignment" : "source", sessions.ToArray());
+        // Session links cannot distinguish an assessment without sessions from a foreign one.
+        // Check the scoped catalogue once for the whole batch, even after the last revocation.
+        if (!local && !affectsAssessors && qualifications.Count > 0)
+            affectsAssessors = (await students.GetAssessmentsAsync(domain, ct))
+                .Any(a => qualifications.Contains(a.AssessmentId));
+
+        if (sessions.Count == 0) return affectsAssessors ? new("assessors", []) : null;
+        return new(!overview ? "roster" : local ? "assignment" : "source", sessions.ToArray(),
+            affectsAssessors && !local);
     }
 }

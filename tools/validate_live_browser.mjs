@@ -70,6 +70,7 @@ async function central(messaging, feedbackSeconds = 600) {
   if (api) await stop(api.child);
   api = await host('src/AssessorAssignment.Api', [
     '--AssignmentFeedback:TimeoutSeconds=' + feedbackSeconds,
+    ...(process.env.LIVE_ASSESSORS ? ['--Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command=Information'] : []),
     '--webroot=' + resolve('src/AssessorAssignment.Api/wwwroot'),
     '--Sources:Student:TimeoutSeconds=10', '--Sources:Assessor:TimeoutSeconds=10',
     '--Sources:Student:BaseAddress=' + student.url + '/', '--Sources:Assessor:BaseAddress=' + assessor.url + '/',
@@ -171,6 +172,15 @@ async function largeBatch(session, candidate, measureTransfers) {
     studentReads.push(req.url);
     res.setHeader('Content-Type', 'application/json');
     let body;
+    if (process.env.LIVE_ASSESSORS && req.url === root + '/enrollments/lookup') {
+      let input = '';
+      for await (const chunk of req) input += chunk;
+      const keys = new Set(JSON.parse(input).keys);
+      const items = rows.filter(r => keys.delete(r.participationId))
+        .map(({ domainId, participationId, enrollmentStatus }) => ({ domainId, participationId, enrollmentStatus }));
+      res.end(JSON.stringify({ items, notFound: [...keys] }));
+      return;
+    }
     if (measureTransfers && !req.url.startsWith(path) && !req.url.startsWith(root + '/participations/')) {
       const result = await fetch(original + req.url, { method: req.method,
         headers: { 'Content-Type': 'application/json' },
@@ -433,6 +443,21 @@ async function run() {
     const { validateDashboard } = await import('./validate_dashboard_browser.mjs');
     return validateDashboard({ student, assessor, host, wait, open, output,
       setApi: service => { api = service; } });
+  }
+  if (process.env.LIVE_ASSESSORS) {
+    const { validateAssessors } = await import('./live_assessors.mjs');
+    await central(true);
+    A = await open();
+    B = await open();
+    C = await open(true);
+    const session = (await call('sessions')).items.find(s => s.enrolledParticipantCount === 29 && s.status === 'scheduled');
+    return largeBatch(session, null, async (rows, reads) => {
+      const previous = [A, B, C].map(test => test.stats.ready);
+      await central(true);
+      await wait(() => [A, B, C].every((test, i) => test.stats.ready > previous[i]), 30000);
+      await sleep(900);
+      await validateAssessors({ A, B, C, api, session, rows, reads, assessor, mutate, wait, reset, schema, output });
+    });
   }
   if (process.env.LIVE_TRANSFERS) {
     const { transfers } = await import('./live_transfers.mjs');

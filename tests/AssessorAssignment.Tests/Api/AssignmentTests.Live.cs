@@ -82,9 +82,36 @@ public sealed partial class AssignmentTests
         changes.Add(new ScreenChange.Qualification(_assessorId, _assessmentId));
         Assert.Equal(_sessionId, Assert.Single((await impact.ResolveAsync(domain, changes, default))!.SessionIds));
         _api.Sources.AssessmentSessions.Single().Status = AssessmentSessionStatus.Completed;
-        Assert.Null(await impact.ResolveAsync(domain, changes, default));
+        var closed = await impact.ResolveAsync(domain, changes, default);
+        Assert.Equal("assessors", closed!.Kind);
+        Assert.Empty(closed.SessionIds);
         changes.Add(new ScreenChange.Assessment(domain, _assessmentId));
         Assert.Equal("source", (await impact.ResolveAsync(domain, changes, default))!.Kind);
+    }
+
+    [Fact]
+    public async Task Staff_and_last_qualification_updates_reach_only_the_owning_domain_without_sessions()
+    {
+        Seed();
+        var source = _api.Sources;
+        source.AssessmentSessions.Clear();
+        var other = DemoUserDirectory.GetAll()[1].Domain;
+        source.EducationalDomains.Add(new EducationalDomain { DomainId = other.DomainId, Name = other.Name });
+        await using var scope = _api.Scope();
+        var impact = ActivatorUtilities.CreateInstance<LiveImpact>(scope.ServiceProvider);
+        async Task Check(ScreenChange change)
+        {
+            HashSet<ScreenChange> batch = [change];
+            var hint = await impact.ResolveAsync(_technology.Domain.DomainId, batch, default);
+            Assert.Equal("assessors", hint!.Kind);
+            Assert.Empty(hint.SessionIds);
+            Assert.Null(await impact.ResolveAsync(other.DomainId, batch, default));
+        }
+        await Check(new ScreenChange.Assessor(_assessorId));
+        var pair = new ScreenChange.Qualification(_assessorId, _assessmentId);
+        await Check(pair);
+        source.AssessorQualifications.Clear();
+        await Check(pair);
     }
 
     [Fact]

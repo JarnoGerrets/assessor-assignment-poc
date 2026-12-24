@@ -79,6 +79,11 @@ if __name__ == "__main__":
                        "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='rollback'",
                "recover": "DROP TRIGGER FailLive",
                "drop": f"DROP DATABASE `{schema}`"}
+        if action == "assessor-counts":
+            counts = execute("SELECT AssessorId, COUNT(*) FROM Assignments WHERE EndedAt IS NULL "
+                             "GROUP BY AssessorId", schema)
+            print(json.dumps({key: int(count) for key, count in (line.split("\t") for line in counts)}))
+            sys.exit(0)
         if action == "verify-bulk":
             ids = [str(uuid.UUID(key)) for key in json.load(sys.stdin)]
             assert len(ids) == len(set(ids)) == 300

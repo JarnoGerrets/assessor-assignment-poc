@@ -355,6 +355,7 @@ configuration.
 
 - [MariaDB, concurrency and SQLite cutover](docs/phase-5.md)
 - [Frontend foundation and isolated preview (POC-03)](docs/frontend.md)
+- [S01 dashboard, drill-downs, screenshots and live bulk test (POC-31)](docs/demo/dashboard.md)
 - [Service Bus Setup Guide](docs/service-bus-setup.md)
 - [Shared Message Contracts](docs/message-contracts.md)
 - [Synthetic Demonstration Dataset](docs/synthetic-dataset.md)

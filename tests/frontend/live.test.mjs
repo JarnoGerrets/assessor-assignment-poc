@@ -48,6 +48,23 @@ test('a burst during delayed HTTP runs exactly one trailing read and never overl
   assert.equal(calls, 2);
 });
 
+test('dashboard changes coalesce across batches while reconnect bypasses the interval', async () => {
+  let calls = 0;
+  const queue = refreshQueue(async () => { calls++; }, assert.fail, 1);
+  queue.request(500);
+  await delay(30);
+  assert.equal(calls, 1);
+  queue.request(500);
+  await delay(30);
+  queue.request(500);
+  await delay(30);
+  assert.equal(calls, 1);
+  queue.request();
+  await delay(30);
+  assert.equal(calls, 2);
+  queue.dispose();
+});
+
 test('Ready after group registration repairs the initial gap and only successful HTTP clears warnings', async () => {
   const handlers = new Map(), messages = [];
   let reads = 0, stopped = false;

@@ -6,7 +6,7 @@ Contract proposal for [issue #13](https://github.com/JarnoGerrets/assessor-assig
 
 [Phase 3](phase-3.md) also uses the assignment writer for system terminations. The [outbox publisher](assignment-publisher.md) sends the final state. The [feedback listener and transfer endpoints](assignment-feedback.md) implement section 6. The default experiment uses 60 seconds from successful publication.
 
-The current [central endpoints](../src/AssessorAssignment.Api/Endpoints) cover users, sessions, participants, details, history, candidates, assignment commands and transfers. See [phase 2](phase-2.md) for transaction boundaries, verification and the scope of each lookup.
+The current [central endpoints](../src/AssessorAssignment.Api/Endpoints) cover users, [dashboard](demo/dashboard.md), sessions, participants, details, history, candidates, assignment commands and transfers. See [phase 2](phase-2.md) for transaction boundaries, verification and the scope of each lookup.
 
 - `GET /api/sessions/{sessionId}/candidates?purpose=assign` also accepts `purpose=replace` and `purpose=correct`. For group creation keep the candidates per participation, including separate blockers and revisions. Only submit open rows in the original group. This read requires the demo user header and exactly one purpose. It returns `{ "items": [CandidatesResponse, ...], "totalCount": n }` with one entry per scoped participation. Match by participation ID. The individual rules, unavailable reasons and active-assignment exclusions apply to each entry. Unknown or foreign sessions return 404. Group dialogs use this endpoint to avoid a request per participant.
 - When a stored assignment's assessor profile is inaccessible, the assignment remains visible to authorized users with `{ "assessorId": null, "employeeNumber": null, "displayName": "Beoordelaar niet meer beschikbaar" }`. Candidate entries always retain their IDs and employee numbers. Filtering by a hidden assessor ID cannot reveal the relationship.
@@ -68,7 +68,7 @@ Routes use the agreed proposal unchanged. `{id}` is the UUID of the resource in 
 | Method and route | Input | Success body / example |
 |---|---|---|
 | GET `/api/users` | No context required | UsersResponse / [users](examples/users-response.json) |
-| GET `/api/sessions` | Context; optional q, readiness, type, status | SessionsResponse / [baseline sessions](examples/sessions-response.json) |
+| GET `/api/sessions` | Context and optional q, readiness, type, status, selection | SessionsResponse / [baseline sessions](examples/sessions-response.json) |
 | GET `/api/sessions/{id}/participations` | Context; optional q, assignmentFilter, assessorId | ParticipationsResponse / [main session](examples/participations-response.json), [independent resit](examples/resit-participations-response.json) |
 | GET `/api/sessions/{id}/candidates` | Context and required purpose of assign, replace or correct | Collection of CandidatesResponse per participation, including blocked rows |
 | GET `/api/participations/{id}/candidates` | Context; purpose=assign (default), replace or correct | CandidatesResponse / [new](examples/candidates-response.json), [replacement](examples/replacement-candidates-response.json), [empty](examples/candidates-empty-response.json) |
@@ -138,6 +138,8 @@ The current [AssignmentEligibilityService](../src/AssessorAssignment.Domain/Serv
 Assessor overview is read-only: only certified assessors with at least one currently qualified assessment in the chosen domain appear. qualifiedAssessments contains unique assessment IDs/codes in that domain. activeAssignmentCount counts their active relationships in that domain, including a relationship that has become invalid for another assessment; it does not count ended history or other domains. Assessor eligibility is not exclusive domain ownership. No source-admin edit route is added.
 
 Dashboard: sessionCount counts scoped sessions; activeAssignmentCount counts all active scoped relationships; validAssignmentCount/missingAssignmentCount sum the complete session counts. attentionSessionCount counts each scoped session once if it has missing assignments, unavailable source data, an invalid active relationship, or a latest failed/unconfirmed transfer. Those categories may overlap and are not added as separate counts. noParticipants alone is not an attention condition. With incomplete data, any metric that cannot be computed reliably is null and sourceInformation=incomplete; do not publish a partial sum as a total. upcomingSessions can still include individually complete, scoped sessions. The examples use an explicitly fixed demo clock, not the machine's current date.
+
+The optional `selection` on `GET /api/sessions` combines with all existing filters using AND. Omit it for all sessions. Supply exactly one of `active` (at least one active relationship), `missing` (known missingAssignmentCount > 0) or `attention` (the same union as attentionSessionCount). Only `selection=attention` adds `attentionReasons: string[]` to each returned session. Codes are `missing`, `unavailable`, `invalid`, `failed` and `unconfirmed`. Multiple reasons can apply. Existing requests and dashboard session objects retain their original shape. See [S01](demo/dashboard.md) for examples and the scope of the transfer check.
 
 ## 5. Assignment commands and results
 

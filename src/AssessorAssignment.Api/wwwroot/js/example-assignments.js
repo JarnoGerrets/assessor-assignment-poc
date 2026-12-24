@@ -147,6 +147,25 @@ export function createExampleAssignments({ sourceFacts, exampleClock }, users = 
     .sort((a, b) => a.student.studentNumber.localeCompare(b.student.studentNumber) || a.participationId.localeCompare(b.participationId));
   const asOf = () => time === baselineTime ? exampleClock : new Date(time).toISOString();
 
+  function overview(user) {
+    return sessions.filter(session => inDomain(session, user))
+      .sort((a, b) => Date.parse(a.startsAt ?? a.deadline) - Date.parse(b.startsAt ?? b.deadline) ||
+        a.sessionId.localeCompare(b.sessionId))
+      .map(session => {
+        const rows = sessionRows(session);
+        const item = sessionSummary(session, rows);
+        const active = rows.filter(r => r.activeAssignment).length;
+        const reasons = [];
+        if (item.missingAssignmentCount) reasons.push('missing');
+        if (item.sourceInformation !== 'complete') reasons.push('unavailable');
+        if (rows.some(r => r.assignmentValidity === 'invalid')) reasons.push('invalid');
+        for (const status of ['failed', 'unconfirmed']) {
+          if (rows.some(r => r.transfer.status === status)) reasons.push(status);
+        }
+        return { item, active, reasons };
+      });
+  }
+
   function rowResult(state, rowIndex, status, code, message = code) {
     return { rowIndex,
       student: state ? studentById.get(state.row.studentId) : null,
@@ -214,10 +233,24 @@ export function createExampleAssignments({ sourceFacts, exampleClock }, users = 
   }
 
   return {
-    sessions(user) {
-      const items = sessions.filter(session => inDomain(session, user))
-        .sort((a, b) => (a.startsAt ?? a.deadline).localeCompare(b.startsAt ?? b.deadline) || a.sessionId.localeCompare(b.sessionId))
-        .map(session => sessionSummary(session, sessionRows(session)));
+    dashboard(user) {
+      const entries = overview(user);
+      if (!entries.length) return null;
+      const items = entries.map(e => e.item);
+      const sum = key => items.reduce((total, item) => total + item[key], 0);
+      return { domain: user.domain, asOf: asOf(), sourceInformation: 'complete', sessionCount: items.length,
+        activeAssignmentCount: entries.reduce((total, e) => total + e.active, 0),
+        validAssignmentCount: sum('validAssignmentCount'), missingAssignmentCount: sum('missingAssignmentCount'),
+        attentionSessionCount: entries.filter(e => e.reasons.length).length,
+        upcomingSessions: items.filter(s => s.status === 'scheduled' &&
+          Date.parse(s.type === 'submission' ? s.deadline : s.startsAt) > time).slice(0, 3) };
+    },
+    sessions(user, selection) {
+      const entries = overview(user);
+      const items = entries.filter(e => !selection || (selection === 'active' ? e.active :
+        selection === 'missing' ? e.item.missingAssignmentCount : e.reasons.length))
+        .map(e => selection === 'attention' ? { ...e.item, attentionReasons: e.reasons } : e.item);
+      if (!entries.length && selection) return null;
       return { ...collection(items), asOf: asOf() };
     },
     participations(id, user) {

@@ -26,6 +26,9 @@ public sealed record SessionResponse
 
     public required string Readiness { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? AttentionReasons { get; init; }
+
     public static SessionResponse From(SessionOverview session)
     {
         var complete = HasCompleteSourceInformation(session);

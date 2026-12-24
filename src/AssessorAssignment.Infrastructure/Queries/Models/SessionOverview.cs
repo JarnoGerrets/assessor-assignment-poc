@@ -21,5 +21,9 @@ public sealed record SessionOverview
 
     public int EnrolledParticipantCount { get; init; }
     public int ValidAssignmentCount { get; init; }
+    public int ActiveAssignmentCount { get; init; }
+    public bool HasInvalidAssignment { get; init; }
+    public bool HasFailedTransfer { get; init; }
+    public bool HasUnconfirmedTransfer { get; init; }
     public bool HasIncompleteAssignments { get; init; }
 }

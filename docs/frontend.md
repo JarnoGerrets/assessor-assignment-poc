@@ -10,6 +10,8 @@ Implements [issue #15](https://github.com/JarnoGerrets/assessor-assignment-poc/i
 
 [Phase 4](phase-4.md) describes the default same-origin SignalR client, current S06 data from the roster, selection and confirmation rules, and the isolated browser test. The preview and example flows below remain useful for testing the UI independently.
 
+[Beoordelaars](demo/assessors.md) uses `client.getAssessors(q)` and the existing user context. Search runs on the server. Filtering by assessment and sorting run on the current response. The walkthrough covers the live scope, shared example state, screenshots and measurements.
+
 ## Preview
 
 From the repository root, with Python 3 installed:

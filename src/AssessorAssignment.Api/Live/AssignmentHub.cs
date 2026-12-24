@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AssessorAssignment.Api.Access;
 using Microsoft.AspNetCore.SignalR;
 
@@ -10,7 +11,8 @@ public interface IAssignmentClient
 }
 
 // Empty sessionIds means reread the current view within the user's domain.
-public sealed record ScreenUpdate(string Kind, Guid[] SessionIds);
+public sealed record ScreenUpdate(string Kind, Guid[] SessionIds,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Assessors = false);
 
 public sealed class LiveDomains(bool sourceEventsConfigured)
 {

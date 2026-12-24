@@ -1,5 +1,6 @@
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
+using AssessorAssignment.Infrastructure.Queries.Models;
 
 namespace AssessorAssignment.Api.Mappers;
 
@@ -20,38 +21,40 @@ public sealed class TransferMapper(TimeSpan feedbackTimeout)
         };
         if (message is null) return transfer;
 
+        var observation = new TransferObservation(message.PublishedAt, message.FeedbackReceivedAt.HasValue,
+            message.FeedbackError is not null, message.LastError is not null);
+        transfer = transfer with { Status = observation.Status(now, FeedbackTimeout) };
         if (message.FeedbackReceivedAt is { } received)
         {
-            if (message.FeedbackError is null)
-                return transfer with { Status = "confirmed", LastUpdatedAt = received };
+            if (transfer.Status == "confirmed")
+                return transfer with { LastUpdatedAt = received };
 
             return transfer with
             {
-                Status = "failed", LastUpdatedAt = received, RetryAllowed = true,
+                LastUpdatedAt = received, RetryAllowed = true,
                 ErrorCode = "externalProcessingFailed",
                 ErrorMessage = $"AssessmentConsumer rejected revision {revision}: {message.FeedbackError}."
             };
         }
         if (message.PublishedAt is { } published)
         {
-            var deadline = published + FeedbackTimeout;
-            if (now < deadline)
-                return transfer with { Status = "awaitingFeedback", LastUpdatedAt = published };
+            if (transfer.Status == "awaitingFeedback")
+                return transfer with { LastUpdatedAt = published };
 
             return transfer with
             {
-                Status = "unconfirmed", LastUpdatedAt = deadline, RetryAllowed = true,
+                LastUpdatedAt = published + FeedbackTimeout, RetryAllowed = true,
                 ErrorCode = "feedbackTimeout",
                 ErrorMessage = "No matching feedback arrived within the configured observation window."
             };
         }
         var pending = message.RetriedAt ?? message.CreatedAt;
-        if (message.LastError is null)
-            return transfer with { Status = "pendingPublication", LastUpdatedAt = pending };
+        if (transfer.Status == "pendingPublication")
+            return transfer with { LastUpdatedAt = pending };
 
         return transfer with
         {
-            Status = "failed", LastUpdatedAt = message.PublicationFailedAt ?? pending,
+            LastUpdatedAt = message.PublicationFailedAt ?? pending,
             ErrorCode = "publicationFailed", ErrorMessage = "Publication failed."
         };
     }

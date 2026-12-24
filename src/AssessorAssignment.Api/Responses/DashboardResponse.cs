@@ -1,0 +1,46 @@
+using AssessorAssignment.Api.Access;
+using AssessorAssignment.Infrastructure.Queries.Models;
+
+namespace AssessorAssignment.Api.Responses;
+
+public sealed record DashboardResponse(DomainRef Domain, DateTimeOffset AsOf, string SourceInformation,
+    int? SessionCount, int? ActiveAssignmentCount, int? ValidAssignmentCount, int? MissingAssignmentCount,
+    int? AttentionSessionCount, SessionResponse[] UpcomingSessions)
+{
+    internal static DashboardResponse From(DomainRef domain, DateTimeOffset asOf, DashboardSession[] rows)
+    {
+        var complete = rows.All(r => r.Session.SourceInformation == "complete");
+        var upcoming = rows.Select(r => r.Session)
+            .Where(s => s.Status == "scheduled" && s.SourceInformation == "complete"
+                && (s.StartsAt ?? s.Deadline) > asOf)
+            .OrderBy(s => s.StartsAt ?? s.Deadline).ThenBy(s => s.SessionId).Take(3).ToArray();
+        return new(domain, asOf, complete ? "complete" : "incomplete", rows.Length,
+            rows.Sum(r => r.Active), complete ? rows.Sum(r => r.Session.ValidAssignmentCount) : null,
+            complete ? rows.Sum(r => r.Session.MissingAssignmentCount) : null,
+            rows.Count(r => r.Reasons.Length > 0), upcoming);
+    }
+}
+
+// One projection for the dashboard and its drill-downs. Only the attention list exposes reasons.
+internal sealed record DashboardSession(SessionResponse Session, int Active, string[] Reasons)
+{
+    public static DashboardSession From(SessionOverview row)
+    {
+        var session = SessionResponse.From(row);
+        List<string> reasons = [];
+        if (session.MissingAssignmentCount > 0) reasons.Add("missing");
+        if (session.SourceInformation == "incomplete") reasons.Add("unavailable");
+        if (row.HasInvalidAssignment) reasons.Add("invalid");
+        if (row.HasFailedTransfer) reasons.Add("failed");
+        if (row.HasUnconfirmedTransfer) reasons.Add("unconfirmed");
+        return new(session, row.ActiveAssignmentCount, reasons.ToArray());
+    }
+
+    public bool Matches(string selection) => selection switch
+    {
+        "active" => Active > 0,
+        "missing" => Session.MissingAssignmentCount > 0,
+        "attention" => Reasons.Length > 0,
+        _ => true
+    };
+}

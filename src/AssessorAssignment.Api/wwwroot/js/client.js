@@ -138,9 +138,18 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
         if (!snapshot) throw missing();
         return structuredClone(snapshot);
       }
+      if (method === 'GET' && url.pathname === '/api/dashboard') {
+        if (url.search) throw invalid();
+        const result = state.dashboard(user);
+        if (!result) throw unsupported();
+        return structuredClone(result);
+      }
       if (method === 'GET' && url.pathname === '/api/sessions') {
-        const snapshot = state.sessions(user);
-        if (!snapshot.items.length) throw unsupported();
+        const selection = url.searchParams.get('selection');
+        if (selection !== null && (!['active', 'missing', 'attention'].includes(selection) ||
+          url.searchParams.getAll('selection').length !== 1)) throw invalid();
+        const snapshot = state.sessions(user, selection);
+        if (!snapshot || (!selection && !snapshot.items.length)) throw unsupported();
         const enums = { readiness: ['fullyAssigned', 'partiallyAssigned', 'notAssigned', 'noParticipants', 'unavailable'],
           type: ['scheduled', 'submission'], status: ['scheduled', 'cancelled', 'completed'] };
         for (const [key, values] of Object.entries(enums)) {
@@ -225,10 +234,12 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
       }
       return request(`${sessionPath(sessionId)}/participations${query.size ? `?${query}` : ''}`, options);
     },
-    getSessions({ q = '', readiness = '' } = {}, options) {
+    getDashboard: options => request('/api/dashboard', options),
+    getSessions({ q = '', readiness = '', selection = '' } = {}, options) {
       const query = new URLSearchParams();
       if (q.trim()) query.set('q', q.trim());
       if (readiness) query.set('readiness', readiness);
+      if (selection) query.set('selection', selection);
       return request(`/api/sessions${query.size ? `?${query}` : ''}`, options);
     },
   });

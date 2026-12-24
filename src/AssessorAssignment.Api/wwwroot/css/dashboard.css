@@ -1,0 +1,44 @@
+/* S01 shares the shell, typography, focus treatment and progress component with S02. */
+.dashboard-heading,.dashboard-warning{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dashboard-heading{margin-bottom:18px}
+.dashboard-domain{font-size:29px;letter-spacing:-.6px;line-height:1.2}
+.dashboard-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:24px}
+.dashboard-link{text-decoration:none;color:var(--ink)}
+.metric{display:flex;flex-direction:column;justify-content:space-between;gap:14px;padding:18px;background:white;border:1px solid var(--line);border-radius:11px;box-shadow:0 2px 5px #34296c09}
+.metric-heading,.metric-total{display:flex;align-items:center;gap:9px}
+.metric-total{flex-wrap:wrap}
+.metric-total svg{margin-left:auto}
+.metric-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:9px;color:var(--purple);background:#f0edfc}
+.metric-label{font-weight:650;line-height:1.2}
+.metric-value{font-size:36px;font-weight:700;letter-spacing:-1px;line-height:1.1;font-variant-numeric:tabular-nums}
+.metric-unknown{color:var(--muted)}
+.metric-unit{color:var(--muted);font-size:14px;align-self:end;margin-bottom:3px}
+.metric-total svg,.dashboard-upcoming .dashboard-link>svg{color:var(--purple);width:20px;height:20px}
+.metric.dashboard-link:hover,.metric.dashboard-link:focus-visible{border-color:var(--purple);box-shadow:0 3px 10px #38278e15}
+.dashboard-upcoming{padding:0;overflow:hidden}
+.dashboard-upcoming .dashboard-heading{padding:18px 22px;margin:0}
+.dashboard-heading h2{margin:0;font-size:21px}
+.dashboard-heading a{color:var(--purple);display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600}
+.dashboard-heading a:hover{text-decoration:underline}
+.dashboard-session{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(205px,1fr) minmax(194px,.9fr) auto;gap:18px;align-items:center;border-top:1px solid var(--line);padding:15px 22px}
+.dashboard-session:hover,.dashboard-session:focus-visible{background:#f6f5fd}
+.dashboard-session:focus-visible{outline-offset:-3px}
+.dashboard-assessment,.dashboard-when{display:grid;gap:2px;overflow-wrap:anywhere}
+.dashboard-when{font-size:15px}
+.dashboard-empty{margin:0;padding:20px 22px;border-top:1px solid var(--line);color:var(--muted)}
+@media(max-width:1450px){
+  .dashboard-metrics{gap:12px}
+  .metric{padding:15px}
+  .metric-label{font-size:15px}
+}
+@media(max-width:1160px){
+  .dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dashboard-session{gap:10px;padding:12px 15px}
+}
+@media(max-width:900px){
+  .dashboard-session{grid-template-columns:1fr auto}
+  .dashboard-session>svg{grid-column:2;grid-row:1/4}
+}
+@media(prefers-reduced-motion:no-preference){
+  .dashboard-link{transition:background-color .15s,border-color .15s,box-shadow .15s}
+}

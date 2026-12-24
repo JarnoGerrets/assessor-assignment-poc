@@ -52,7 +52,7 @@ export function createHttpAdapter({ fetchImpl = globalThis.fetch } = {}) {
   };
 }
 
-export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl = '/examples/' } = {}) {
+export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl = '/examples/', feedback } = {}) {
   let users, state;
   const readExample = async (file, signal) => readResponse(await fetchImpl(`${examplesUrl}${file}`, {
     signal, cache: 'no-store', headers: { Accept: 'application/json' },
@@ -73,7 +73,7 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
       const url = new URL(path, 'http://examples.local');
       if (!state) {
         const manifest = await readExample('scenarios.json', signal);
-        state ??= createExampleAssignments(manifest, users.items);
+        state ??= createExampleAssignments(manifest, users.items, feedback);
       }
       signal.throwIfAborted();
       if (method === 'GET' && url.pathname === '/api/example-results') {
@@ -91,6 +91,20 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
         try { request = parseJson(body); } catch { throw invalid(); }
         const result = state.command(commands[url.pathname], request, headers.get('Idempotency-Key'), user);
         if (!result) throw invalid();
+        return structuredClone(result);
+      }
+      const transferRoute = url.pathname.match(/^\/api\/participations\/([\w-]+)\/transfer(\/retry)?$/);
+      if (transferRoute) {
+        const [, id, retry] = transferRoute;
+        const current = state.details(id, user)?.participation.transfer;
+        if (!current) throw missing();
+        if (!retry && method === 'GET') return structuredClone(current);
+        if (!retry || method !== 'POST') throw invalid();
+        let request;
+        try { request = parseJson(body); } catch { throw invalid(); }
+        const result = state.retry(id, request, headers.get('Idempotency-Key'), user);
+        if (!result) throw invalid();
+        if (result.code) throw new ApiError(409, { error: result });
         return structuredClone(result);
       }
       const candidateRoute = url.pathname.match(/^\/api\/participations\/([\w-]+)\/candidates$/);
@@ -187,6 +201,12 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
     return `/api/sessions/${id}`;
   };
   return Object.freeze({ mode: adapter.mode, request, getUsers: () => request('/api/users'),
+    getTransfer: (id, options) => request(`${participationPath(id)}/transfer`, options),
+    retryTransfer: ({ participationId, revision, eventId }, signal) =>
+      request(`${participationPath(participationId)}/transfer/retry`, {
+        method: 'POST', signal, headers: { 'Idempotency-Key': crypto.randomUUID() },
+        body: { expectedRevision: revision, originalEventId: eventId },
+      }),
     getParticipation: (id, options) => request(participationPath(id), options),
     getParticipationHistory: (id, options) => request(`${participationPath(id)}/history`, options),
     getCandidates: (id, purpose = 'assign', options) => {

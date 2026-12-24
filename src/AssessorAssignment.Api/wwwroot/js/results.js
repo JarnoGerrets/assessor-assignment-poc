@@ -1,5 +1,6 @@
 import { backButton, detailFact, disclosure } from './components.js';
-import { statusLabel, transferStatus } from './assignment-status.js';
+import { transferView } from './transfer-view.js';
+import { statusLabel } from './assignment-status.js';
 export { transferLabels } from './assignment-status.js';
 export const failureLabels = Object.freeze({
   temporaryWriteConflict: 'De wijziging kon door gelijktijdige verwerking niet worden opgeslagen. Probeer deze deelname opnieuw.',
@@ -54,16 +55,7 @@ function node(tag, text, className) {
   return element;
 }
 
-function resultTransfer(row) {
-  if (!row.student || !row.transfer) return 'Niet beschikbaar';
-  const { status, errorMessage } = row.transfer;
-  const container = node('span', undefined, 'result-transfer');
-  container.append(transferStatus(status),
-    ...(errorMessage ? [node('small', errorMessage)] : []));
-  return container;
-}
-
-function individualResult(row, command) {
+function individualResult(row, command, resultTransfer) {
   const facts = node('dl', undefined, 'assignment-facts result-facts');
   if (row.student) facts.append(detailFact('Student', row.student.displayName));
   const { previous, next } = confirmedAssessors(row, command);
@@ -77,10 +69,10 @@ function rowReason(row) {
   if (!row.student) return 'De deelname is niet beschikbaar.';
   if (row.status === 'unchanged') return 'De bestaande toewijzing is behouden.';
   if (row.status === 'processed') return '';
-  return failureLabels[row.errorCode] ?? (row.message || 'Geen aanvullende reden beschikbaar.');
+  return failureLabels[row.errorCode] ?? 'Geen aanvullende reden beschikbaar.';
 }
 
-function resultTable(rows, command, labelledBy, checkboxFor) {
+function resultTable(rows, command, labelledBy, resultTransfer, checkboxFor) {
   const scroll = node('div', undefined, 'session-scroll result-table');
   scroll.tabIndex = 0;
   scroll.setAttribute('role', 'region');
@@ -99,7 +91,7 @@ function resultTable(rows, command, labelledBy, checkboxFor) {
     ...(previous ? [command.kind === 'terminate' ? 'Beoordelaar' : 'Vorige beoordelaar'] : []),
     ...(next ? [proposed ? 'Bevestigde keuze' : command.kind === 'assign' ? 'Beoordelaar' : 'Nieuwe beoordelaar'] : []),
     ...(registration ? ['Registratie'] : []), ...(reasons ? ['Reden'] : []),
-    registration ? 'Externe overdracht' : 'Bestaande overdracht',
+    ...(registration ? ['Externe overdracht'] : []),
   ]) {
     const th = node('th', label);
     th.scope = 'col';
@@ -122,14 +114,14 @@ function resultTable(rows, command, labelledBy, checkboxFor) {
     if (next) tr.insertCell().append(assessors[index].next ?? '—');
     if (registration) tr.insertCell().append(statusLabel(statuses[row.status] ?? 'Onbekend', row.status === 'processed' ? 'positive' : 'neutral'));
     if (reasons) tr.insertCell().append(rowReason(row) || '—');
-    tr.insertCell().append(resultTransfer(row));
+    if (registration) tr.insertCell().append(resultTransfer(row));
   }
   scroll.append(table);
   return scroll;
 }
 
 /** Render the acknowledged result, with names from the matching confirmed rows. */
-export function renderResults({ result, command, context, onReturn, onRecover, returnLabel = 'Terug naar deelnemers',
+export function renderResults({ result, command, context, session, client, onReturn, onRecover, returnLabel = 'Terug naar deelnemers',
   onHandoff = onReturn, recoverMultiple = false }) {
   const scope = context.capture();
   const { totalSubmitted, processedCount, failedCount, unchangedCount, skippedCount } = result.summary;
@@ -155,7 +147,7 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
   const heading = node('h2', title);
   heading.id = 'result-title';
   const headingText = node('div');
-  headingText.append(heading);
+  headingText.append(node('span', 'Lokale registratie', 'hint'), heading);
   const counts = [
     failedCount && processedCount && processedCount + ' van de ' + totalSubmitted + ' verwerkt',
     failedCount && failedCount + ' mislukt', unchangedCount && unchangedCount + ' ongewijzigd',
@@ -169,6 +161,8 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
   error.setAttribute('role', 'alert');
   panel.append(error);
 
+  const transfers = transferView({ screen: root, scope, session, client, group: !singleSuccess,
+    rows: result.results.filter(row => row.status === 'processed') });
   const selection = createRecoverySelection(result);
   let recover, handoff, recoverActions, recoveryHint, busy = false;
   function update() {
@@ -199,11 +193,11 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
   }
   back.onclick = () => run(() => onReturn([]));
   if (singleSuccess) {
-    panel.append(individualResult(first, command));
+    panel.append(individualResult(first, command, transfers.cell), transfers.panel);
   } else {
     const failures = result.results.filter(row => row.status === 'failed');
     if (failures.length) {
-      const failedHeading = node('h3', 'Mislukte deelnames');
+      const failedHeading = node('h3', 'Lokaal mislukte deelnames');
       failedHeading.id = 'result-failures';
       panel.append(failedHeading);
       let checkboxFor;
@@ -217,7 +211,7 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
           return checkbox;
         };
       }
-      panel.append(resultTable(failures, command, failedHeading.id, checkboxFor));
+      panel.append(resultTable(failures, command, failedHeading.id, transfers.cell, checkboxFor));
       if (checkboxFor) {
         recoveryHint = node('p', 'Selecteer een mislukte deelname om de herstelacties te zien.', 'hint result-recovery-hint');
         recoverActions = node('div', undefined, 'result-actions');
@@ -241,9 +235,9 @@ export function renderResults({ result, command, context, onReturn, onRecover, r
       const { details, summary, content } = disclosure(failures.length ? 'Overige resultaten' : 'Resultaten per deelnemer',
         'results', { className: 'result-disclosure' });
       summary.id = 'result-remaining';
-      content.append(resultTable(remaining, command, summary.id));
+      content.append(resultTable(remaining, command, summary.id, transfers.cell));
       details.open = !processedCount && !failedCount;
-      panel.append(details);
+      panel.append(transfers.panel, details);
     }
   }
   update();

@@ -103,7 +103,7 @@ try {
   await waitFor(`!document.querySelector('dialog')`);
   assert.match(await evaluate(`document.querySelector('.processing-results').textContent`), /Beoordelaar succesvol toegewezen.*Alex Example/);
   assert.equal(await evaluate(`document.querySelectorAll('.processing-results table, .processing-results input').length`), 0);
-  assert.match(await evaluate(`document.querySelector('.processing-results').textContent`), /Wacht op publicatie/);
+  assert.match(await evaluate(`document.querySelector('.processing-results').textContent`), /Wacht op verzending/);
   await screenshot('s04-success.png');
   await evaluate(`(async () => {
     const {openAssignment} = await import('/js/assign.js');
@@ -253,19 +253,19 @@ try {
   const expectProcessed = async (count, title, { detailsAssessor, names = [], capture } = {}) => {
     await waitFor(`!!document.querySelector('.processing-results') && !document.querySelector('dialog')`);
     assert.equal(await evaluate(`document.querySelector('#result-title').textContent`), title);
-    assert.equal(await evaluate(`document.querySelectorAll('.processing-results button').length`), 1);
+    assert.equal(await evaluate(`[...document.querySelectorAll('.processing-results button')].filter(button => button.checkVisibility()).length`), 1);
     assert.equal(await evaluate(`document.querySelectorAll('.processing-results input, .processing-results a').length`), 0);
     if (count === 1) {
       assert.equal(await evaluate(`document.querySelector('.processing-results table')`), null);
       assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.result-facts dd'), field => field.textContent).slice(1, -1)`), names);
-      assert.match(await evaluate(`document.querySelector('.result-facts').textContent`), /Student.*Externe overdracht.*Wacht op publicatie/);
+      assert.match(await evaluate(`document.querySelector('.result-facts').textContent`), /Student.*Externe overdracht.*Wacht op verzending/);
     } else {
       assert.equal(await evaluate(`document.querySelector('.result-disclosure').open`), false);
       await evaluate(`document.querySelector('.result-disclosure summary').click()`);
       assert.equal(await evaluate(`document.querySelectorAll('.processing-results tbody tr').length`), count);
       assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.processing-results tbody tr'), row => row.cells[1].textContent)`), names);
       assert.equal(await evaluate(`Array.from(document.querySelectorAll('.processing-results tbody tr')).every(row =>
-        row.textContent.includes('Geregistreerd') && row.textContent.includes('Wacht op publicatie'))`), true);
+        row.textContent.includes('Geregistreerd') && row.textContent.includes('Wacht op verzending'))`), true);
     }
     if (capture) await screenshot(capture);
     assert.equal(await evaluate(`document.activeElement.classList.contains('processing-results')`), true);
@@ -279,7 +279,7 @@ try {
     assert.equal(await evaluate(`document.querySelector('#participation-title').textContent`), 'Ada Example');
     assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Eerste poging.*HTTP-SYS/);
     assert.equal(await evaluate(`document.querySelector('.details-assessor').textContent`), detailsAssessor);
-    assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Wacht op publicatie/);
+    assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Wacht op verzending/);
     assert.equal(await evaluate(`document.activeElement.id`), 'participation-title');
   };
   const assignTo = async (index, label, count, total = 3, capture) => {
@@ -304,7 +304,7 @@ try {
   await openDetails(0);
   assert.match(await evaluate(`document.querySelector('.details-history').textContent`), /nog geen beoordelaars toegewezen/);
   assert.match(await evaluate(`document.querySelector('.details-audit').textContent`), /nog geen wijzigingen/);
-  assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Geen beoordelaar toegewezen.*Geen overdracht/);
+  assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Geen beoordelaar toegewezen.*Niet van toepassing/);
   assert.equal(await evaluate(`document.querySelector('.details-actions')`), null);
   await leaveDetails();
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
@@ -601,11 +601,12 @@ try {
     first.activeAssignment.assessor = changeFixtures['candidates-response'].items[1];
     first.activeAssignment.assignmentId = result.results[0].assignmentId;
     first.revision = result.results[0].currentRevision;
+    first.transfer = result.results[0].transfer;
     httpChanges[0].resolve(Response.json(result));
   }`);
   await waitFor(`!!document.querySelector('.processing-results') && !document.querySelector('dialog')`);
   assert.match(await evaluate(`document.querySelector('.processing-results').textContent`),
-    /Een deel kon niet worden verwerkt.*1 van de 2 verwerkt.*1 mislukt.*niet meer bevoegd.*Geregistreerd.*Wacht op publicatie/s);
+    /Een deel kon niet worden verwerkt.*1 van de 2 verwerkt.*1 mislukt.*niet meer bevoegd.*Geregistreerd.*Wacht op verzending/s);
   assert.equal(await evaluate(`document.querySelectorAll('.processing-results tbody input:not(:disabled)').length`), 1);
   assert.equal(await evaluate(`document.querySelector('.result-disclosure').open`), false);
   assert.doesNotMatch(await evaluate(`document.querySelector('[data-failed]').textContent`), /Blair Example/);
@@ -729,7 +730,12 @@ try {
   await waitFor(`httpChanges.length === 6`);
   assert.equal(await evaluate(`httpChanges[5].path`), '/api/assignments');
   assert.equal(await evaluate(`httpChanges[5].body.items[0].assessorId`), await evaluate(`changeFixtures['candidates-response'].items[0].assessorId`));
-  await evaluate(`httpChanges[5].resolve(Response.json(changeFixtures['assignment-result']))`);
+  await evaluate(`{
+    const result = changeFixtures['assignment-result'];
+    group.items[0].revision = result.results[0].currentRevision;
+    group.items[0].transfer = result.results[0].transfer;
+    httpChanges[5].resolve(Response.json(result));
+  }`);
   await expectProcessed(1, 'Beoordelaar succesvol toegewezen', { names: ['Alex Example'] });
 
   await evaluate(`(async () => {

@@ -31,7 +31,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
   const context = createContext(initial.page, initial.sessionId);
   const parameters = new URLSearchParams(location.search);
   const mode = parameters.get('adapter');
-  const client = createClient({ context, adapter: adapter ?? (mode === 'examples' ? createExampleAdapter() : createHttpAdapter()) });
+  const client = createClient({ context, adapter: adapter ?? (mode === 'examples' ? createExampleAdapter({ feedback: parameters.get('feedback') }) : createHttpAdapter()) });
   const page = document.querySelector('#page');
   const main = document.querySelector('#main');
   const selector = document.querySelector('#user');
@@ -49,6 +49,9 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       userId: currentUser.userId,
       sessionId: () => context.sessionId,
       dashboard: () => context.page === 'dashboard',
+      delay: () => page.lastElementChild?.liveDelay ?? 160,
+      // Large result sets also have a screen lifetime within the same session route.
+      view: () => page.lastElementChild?.liveDelay ? page.lastElementChild : context.capture().signal,
       report(message) {
         notice.textContent = message;
         notice.hidden = !message;

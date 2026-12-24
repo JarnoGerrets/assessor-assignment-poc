@@ -9,13 +9,21 @@ export const readinessLabels = Object.freeze({
 });
 
 const transferStates = {
-  pendingPublication: ['Wacht op publicatie', 'warning'],
-  awaitingFeedback: ['Wacht op terugmelding', 'warning'],
-  confirmed: ['Externe verwerking bevestigd', 'positive'],
-  failed: ['Externe verwerking mislukt', 'negative'],
-  unconfirmed: ['Externe verwerking onbevestigd', 'warning'],
-  notApplicable: ['Geen overdracht van toepassing', 'neutral'],
+  pendingPublication: ['Wacht op verzending', 'waiting'],
+  awaitingFeedback: ['Wacht op bevestiging', 'waiting'],
+  confirmed: ['Bevestigd', 'positive'],
+  failed: ['Verwerking mislukt', 'negative'],
+  publicationFailed: ['Verzending mislukt', 'negative'],
+  unconfirmed: ['Bevestiging uitgebleven', 'warning'],
+  notApplicable: ['Niet van toepassing', 'neutral'],
+  superseded: ['Inmiddels gewijzigd', 'neutral'],
+  unavailable: ['Status niet beschikbaar', 'warning'],
 };
+
+export function transferKind(transfer) {
+  if (!transfer || !Object.hasOwn(transferStates, transfer.status)) return 'unavailable';
+  return transfer.status === 'failed' && transfer.errorCode === 'publicationFailed' ? 'publicationFailed' : transfer.status;
+}
 
 export const transferLabels = Object.freeze(Object.fromEntries(
   Object.entries(transferStates).map(([key, [label]]) => [key, label]),

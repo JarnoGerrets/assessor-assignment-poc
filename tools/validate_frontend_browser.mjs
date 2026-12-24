@@ -671,10 +671,10 @@ try {
   await waitFor(`detailRequests.length === 2 && !!document.querySelector('.details-current')`);
   assert.deepEqual(await evaluate(`detailRequests.map(({ path, options }) => [path, options.method, options.headers.get('X-Demo-User-Id')])`),
     [[`/api/participations/${detailId}`, 'GET', names[0]], [`/api/participations/${detailId}/history`, 'GET', names[0]]]);
-  assert.match(await evaluate(`document.querySelector('.participation-details [role=status]').textContent`), /wijzigingsoverzicht laden/);
+  assert.match(await evaluate(`document.querySelector('.participation-details > p[role=status]').textContent`), /wijzigingsoverzicht laden/);
   assert.match(await evaluate(`document.querySelector('.details-current').textContent`), /Alex Example.*Geldig/);
   assert.equal(await evaluate(`document.querySelector('.details-facts .tone-positive').textContent`), 'Geldig');
-  assert.equal(await evaluate(`document.querySelector('.details-facts .tone-warning').textContent`), 'Wacht op publicatie');
+  assert.equal(await evaluate(`document.querySelector('.details-facts .tone-waiting').textContent`), 'Wacht op verzending');
   assert.match(await evaluate(`document.querySelector('.details-identity').textContent`), /Ada Example.*HTTP-001.*Eerste poging.*Ingetekend/);
   await evaluate(`detailRequests[1].resolve(Response.json({error: {code: 'resourceNotFound'}}, {status:404}));`);
   await waitFor(`document.querySelector('.participation-details [role=alert]:not([hidden])')?.textContent.includes('wijzigingsoverzicht')`);

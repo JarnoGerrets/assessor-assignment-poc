@@ -242,15 +242,20 @@ def run(work, output, student, assessor, consumer, proxy, offline, restart_datab
         baseline = check([r], 11)
         print("Certification loss and restoration PASS")
 
+        replay_start = len(log.read_bytes())
         for project, count in [("StudentPublisher", 900), ("AssessorPublisher", 100)]:
             folder = output or ROOT / "mocks" / project / "bin/Release/net10.0"
             result = subprocess.check_output(["dotnet", str((folder / (project + ".dll")).resolve())],
                                              cwd=work, env=dict(os.environ, SERVICE_BUS_CONNECTION_STRING=BUS),
                                              text=True, timeout=240)
             assert f"Successfully published {count} events." in result, result
-        wait(log, "Completed student-events message", 907, 300)
-        wait(log, "Completed assessor-events message", 104)
+        for topic, count in [("student", 900), ("assessor", 100)]:
+            marker = f"Completed {topic}-events message".encode()
+            eventually(lambda: log.read_bytes()[replay_start:].count(marker), lambda n: n >= count, 300)
         probe("check")
+        replay = log.read_bytes()[replay_start:]
+        assert replay.count(b"Completed student-events message") == 900
+        assert replay.count(b"Completed assessor-events message") == 100
         after = check([r], 11)
         assert after == baseline
         print("7 PASS: 900 + 100, intact business state, empty subscriptions and dead letters")

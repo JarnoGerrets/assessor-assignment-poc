@@ -1,7 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
-using System.Text;
-using System.Text.Json;
 using AssessorAssignment.Api.Sources;
 using AssessorAssignment.Contracts.Sources;
 using AssessorAssignment.Infrastructure.Sources;
@@ -11,6 +7,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SimulationData;
 using StudentPublisher;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 
 namespace AssessorAssignment.Tests.Sources;
 
@@ -63,8 +63,25 @@ public sealed class SourceIntegrationTests(SourceHosts hosts) : IClassFixture<So
             Assert.Equal("Healthy", await http.GetStringAsync($"{url}/health"));
             var spec = await http.GetFromJsonAsync<JsonElement>($"{url}/openapi/v1.json");
             var paths = spec.GetProperty("paths");
-            Assert.Equal(host == hosts.Student ? 8 : 6, paths.EnumerateObject().Count(p => p.Name.StartsWith("/api/domains/{domainId}")));
+            Assert.Equal(host == hosts.Student ? 9 : 6, paths.EnumerateObject().Count(p => p.Name.StartsWith("/api/domains/{domainId}")));
             Assert.Equal(host == hosts.Student ? 2 : 3, paths.EnumerateObject().Count(p => p.Name.StartsWith("/simulation/")));
+        }
+    }
+
+    [Fact]
+    public async Task GetAssessmentsAsync_ReturnsOnlyAssessmentsWithinDomain()
+    {
+        foreach (var domain in DomainData.All)
+        {
+            var assessments = await _students.GetAssessmentsAsync(domain.DomainId, default);
+
+            var expected = AssessmentData.All
+                .Where(a => a.DomainId == domain.DomainId)
+                .Select(a => new AssessmentFacts(a.AssessmentId, a.Code, a.Name))
+                .OrderBy(a => a.Code)
+                .ToArray();
+
+            Assert.Equal(expected, assessments);
         }
     }
 

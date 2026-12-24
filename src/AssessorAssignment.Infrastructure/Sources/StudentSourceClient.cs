@@ -18,6 +18,10 @@ public sealed class StudentSourceClient(HttpClient http) : SourceHttpClient(http
     public Task<DomainFacts> GetDomainAsync(Guid domainId, CancellationToken cancellationToken) =>
         GetAsync<DomainFacts>(domainId, "", domain => ValidateDomain(domain, domainId), cancellationToken);
 
+    public Task<AssessmentFacts[]> GetAssessmentsAsync(Guid domainId, CancellationToken cancellationToken) =>
+    GetAsync<AssessmentFacts[]>(domainId, "/assessments",
+        assessments => ValidateList(assessments, a => a.AssessmentId, ValidateAssessment), cancellationToken);
+
     public Task<SessionFacts[]> GetSessionsAsync(Guid domainId, CancellationToken cancellationToken) =>
         GetAsync<SessionFacts[]>(domainId, "/sessions",
             sessions => ValidateList(sessions, s => s.SessionId, s => ValidateSession(s, domainId)), cancellationToken);
@@ -60,8 +64,9 @@ public sealed class StudentSourceClient(HttpClient http) : SourceHttpClient(http
     private static void ValidateSession(SessionFacts session, Guid domainId)
     {
         ValidateDomain(session.Domain, domainId);
-        Require(session.SessionId != Guid.Empty && session.Assessment.AssessmentId != Guid.Empty &&
-            !string.IsNullOrWhiteSpace(session.Assessment.Code) && !string.IsNullOrWhiteSpace(session.Assessment.Name) &&
+        ValidateAssessment(session.Assessment);
+
+        Require(session.SessionId != Guid.Empty &&
             !session.EnrolledParticipationIds.Contains(Guid.Empty) &&
             session.EnrolledParticipationIds.Distinct().Count() == session.EnrolledParticipationIds.Length);
     }
@@ -75,4 +80,9 @@ public sealed class StudentSourceClient(HttpClient http) : SourceHttpClient(http
         if (participation.Student is { } student)
             Require(!string.IsNullOrWhiteSpace(student.StudentNumber));
     }
+
+    private static void ValidateAssessment(AssessmentFacts assessment) =>
+    Require(assessment.AssessmentId != Guid.Empty &&
+        !string.IsNullOrWhiteSpace(assessment.Code) &&
+        !string.IsNullOrWhiteSpace(assessment.Name));
 }

@@ -60,6 +60,7 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         builder.Services.AddScoped<SessionQueries>();
         builder.Services.AddScoped<ParticipationQueries>();
         builder.Services.AddScoped<CandidateQueries>();
+        builder.Services.AddScoped<AssessorQueries>();
         builder.Services.AddScoped<AssignmentEligibilityService>();
         builder.Services.AddSingleton(new RevalidationDomains([AssessorAssignment.Api.Access.DemoUserDirectory.GetAll()[0].Domain.DomainId]));
         builder.Services.AddScoped<AssignmentRevalidation>();
@@ -84,6 +85,7 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
 
         _app.MapUserEndpoints();
         _app.MapSessionEndpoints();
+        _app.MapAssessorEndpoints();
         _app.MapParticipationEndpoints();
         _app.MapAssignmentEndpoints();
         _app.MapHistoryEndpoints();

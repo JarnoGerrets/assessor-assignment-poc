@@ -1,9 +1,9 @@
 using AssessorAssignment.Api.Access;
+using AssessorAssignment.Api.Endpoints;
 using AssessorAssignment.Api.Live;
 using AssessorAssignment.Api.Mappers;
-using AssessorAssignment.Infrastructure.Assignments;
-using AssessorAssignment.Api.Endpoints;
 using AssessorAssignment.Api.Sources;
+using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -54,6 +54,7 @@ app.MapHealthChecks("/health");
 app.MapHub<AssignmentHub>("/live/assignments");
 app.MapUserEndpoints();
 app.MapSessionEndpoints();
+app.MapAssessorEndpoints();
 app.MapParticipationEndpoints();
 app.MapAssignmentEndpoints();
 app.MapHistoryEndpoints();

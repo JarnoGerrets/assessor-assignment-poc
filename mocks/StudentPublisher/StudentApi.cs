@@ -25,6 +25,12 @@ public sealed class StudentApi
                 p => p with { Status = change.Enabled ? EnrollmentStatus.Enrolled : EnrollmentStatus.Withdrawn }));
 
         group.MapGet("", (Guid domainId) => Domain(domainId));
+        group.MapGet("/assessments", (Guid domainId) =>
+            AssessmentData.All
+        .Where(a => a.DomainId == domainId)
+        .Select(a => new AssessmentFacts(a.AssessmentId, a.Code, a.Name))
+        .OrderBy(a => a.Code)
+        .ToArray());
         group.MapGet("/sessions", (Guid domainId) => Sessions(domainId).ToArray());
         group.MapGet("/sessions/{sessionId}", (Guid domainId, Guid sessionId) =>
             SourceApi.One(Sessions(domainId, sessionId).SingleOrDefault())).Produces<SessionFacts>();

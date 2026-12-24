@@ -18,9 +18,9 @@ export async function transfers({ A, B, C, host, call, command, create, end, row
   const link = id => '.session-row-link[href="#toetsmomenten/' + id + '"]';
   const sid = session.sessionId;
   const stats = [A, B, C].map(test => test.stats);
-  const restart = async () => {
+  const restart = async feedbackSeconds => {
     const ready = stats.map(s => s.ready);
-    await central(true);
+    await central(true, feedbackSeconds);
     await wait(() => stats.every((s, i) => s.ready > ready[i]), 30000);
     await sleep(900);
   };
@@ -71,8 +71,7 @@ export async function transfers({ A, B, C, host, call, command, create, end, row
     await page.click('.processing-results .back-button');
     await page.click('.participants .back-button');
   });
-  process.env.AssignmentFeedback__TimeoutSeconds = '4';
-  await restart();
+  await restart(4);
   await page.click(link(sid));
   const roster = 'sessions/' + sid + '/participations';
   const [first, second] = (await call(roster)).items.filter(p => p.enrollmentStatus === 'enrolled');

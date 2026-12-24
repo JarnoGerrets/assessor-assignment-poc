@@ -233,6 +233,33 @@ export function createExampleAssignments({ sourceFacts, exampleClock }, users = 
   }
 
   return {
+    assessorOverview(user, q) {
+      const counts = new Map();
+      for (const state of states.values()) {
+        const id = active(state)?.assessor.assessorId;
+        if (id && inDomain(sessionById.get(state.row.sessionId), user)) {
+          counts.set(id, (counts.get(id) ?? 0) + 1);
+        }
+      }
+      const search = q.trim().toLowerCase();
+      const scoped = assessments.filter(a => a.domainId === user.domain.domainId)
+        .sort((a, b) => a.code.localeCompare(b.code) || a.assessmentId.localeCompare(b.assessmentId));
+      const items = [];
+      for (const assessor of assessors) {
+        const profile = assessorRef(assessor);
+        if (![profile.displayName, profile.employeeNumber].some(value => value.toLowerCase().includes(search))) continue;
+        const qualified = new Map();
+        for (const { assessmentId, code, name } of scoped) {
+          if (!assessorError(assessor, assessmentId) && !qualified.has(code.toLowerCase())) {
+            qualified.set(code.toLowerCase(), { assessmentId, code, name });
+          }
+        }
+        if (qualified.size) items.push({ ...profile, isCertified: assessor.isCertified,
+          qualifiedAssessments: [...qualified.values()], activeAssignmentCount: counts.get(profile.assessorId) ?? 0 });
+      }
+      items.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.assessorId.localeCompare(b.assessorId));
+      return { ...collection(items), asOf: asOf() };
+    },
     dashboard(user) {
       const entries = overview(user);
       if (!entries.length) return null;

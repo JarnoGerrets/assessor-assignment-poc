@@ -36,14 +36,20 @@ export function refreshQueue(read, failed, delay = 160) {
 }
 
 export function concernsSession(change, sessionId) {
+  if (change.kind === 'assessors') return false;
   if (!sessionId) return change.kind !== 'roster';
   return !change.sessionIds?.length || change.sessionIds.includes(sessionId);
 }
 
 const backoff = attempt => [1000, 2000, 5000, 10000][attempt] ?? 30000;
 
-export function connectLive({ userId, sessionId, dashboard = () => false, view = sessionId,
-  read, report, delay, signalR = globalThis.signalR }) {
+export function concernsAssessors(change) {
+  return change.kind === 'assignment' || change.kind === 'assessors' || change.assessors === true ||
+    !change.sessionIds?.length;
+}
+
+export function connectLive({ userId, sessionId, dashboard = () => false, assessors = () => false, view = sessionId,
+  registered, read, report, delay, signalR = globalThis.signalR }) {
   const events = new AbortController();
   const { signal } = events;
   let connected = false, warning = '', failure = '', broker = '';
@@ -101,10 +107,10 @@ export function connectLive({ userId, sessionId, dashboard = () => false, view =
     connected = true;
     broker = configured ? '' : 'Service Bus niet ingesteld. Externe wijzigingen komen niet automatisch binnen.';
     display();
-    request();
+    if (!registered?.()) request();
   };
   const changed = change => {
-    if (!signal.aborted && concernsSession(change, sessionId())) request(dashboard() ? 3000 : 0);
+    if (!signal.aborted && (assessors() ? concernsAssessors(change) : concernsSession(change, sessionId()))) request(dashboard() ? 3000 : 0);
   };
   const connection = signalR && new signalR.HubConnectionBuilder()
     .withUrl('/live/assignments?' + new URLSearchParams({ userId }))
@@ -169,9 +175,9 @@ export function preserveView(root, render) {
     if (next) next.scrollLeft = left;
   }
   if (!active.isConnected) {
-    const key = row?.dataset.participationId || row?.dataset.sessionId;
+    const key = row?.dataset.participationId || row?.dataset.sessionId || row?.dataset.assessorId;
     const target = key ? [...root.querySelectorAll('tr')].find(item =>
-      (item.dataset.participationId || item.dataset.sessionId) === key)?.querySelector(active.tagName)
+      (item.dataset.participationId || item.dataset.sessionId || item.dataset.assessorId) === key)?.querySelector(active.tagName)
       : active.id ? document.getElementById(active.id)
       : [...root.querySelectorAll('[data-action]')].find(button => button.dataset.action === active.dataset.action);
     target?.focus({ preventScroll: true });

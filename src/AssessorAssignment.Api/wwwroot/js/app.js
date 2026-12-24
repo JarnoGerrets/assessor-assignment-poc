@@ -2,6 +2,7 @@ import { connectLive } from './live.js';
 import { loadMoments } from './moments.js';
 import { loadDashboard } from './dashboard.js';
 import { loadParticipants } from './participants.js';
+import { loadAssessors } from './assessors.js';
 import { createContext } from './context.js';
 import { createClient, createExampleAdapter, createHttpAdapter } from './client.js';
 import { closeDialogs, emptyState, errorState, loadingState, pageHeading, participantsIconPath } from './components.js';
@@ -18,6 +19,7 @@ async function shellPage(scope) {
   if (scope.page === 'toetsmomenten') {
     return scope.context.sessionId ? loadParticipants(scope) : loadMoments(scope);
   }
+  if (scope.page === 'beoordelaars') return loadAssessors(scope);
   return emptyState('Pagina in voorbereiding', 'De navigatie en gebruikerscontext zijn beschikbaar. De inhoud van deze pagina volgt in een volgende ontwikkelstap.');
 }
 
@@ -39,14 +41,32 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
   const notice = document.querySelector('#live-warning');
   let stopLive, currentUser, loading;
   const unsubscribe = context.subscribe(() => {
-    loading = refresh();
-    if (!context.user || client.mode !== 'http' || adapter || currentUser === context.user) return;
+    const newConnection = context.user && client.mode === 'http' && !adapter && currentUser !== context.user;
+    // On direct entry, read once after joining the domain. HTTP still works if SignalR is offline.
+    let release;
+    const registration = newConnection && context.page === 'beoordelaars' ? new Promise(resolve => {
+      release = () => {
+        clearTimeout(timeout);
+        release = null;
+        resolve();
+      };
+      const timeout = setTimeout(release, 800);
+      context.capture().signal.addEventListener('abort', release, { once: true });
+    }) : null;
+    loading = refresh(registration);
+    if (!newConnection) return;
     currentUser = context.user;
     stopLive?.();
     notice.hidden = true;
     notice.textContent = '';
     stopLive = connectLive({
       userId: currentUser.userId,
+      assessors: () => context.page === 'beoordelaars',
+      registered() {
+        if (!release) return false;
+        release();
+        return true;
+      },
       sessionId: () => context.sessionId,
       dashboard: () => context.page === 'dashboard',
       delay: () => page.lastElementChild?.liveDelay ?? 160,
@@ -60,7 +80,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
         const scope = context.capture();
         await loading;
         scope.assertCurrent();
-        if (!['dashboard', 'toetsmomenten'].includes(context.page)) return;
+        if (!['dashboard', 'toetsmomenten', 'beoordelaars'].includes(context.page)) return;
         const screen = page.lastElementChild;
         const dialog = document.querySelector('dialog[open]');
         if (dialog?.dataset.submitted) return;
@@ -108,7 +128,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     return headings;
   }
 
-  async function refresh() {
+  async function refresh(registration = null) {
     initialFailure = null;
     const renderScope = context.capture();
     closeDialogs();
@@ -118,6 +138,10 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     page.setAttribute('aria-busy', 'true');
     page.append(loadingState());
     try {
+      if (registration) {
+        await registration;
+        renderScope.assertCurrent();
+      }
       const content = await context.load(scope => loadPage({ ...scope, client, context, rosterDetails: !adapter && client.mode === 'http', exampleTools: parameters.get('tools') === 's08' }));
       if (disposed) return;
       renderScope.assertCurrent();
@@ -127,7 +151,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     } catch (error) {
       if (disposed || renderScope.signal.aborted || error.name === 'AbortError') return;
       initialFailure = error;
-      page.replaceChildren(...frame(), errorState(error, refresh));
+      page.replaceChildren(...frame(), errorState(error, () => refresh()));
       if (context.sessionId) {
         const back = document.createElement('a');
         back.href = '#toetsmomenten'; back.textContent = 'Terug naar toetsmomenten';

@@ -76,6 +76,9 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
         state ??= createExampleAssignments(manifest, users.items, feedback);
       }
       signal.throwIfAborted();
+      if (method === 'GET' && url.pathname === '/api/assessors') {
+        return structuredClone(state.assessorOverview(user, url.searchParams.get('q') ?? ''));
+      }
       if (method === 'GET' && url.pathname === '/api/example-results') {
         const name = url.searchParams.get('name');
         if (!scenarioFiles.includes(name) || !state.sessions(user).items.some(session => session.assessment.code === 'HTTP-SYS')) throw missing();
@@ -217,6 +220,10 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
         body: { expectedRevision: revision, originalEventId: eventId },
       }),
     getParticipation: (id, options) => request(participationPath(id), options),
+    getAssessors(q = '', options) {
+      const search = q.trim();
+      return request('/api/assessors' + (search ? '?' + new URLSearchParams({ q: search }) : ''), options);
+    },
     getParticipationHistory: (id, options) => request(`${participationPath(id)}/history`, options),
     getCandidates: (id, purpose = 'assign', options) => {
       const query = purpose === 'assign' ? '' : `?${new URLSearchParams({ purpose })}`;

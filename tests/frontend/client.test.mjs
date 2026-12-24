@@ -56,7 +56,8 @@ test('example discovery reads the canonical fixture with the HTTP DTO shape', as
   assert.deepEqual((await client.getUsers()).items, users);
   assert.deepEqual(reads, ['/examples/users-response.json']);
   context.switchUser(users[0]);
-  await assert.rejects(client.request('/api/assessors'), error => error.status === 501);
+  assert.ok((await client.getAssessors()).totalCount > 0);
+  await assert.rejects(client.request('/api/unsupported'), error => error.status === 501);
 });
 
 test('switch clears page data and selections, aborts requests, and rejects late success', async () => {

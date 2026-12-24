@@ -132,9 +132,9 @@ try {
     }
     if (name === 'awaiting' || name === 'transfer-failed') {
       assert.equal(await evaluate(`document.querySelector('#result-title').textContent`),'Toewijzing verwerkt');
-      const transfer = name === 'awaiting' ? 'Wacht op terugmelding' : 'Externe verwerking mislukt';
+      const transfer = name === 'awaiting' ? 'Wacht op bevestiging' : 'Verwerking mislukt';
       assert.match(await evaluate(`document.querySelector('.result-facts').textContent`),new RegExp(transfer));
-      const tone = name === 'awaiting' ? 'warning' : 'negative';
+      const tone = name === 'awaiting' ? 'waiting' : 'negative';
       assert.equal(await evaluate(`document.querySelector('.result-facts .tone-${tone}').textContent`),transfer);
       assert.ok(await evaluate(`document.querySelector('.result-heading .tone-positive')`));
       assert.equal(await evaluate(`document.querySelectorAll('tbody input:not(:disabled)').length`),0);

@@ -29,7 +29,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
   const context = createContext(initial.page, initial.sessionId);
   const parameters = new URLSearchParams(location.search);
   const mode = parameters.get('adapter');
-  const client = createClient({ context, adapter: adapter ?? (mode === 'examples' ? createExampleAdapter() : createHttpAdapter()) });
+  const client = createClient({ context, adapter: adapter ?? (mode === 'examples' ? createExampleAdapter({ feedback: parameters.get('feedback') }) : createHttpAdapter()) });
   const page = document.querySelector('#page');
   const main = document.querySelector('#main');
   const selector = document.querySelector('#user');
@@ -46,6 +46,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     stopLive = connectLive({
       userId: currentUser.userId,
       sessionId: () => context.sessionId,
+      delay: () => page.lastElementChild?.liveDelay ?? 160,
       report(message) {
         notice.textContent = message;
         notice.hidden = !message;

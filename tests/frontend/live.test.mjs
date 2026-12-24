@@ -89,3 +89,23 @@ test('Ready after group registration repairs the initial gap and only successful
   await delay(200);
   assert.equal(reads, 3);
 });
+
+test('a queued hint cannot refresh a different session and returning to a hidden tab reads once', async () => {
+  let session = 'one', reads = 0;
+  const dispose = connectLive({ userId: 'demo', sessionId: () => session, signalR: null,
+    delay: () => 10, read: async () => { reads++; }, report() {} });
+  window.dispatchEvent(new Event('focus'));
+  session = 'two';
+  await delay(40);
+  assert.equal(reads, 0);
+  document.hidden = true;
+  window.dispatchEvent(new Event('pageshow'));
+  await delay(40);
+  assert.equal(reads, 0);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  window.dispatchEvent(new Event('focus'));
+  await delay(40);
+  assert.equal(reads, 1);
+  dispose();
+});

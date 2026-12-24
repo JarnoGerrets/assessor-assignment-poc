@@ -11,7 +11,7 @@ export function refreshQueue(read, failed, delay = 160) {
       try { await read(); }
       catch (error) { if (!disposed && error.name !== 'AbortError') failed(error); }
       finally { running = false; schedule(); }
-    }, delay);
+    }, typeof delay === 'function' ? delay() : delay);
   }
   return {
     request() { dirty = true; schedule(); },
@@ -26,7 +26,7 @@ export function concernsSession(change, sessionId) {
 
 const backoff = attempt => [1000, 2000, 5000, 10000][attempt] ?? 30000;
 
-export function connectLive({ userId, sessionId, read, report, signalR = globalThis.signalR }) {
+export function connectLive({ userId, sessionId, read, report, delay, signalR = globalThis.signalR }) {
   const events = new AbortController();
   const { signal } = events;
   let connected = false, warning = '', failure = '', broker = '';
@@ -41,7 +41,13 @@ export function connectLive({ userId, sessionId, read, report, signalR = globalT
     warning = 'Liveverbinding verbroken. Gegevens kunnen verouderd zijn.';
     display();
   };
+  let requestedSession;
+  function request() {
+    requestedSession = sessionId();
+    queue.request();
+  }
   const queue = refreshQueue(async () => {
+    if (requestedSession !== sessionId()) return;
     clearTimeout(readRetry);
     const current = generation;
     await read();
@@ -53,22 +59,22 @@ export function connectLive({ userId, sessionId, read, report, signalR = globalT
   }, error => {
     // A reconnected API may precede its sources. Retry transient failures only, never poll.
     if (failures < 3 && (!error.status || error.status >= 500))
-      readRetry = setTimeout(queue.request, backoff(failures++));
+      readRetry = setTimeout(() => { if (requestedSession === sessionId()) request(); }, backoff(failures++));
     failure = [502, 503, 504].includes(error.status)
       ? 'Brongegevens tijdelijk niet beschikbaar. De getoonde gegevens kunnen verouderd zijn.'
       : 'Actualiseren via de centrale API is mislukt. De getoonde gegevens kunnen verouderd zijn.';
     display();
-  });
+  }, delay);
   const ready = configured => {
     if (signal.aborted) return;
     generation++;
     connected = true;
     broker = configured ? '' : 'Service Bus niet ingesteld. Externe wijzigingen komen niet automatisch binnen.';
     display();
-    queue.request();
+    request();
   };
   const changed = change => {
-    if (!signal.aborted && concernsSession(change, sessionId())) queue.request();
+    if (!signal.aborted && concernsSession(change, sessionId())) request();
   };
   const connection = signalR && new signalR.HubConnectionBuilder()
     .withUrl('/live/assignments?' + new URLSearchParams({ userId }))
@@ -94,7 +100,7 @@ export function connectLive({ userId, sessionId, read, report, signalR = globalT
     if (document.hidden) return;
     if (connection?.state === 'Connected' && navigator.onLine) connected = true;
     start();
-    queue.request();
+    request();
   }
   document.addEventListener('visibilitychange', resume, { signal });
   window.addEventListener('pageshow', resume, { signal });

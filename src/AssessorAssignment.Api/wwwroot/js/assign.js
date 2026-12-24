@@ -1,11 +1,13 @@
+import { transferKind } from './assignment-status.js';
 import { failureLabels, transferLabels } from './results.js';
 import { assignmentDialog, assignmentPerson, sameCandidates } from './assignment-dialog.js';
 
 export function resultMessage(result) {
   const row = result.results?.[0];
   if (!row) throw new Error('Ongeldig verwerkingsantwoord.');
-  const transfers = transferLabels;
-  return `${row.status === 'processed' ? 'Toewijzing lokaal geregistreerd.' : row.status === 'unchanged' ? 'Toewijzing ongewijzigd.' : failureLabels[row.errorCode] || 'Toewijzing niet verwerkt.'} ${row.message || ''} ${row.transfer ? transfers[row.transfer.status]?.toLowerCase() || 'Overdrachtstatus onbekend.' : ''}`.trim();
+  if (row.status !== 'processed') return row.status === 'unchanged' ? 'Toewijzing ongewijzigd.' :
+    failureLabels[row.errorCode] || 'Toewijzing niet verwerkt.';
+  return `Toewijzing lokaal geregistreerd. ${transferLabels[transferKind(row.transfer)].toLowerCase()}.`;
 }
 
 /** Modal lifetime is subordinate to the captured user/session context. */

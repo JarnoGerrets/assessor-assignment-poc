@@ -1,3 +1,5 @@
+import { watchPresence } from './presence.js';
+
 // One running read and at most one trailing read, also during a sustained burst.
 export function refreshQueue(read, failed, delay = 160) {
   let timer, running = false, dirty = false, disposed = false;
@@ -49,7 +51,7 @@ export function concernsAssessors(change) {
 }
 
 export function connectLive({ userId, sessionId, dashboard = () => false, assessors = () => false, view = sessionId,
-  registered, read, report, delay, signalR = globalThis.signalR }) {
+  registered, read, report, delay, presencePage, signalR = globalThis.signalR }) {
   const events = new AbortController();
   const { signal } = events;
   let connected = false, warning = '', failure = '', broker = '';
@@ -59,6 +61,7 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     if (!signal.aborted) report([warning, failure, broker].filter(Boolean).join(' '));
   };
   const lost = () => {
+    presence?.lost();
     generation++;
     connected = false;
     warning = 'Liveverbinding verbroken. Gegevens kunnen verouderd zijn.';
@@ -106,6 +109,7 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     if (signal.aborted) return;
     generation++;
     connected = true;
+    presence?.ready();
     broker = configured ? '' : 'Service Bus niet ingesteld. Externe wijzigingen komen niet automatisch binnen.';
     display();
     if (!registered?.()) request();
@@ -118,6 +122,7 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     .withAutomaticReconnect({ nextRetryDelayInMilliseconds: ctx => backoff(ctx.previousRetryCount) })
     .configureLogging(signalR.LogLevel.None)
     .build();
+  const presence = connection && presencePage && watchPresence(connection, presencePage, sessionId, signal);
 
   function retryLater() {
     if (signal.aborted || retry) return;
@@ -135,7 +140,10 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
   }
   function resume() {
     if (document.hidden) return;
-    if (connection?.state === 'Connected' && navigator.onLine) connected = true;
+    if (connection?.state === 'Connected' && navigator.onLine) {
+      connected = true;
+      presence?.resume();
+    }
     start();
     request();
   }

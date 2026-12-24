@@ -72,6 +72,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       delay: () => page.lastElementChild?.liveDelay ?? 160,
       // Large result sets also have a screen lifetime within the same session route.
       view: () => page.lastElementChild?.liveDelay ? page.lastElementChild : context.capture().signal,
+      presencePage: page,
       report(message) {
         notice.textContent = message;
         notice.hidden = !message;

@@ -44,20 +44,26 @@ export async function runPreview(suite, test) {
       });
       page.on('crash', () => reject(new Error('Chromium page crashed')));
       browser.on('disconnected', () => reject(new Error('Chromium disconnected')));
-      timer = setTimeout(() => reject(new Error(`${suite} timed out after 120s`)), 120000);
+      timer = setTimeout(() => reject(new Error(`${suite} timed out after 100s`)), 100000);
     });
     await Promise.race([fatal, test({ page, cdp, output, origin, runtimeErrors, networkRequests, mark })]);
   } catch (error) {
     failure = error;
     console.error(`FAIL ${suite} (${scenario})`, error);
     if (page && !page.isClosed()) {
+      // A stalled renderer may never answer evaluate, even after the suite has timed out.
+      let deadline;
       try {
-        console.error('Screen', await page.evaluate(() => ({
+        const screen = page.evaluate(() => ({
           route: location.hash, width: innerWidth, height: innerHeight, scale: devicePixelRatio,
           scrollWidth: document.documentElement.scrollWidth,
-        })));
+        }));
+        console.error('Screen', await Promise.race([screen, new Promise((_, reject) => {
+          deadline = setTimeout(() => reject(new Error('Renderer unresponsive')), 2000);
+        })]));
         await page.screenshot({ path: join(output, 'failure.png'), timeout: 3000 });
       } catch (diagnostic) { console.warn('Screen unavailable', diagnostic.message); }
+      finally { clearTimeout(deadline); }
     }
     throw error;
   } finally {

@@ -80,7 +80,7 @@ def run_suite(suite, output, origin):
     try:
         with process(["node", f"tools/{script}.mjs"], log,
                      env=dict(os.environ, FRONTEND_URL=origin, BROWSER_OUTPUT=str(folder))) as child:
-            # Browser-side timeout at 120s leaves room for screenshot and graceful close.
+            # Browser-side timeout at 100s leaves room for screenshot and graceful close.
             code = child.wait(timeout=150)
     except Exception:
         with log.open("a", encoding="utf-8") as stream:

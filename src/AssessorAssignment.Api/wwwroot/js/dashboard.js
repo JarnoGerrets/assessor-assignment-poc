@@ -61,7 +61,7 @@ function render(context, data, examples, retry) {
   }
   fragment.append(metrics);
   if (data.sourceInformation === 'incomplete') {
-    const warning = node('div', 'notice warning dashboard-warning', 'Brongegevens ontbreken. Niet alle totalen en komende momenten zijn beschikbaar.');
+    const warning = node('div', 'notice warning dashboard-warning', 'Brongegevens ontbreken. Controleer de betrokken toetsmomenten bij Aandachtspunten.');
     const button = node('button', '', 'Opnieuw proberen');
     button.addEventListener('click', retry);
     warning.append(button);

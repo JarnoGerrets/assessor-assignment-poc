@@ -213,6 +213,7 @@
     "baseline": "No assignments, all participations revision 0; three scoped sessions.",
     "individual": "Reset baseline, create A at revision 1. Stale/no-op/duplicate examples make no further change. After restart the identical original request/key may conflict rather than replay the historical response.",
     "bulk": "Separate baseline reset; revoke Casey qualification, commit A/B, fail C.",
+    "afterCompletion": "After bulk, the first Systems Design session closes with one gap. The resit remains scheduled.",
     "bulkRecovered": "From bulk: choose Blair for only failed C; C revision 1.",
     "replaced": "From individual: end original A and create successor at revision 2.",
     "corrected": "Alternative to replaced: correction instead of replacement, same example successor identity.",
@@ -653,6 +654,48 @@
       "responseStatus": 200,
       "responseFile": "dashboard-response.json",
       "responseType": "DashboardResponse"
+    },
+    {
+      "name": "Dashboard after completion",
+      "scenario": "afterCompletion",
+      "method": "GET",
+      "route": "/api/dashboard",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "dashboard-completed-response.json",
+      "responseType": "DashboardResponse"
+    },
+    {
+      "name": "Missing after completion",
+      "scenario": "afterCompletion",
+      "method": "GET",
+      "route": "/api/sessions?selection=missing",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "sessions-missing-response.json",
+      "responseType": "SessionsResponse"
+    },
+    {
+      "name": "Attention after completion",
+      "scenario": "afterCompletion",
+      "method": "GET",
+      "route": "/api/sessions?selection=attention",
+      "headers": {
+        "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3"
+      },
+      "requestFile": null,
+      "requestType": null,
+      "responseStatus": 200,
+      "responseFile": "sessions-attention-response.json",
+      "responseType": "SessionsResponse"
     },
     {
       "name": "Missing context",

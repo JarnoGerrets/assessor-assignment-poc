@@ -142,6 +142,35 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   console.log('PASS: example mode, original images, four keyboard destinations, focus, five users, desktop widths');
 
+  // Keep the canonical example fixture intact. Close the first session for this page only.
+  const override = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
+    const originalFetch = window.fetch;
+    window.fetch = async (path, options) => {
+      const response = await originalFetch(path, options);
+      if (path !== '/examples/scenarios.json') return response;
+      const scenario = await response.json();
+      scenario.sourceFacts.sessions[0].status = 'completed';
+      return Response.json(scenario);
+    };` });
+  await navigate('/?adapter=examples&completed');
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: override.identifier });
+  await waitFor(`document.querySelector('#metric-missingAssignmentCount .metric-value')?.textContent === '26'`);
+  assert.equal(await evaluate(`document.querySelector('#metric-attentionSessionCount .metric-value').textContent`), '2');
+  for (const [card, selection, count] of [['missingAssignmentCount', 'missing', 2],
+    ['attentionSessionCount', 'attention', 2], ['sessionCount', '', 4]]) {
+    await evaluate(`document.querySelector('#metric-${card}').focus()`);
+    await key('Enter', 'Enter', 13);
+    await waitFor(`document.querySelectorAll('.session-overview tbody tr').length === ${count}`);
+    assert.equal(await evaluate(`document.querySelector('#session-selection').value`), selection);
+    assert.equal(await evaluate(`document.querySelector('tbody').textContent.includes('Afgerond')`), selection === '');
+    if (!selection) {
+      assert.match(await evaluate(`document.querySelector('tbody').textContent`), /Afgerond.*0 van 3 toegewezen/);
+    }
+    await evaluate(`history.back()`);
+    await waitFor(`document.querySelector('#metric-attentionSessionCount')`);
+  }
+  console.log('PASS: example dashboard excludes completed gaps from both filters and retains regular S02 progress');
+
   await navigate('/?adapter=examples&s02#toetsmomenten');
   await waitFor(`document.querySelectorAll('tbody tr').length === 4`);
   assert.equal(await evaluate(`Array.from(document.querySelectorAll('.session-overview .assignment-progress'), cell => cell.textContent)

@@ -51,7 +51,7 @@ export function concernsAssessors(change) {
 }
 
 export function connectLive({ userId, sessionId, dashboard = () => false, assessors = () => false, view = sessionId,
-  registered, read, report, delay, presencePage, signalR = globalThis.signalR }) {
+  registered, disconnected, read, report, delay, presencePage, signalR = globalThis.signalR }) {
   const events = new AbortController();
   const { signal } = events;
   let connected = false, warning = '', failure = '', broker = '';
@@ -61,6 +61,7 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     if (!signal.aborted) report([warning, failure, broker].filter(Boolean).join(' '));
   };
   const lost = () => {
+    disconnected?.();
     presence?.lost();
     generation++;
     connected = false;

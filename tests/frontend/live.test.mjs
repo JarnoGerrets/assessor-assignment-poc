@@ -109,8 +109,11 @@ test('Ready after group registration repairs the initial gap and only successful
 
 test('a queued hint cannot refresh a different session and returning to a hidden tab reads once', async () => {
   let session = 'one', reads = 0;
+  let disconnected = false;
   const dispose = connectLive({ userId: 'demo', sessionId: () => session, signalR: null,
+    disconnected: () => { disconnected = true; },
     delay: () => 10, read: async () => { reads++; }, report() {} });
+  assert.ok(disconnected, 'HTTP can start immediately when live registration is unavailable');
   window.dispatchEvent(new Event('focus'));
   session = 'two';
   await delay(40);

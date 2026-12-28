@@ -109,6 +109,45 @@ export async function validateNavigation({ cdp, evaluate, waitFor, screenshot, k
   await screen(overview, 'Toetsmomenten', '#toetsmomenten/invalid');
   await route('#unknown');
   await screen('.dashboard-metrics', 'Dashboard', '#unknown');
+
+  // Run on a checkout that includes the targeted route from #102.
+  if (process.argv.includes('--transfer-issues')) {
+    await size(1366, 620);
+    await navigate('/?adapter=examples&feedback=Mixed#dashboard');
+    await waitFor("document.querySelector('#metric-attentionSessionCount')");
+    await click('#metric-attentionSessionCount');
+    await s02();
+    await evaluate(`document.querySelector('#session-search').value = 'DEMO-BULK';
+      document.querySelector('#session-search').form.requestSubmit()`);
+    await waitFor("document.querySelectorAll('.session-row-link').length === 1");
+    for (const targeted of [false, true]) {
+      const link = targeted ? '[data-reason=failed]' : overview;
+      const hash = targeted ? deep + '/overdrachtsproblemen' : deep;
+      const y = await evaluate(`document.querySelector('${link}').focus();
+        window.scrollTo(0, document.documentElement.scrollHeight); window.scrollY`);
+      assert.ok(y > 0);
+      await key('Enter', 'Enter', 13);
+      await screen('#participant-issues', 'Toewijzingen', hash);
+      assert.equal(await evaluate("document.querySelector('#participant-issues').checked"), targeted);
+      await click('.participant-table tbody button');
+      await screen('.details-current', 'Toewijzingen', hash);
+      await click('.participation-details .back-button');
+      await screen('#participant-issues', 'Toewijzingen', hash);
+      assert.equal(await evaluate("document.querySelector('#participant-issues').checked"), targeted);
+      if (targeted) {
+        await click('.participants [type=reset]');
+        assert.equal(await evaluate("document.querySelector('#participant-issues').checked"), false);
+        assert.equal(await evaluate("document.querySelectorAll('.participant-table tbody tr').length"), 31);
+      }
+      await click(targeted ? '[data-page=toetsmomenten]' : '.participants .back-button');
+      await s02();
+      assert.ok(await evaluate(`document.activeElement.matches('${link}')`));
+      assert.equal(await evaluate('window.scrollY'), y);
+      assert.equal(await evaluate("document.querySelector('#session-search').value"), 'DEMO-BULK');
+      assert.equal(await evaluate("document.querySelector('#session-selection').value"), 'attention');
+    }
+    console.log('PASS: #102 targeted and ordinary session routes, S06, reset, filters, focus and scroll');
+  }
   await size(1440, 1000);
   console.log('PASS: navigation, history, legacy link, direct S03, filters, S04-S08 and invalid routes');
 }

@@ -44,7 +44,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     const newConnection = context.user && client.mode === 'http' && !adapter && currentUser !== context.user;
     // On direct entry, read once after joining the domain. HTTP still works if SignalR is offline.
     let release;
-    const registration = newConnection && context.page !== 'dashboard' ? new Promise(resolve => {
+    const registration = newConnection ? new Promise(resolve => {
       release = () => {
         clearTimeout(timeout);
         release = null;
@@ -62,6 +62,8 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     stopLive = connectLive({
       userId: currentUser.userId,
       assessors: () => context.page === 'beoordelaars',
+      // Start HTTP immediately on connection failure. Ready will catch up after recovery.
+      disconnected: () => release?.(),
       registered() {
         if (!release) return false;
         release();

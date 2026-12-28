@@ -86,12 +86,14 @@ public sealed partial class AssignmentTests
         session.StartsAt = DateTimeOffset.UnixEpoch;
         await CheckTotals(assigned, assigned, 2 - assigned, assigned < 2 ? ["missing"] : []);
         session.Status = AssessmentSessionStatus.Completed;
-        await CheckTotals(assigned, assigned, 0, assigned < 2 ? ["historicalMissing"] : []);
+        await CheckTotals(assigned, assigned, 0);
         Assert.Empty(await Selection("missing&status=completed"));
         var historical = Assert.Single((await _client.GetFromJsonAsync<SessionsResponse>("/api/sessions"))!.Items);
         Assert.Equal(2 - assigned, historical.MissingAssignmentCount);
         Assert.Equal(readiness, historical.Readiness);
         Assert.Null(historical.AttentionReasons);
+        session.Status = AssessmentSessionStatus.Scheduled;
+        await CheckTotals(assigned, assigned, 2 - assigned, assigned < 2 ? ["missing"] : []);
         session.Status = AssessmentSessionStatus.Cancelled;
         await CheckTotals(assigned, assigned, 0);
     }
@@ -138,11 +140,38 @@ public sealed partial class AssignmentTests
         (await db.OutboxMessages.SingleAsync()).LastError = "unavailable";
         await db.SaveChangesAsync();
         session.Status = AssessmentSessionStatus.Completed;
-        await CheckTotals(1, 0, 0, "historicalMissing", "invalid", "failed");
+        await CheckTotals(1, 0, 0, "invalid", "failed");
         session.Status = AssessmentSessionStatus.Cancelled;
         await CheckTotals(1, 0, 0, "invalid", "failed");
         _api.Sources.AssessorQualifications.Clear();
         await CheckTotals(1, null, 0, "unavailable", "failed");
+    }
+
+    [Fact]
+    public async Task Dashboard_clears_completed_session_after_transfer_recovery_despite_remaining_gap()
+    {
+        await CreateActiveAssignmentAsync();
+        AddParticipant(2);
+        var session = _api.Sources.AssessmentSessions.Single();
+        session.Status = AssessmentSessionStatus.Completed;
+        await CheckTotals(1, 1, 0);
+
+        await using var db = _api.CreateContext();
+        var message = await db.OutboxMessages.SingleAsync();
+        message.PublishedAt = DateTimeOffset.UtcNow.AddMinutes(-2);
+        await db.SaveChangesAsync();
+        await CheckTotals(1, 1, 0, "unconfirmed");
+        await Deliver(Reply(message.EventId, false));
+        await CheckTotals(1, 1, 0, "failed");
+        Assert.Equal(1, Assert.Single(await Selection("attention&status=completed")).MissingAssignmentCount);
+
+        (await RetryAsync(message.EventId)).EnsureSuccessStatusCode();
+        await Deliver(Reply(message.EventId));
+        Assert.Equal("confirmed", (await TransferAsync()).Status);
+        await CheckTotals(1, 1, 0);
+        var past = Assert.Single((await _client.GetFromJsonAsync<SessionsResponse>("/api/sessions?status=completed"))!.Items);
+        Assert.Equal(1, past.MissingAssignmentCount);
+        Assert.Equal("partiallyAssigned", past.Readiness);
     }
 
     [Fact]

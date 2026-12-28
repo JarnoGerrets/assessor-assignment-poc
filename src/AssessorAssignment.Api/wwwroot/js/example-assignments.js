@@ -171,7 +171,6 @@ export function createExampleAssignments({ sourceFacts, exampleClock }, users = 
         const workload = item.status === 'scheduled' ? item.missingAssignmentCount : 0;
         const reasons = [];
         if (workload > 0) reasons.push('missing');
-        if (item.status === 'completed' && item.missingAssignmentCount > 0) reasons.push('historicalMissing');
         if (item.sourceInformation !== 'complete') reasons.push('unavailable');
         if (rows.some(r => r.assignmentValidity === 'invalid')) reasons.push('invalid');
         for (const status of ['failed', 'unconfirmed']) {

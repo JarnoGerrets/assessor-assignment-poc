@@ -64,7 +64,7 @@ test('example workload follows status while progress, withdrawals and independen
   assert.equal(state.command('assign', body, crypto.randomUUID(), user).summary.processedCount, 1);
   check(3, [['missing'], ['missing', 'failed']]);
   main.status = 'completed';
-  check(1, [['missing'], ['historicalMissing', 'failed']]);
+  check(1, [['missing'], ['failed']]);
   const history = state.participations(main.sessionId, user);
   assert.equal(history.session.missingAssignmentCount, 2);
   assert.equal(history.session.readiness, 'partiallyAssigned');
@@ -84,6 +84,34 @@ test('example workload follows status while progress, withdrawals and independen
   resit.status = 'cancelled';
   empty.status = 'completed';
   check(2, [['missing', 'invalid', 'failed']]);
+});
+
+test('example completed-only domain keeps progress and clears attention after confirmed retry', async () => {
+  const scenario = await fixture('scenarios.json');
+  const state = createExampleAssignments(scenario, [], 'Silent');
+  const user = users[0];
+  const [main] = scenario.sourceFacts.sessions;
+  const body = await fixture('assignment-request.json');
+  const [created] = state.command('assign', body, crypto.randomUUID(), user).results;
+  for (const session of scenario.sourceFacts.sessions) session.status = 'completed';
+  const check = (work, reasons) => {
+    const dashboard = state.dashboard(user);
+    assert.equal(dashboard.sessionCount, 3);
+    assert.equal(dashboard.missingAssignmentCount, work);
+    assert.equal(dashboard.attentionSessionCount, reasons.length);
+    assert.deepEqual(state.sessions(user, 'attention').items.map(s => s.attentionReasons), reasons);
+    assert.deepEqual(state.sessions(user, 'missing').items.map(s => s.sessionId), work ? [main.sessionId] : []);
+  };
+  check(0, [['unconfirmed']]);
+  state.retry(created.participationId, { originalEventId: created.transfer.eventId, expectedRevision: created.currentRevision },
+    crypto.randomUUID(), user);
+  check(0, []);
+  const past = state.sessions(user).items.find(s => s.sessionId === main.sessionId);
+  assert.deepEqual([past.validAssignmentCount, past.missingAssignmentCount, past.readiness], [1, 2, 'partiallyAssigned']);
+  main.status = 'scheduled';
+  check(2, [['missing']]);
+  main.status = 'completed';
+  check(0, []);
 });
 
 test('example unknown counts only block workload for scheduled sessions', async () => {

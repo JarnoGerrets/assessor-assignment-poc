@@ -31,7 +31,6 @@ internal sealed record DashboardSession(SessionResponse Session, int Active, int
         var workload = session.Status == "scheduled" ? session.MissingAssignmentCount : 0;
         List<string> reasons = [];
         if (workload > 0) reasons.Add("missing");
-        if (session.Status == "completed" && session.MissingAssignmentCount > 0) reasons.Add("historicalMissing");
         if (session.SourceInformation == "incomplete") reasons.Add("unavailable");
         if (row.HasInvalidAssignment) reasons.Add("invalid");
         if (row.HasFailedTransfer) reasons.Add("failed");

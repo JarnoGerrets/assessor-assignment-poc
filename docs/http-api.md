@@ -146,14 +146,14 @@ Only the **dashboard** `missingAssignmentCount` represents operational workload.
 | Status | Contribution to workload | Reason for a known positive gap |
 |---|---|---|
 | `scheduled` | Session gap | `missing` |
-| `completed` | 0 | `historicalMissing` for review only. New assignments are blocked. |
+| `completed` | 0 | None. Actual progress stays visible in the regular list. |
 | `cancelled` | 0 | None |
 
-`attentionSessionCount` counts a session once for any combination of the above reasons and independent signals. These include incomplete source facts (`unavailable`), invalid active relationships (`invalid`), failed publication or processing (`failed`) and expired feedback waits (`unconfirmed`). Check transfers at the current participation revision including terminations. An empty session by itself has no attention reason.
+`attentionSessionCount` counts a session once for a scheduled gap or any combination of independent signals. All statuses can have incomplete source facts (`unavailable`), invalid active relationships (`invalid`), failed publication or processing (`failed`) and expired feedback waits (`unconfirmed`). Check transfers at the current participation revision including terminations. A completed session with a failed transfer leaves the attention list after successful recovery if no other reason remains, even if its progress is partial. An empty session by itself has no attention reason.
 
 Incomplete source information sets `sourceInformation=incomplete` and makes the aggregate valid count null. The dashboard workload is null only if a scheduled gap is unknown. A completed or cancelled session with incomplete facts still contributes zero to workload and one to attention through `unavailable`. Session and active counts stay known. A known empty scope returns zeroes. S01 disables drill-down for unknown metrics and offers retry.
 
-On `GET /api/sessions`, omit `selection` for the regular list or combine one value with all other filters using AND. `active` requires an active relationship, `missing` requires positive operational workload and `attention` uses the full union above. Only the attention selection adds `attentionReasons: string[]` with every applicable reason. Compare the [original dashboard](examples/dashboard-response.json) with [the first session completed](examples/dashboard-completed-response.json), [remaining work](examples/sessions-missing-response.json) and [both attention rows](examples/sessions-attention-response.json). See the [S01 walkthrough](demo/dashboard.md) for the live dataset.
+On `GET /api/sessions`, omit `selection` for the regular list or combine one value with all other filters using AND. `active` requires an active relationship, `missing` requires positive operational workload and `attention` uses the full union above. Only the attention selection adds `attentionReasons: string[]` with every applicable reason. Compare the [original dashboard](examples/dashboard-response.json) with [the first session completed](examples/dashboard-completed-response.json), [remaining work](examples/sessions-missing-response.json) and [the remaining attention row](examples/sessions-attention-response.json). See the [S01 walkthrough](demo/dashboard.md) for the live dataset.
 
 ## 5. Assignment commands and results
 

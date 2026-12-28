@@ -61,8 +61,9 @@ test('example discovery reads the canonical fixture with the HTTP DTO shape', as
 });
 
 test('switch clears page data and selections, aborts requests, and rejects late success', async () => {
-  const context = createContext('toewijzingen');
+  const context = createContext('toetsmomenten', 'initial-session');
   context.switchUser(users[0]);
+  assert.equal(context.sessionId, 'initial-session');
   await context.load(async () => ['old data']);
   context.selections.add('old selection');
   const late = deferred();
@@ -70,7 +71,8 @@ test('switch clears page data and selections, aborts requests, and rejects late 
   const pending = context.load(scope => { signal = scope.signal; return late.promise; });
   context.switchUser(users[1]);
   assert.equal(signal.aborted, true);
-  assert.equal(context.page, 'toewijzingen');
+  assert.equal(context.page, 'toetsmomenten');
+  assert.equal(context.sessionId, null);
   assert.equal(context.data, null);
   assert.equal(context.selections.size, 0);
   await context.load(async () => ['new data']);

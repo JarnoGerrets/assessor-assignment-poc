@@ -5,12 +5,11 @@ import { loadParticipants } from './participants.js';
 import { loadAssessors } from './assessors.js';
 import { createContext } from './context.js';
 import { createClient, createExampleAdapter, createHttpAdapter } from './client.js';
-import { closeDialogs, emptyState, errorState, loadingState, pageHeading, participantsIconPath } from './components.js';
+import { closeDialogs, emptyState, errorState, loadingState, pageHeading } from './components.js';
 
 const pages = {
   dashboard: { title: 'Dashboard', path: '<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>' },
   toetsmomenten: { title: 'Toetsmomenten', path: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>' },
-  toewijzingen: { title: 'Toewijzingen', path: `<path d="${participantsIconPath}"/>` },
   beoordelaars: { title: 'Beoordelaars', path: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3z"/>' },
 };
 
@@ -19,12 +18,13 @@ async function shellPage(scope) {
   if (scope.page === 'toetsmomenten') {
     return scope.context.sessionId ? loadParticipants(scope) : loadMoments(scope);
   }
-  if (scope.page === 'beoordelaars') return loadAssessors(scope);
-  return emptyState('Pagina in voorbereiding', 'De navigatie en gebruikerscontext zijn beschikbaar. De inhoud van deze pagina volgt in een volgende ontwikkelstap.');
+  return loadAssessors(scope);
 }
 
 export function startApp({ adapter, loadPage = shellPage } = {}) {
   const route = () => {
+    // Replace the bookmark in place, without dispatching another hashchange.
+    if (location.hash === '#toewijzingen') history.replaceState(history.state, '', '#toetsmomenten');
     const [page, id] = location.hash.slice(1).split('/');
     return { page: Object.hasOwn(pages, page) ? page : 'dashboard',
       sessionId: page === 'toetsmomenten' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id || '') ? id : null };
@@ -44,7 +44,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     const newConnection = context.user && client.mode === 'http' && !adapter && currentUser !== context.user;
     // On direct entry, read once after joining the domain. HTTP still works if SignalR is offline.
     let release;
-    const registration = newConnection && context.page === 'beoordelaars' ? new Promise(resolve => {
+    const registration = newConnection && context.page !== 'dashboard' ? new Promise(resolve => {
       release = () => {
         clearTimeout(timeout);
         release = null;
@@ -81,7 +81,6 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
         const scope = context.capture();
         await loading;
         scope.assertCurrent();
-        if (!['dashboard', 'toetsmomenten', 'beoordelaars'].includes(context.page)) return;
         const screen = page.lastElementChild;
         const dialog = document.querySelector('dialog[open]');
         if (dialog?.dataset.submitted) return;
@@ -114,13 +113,14 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     link.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${pages[link.dataset.page].path}</svg>`);
   }
 
+  const pageTitle = () => context.sessionId ? 'Toewijzingen' : pages[context.page].title;
+
   function frame() {
-    const title = context.sessionId ? 'Toewijzingen' : pages[context.page].title;
+    const title = pageTitle();
     document.title = `${title} | Windesheim Beoordelaarstoewijzing`;
     document.querySelector('#headtitle').textContent = title;
     for (const link of document.querySelectorAll('[data-page]')) {
-      if (link.dataset.page === 'toewijzingen') link.href = context.sessionId ? `#toetsmomenten/${context.sessionId}` : '#toewijzingen';
-      if (link.dataset.page === (context.sessionId ? 'toewijzingen' : context.page)) link.setAttribute('aria-current', 'page');
+      if (link.dataset.page === context.page) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
     const headings = pageHeading(title, context.user);
@@ -149,7 +149,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       renderScope.assertCurrent();
       page.replaceChildren(...frame(), content);
       page.setAttribute('aria-busy', 'false');
-      announce.textContent = `${context.sessionId ? 'Toewijzingen' : pages[context.page].title} geladen voor ${context.user.displayName}, ${context.user.domain.name}.`;
+      announce.textContent = `${pageTitle()} geladen voor ${context.user.displayName}, ${context.user.domain.name}.`;
     } catch (error) {
       if (disposed || renderScope.signal.aborted || error.name === 'AbortError') return;
       initialFailure = error;
@@ -186,8 +186,6 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       selector.replaceChildren(...users.map(user => new Option(`${user.displayName} · ${user.domain.name}`, user.userId)));
       selector.disabled = false;
       context.switchUser(users[0]);
-      const current = route();
-      if (current.sessionId) context.navigate(current.page, current.sessionId);
     } catch (error) {
       if (disposed || attempt !== discoveryVersion) return;
       // Navigation invalidates pending discovery too. Restart it for the new page.

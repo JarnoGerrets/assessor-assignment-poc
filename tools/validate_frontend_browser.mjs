@@ -155,19 +155,21 @@ try {
   await navigate('/?adapter=examples&completed');
   await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: override.identifier });
   await waitFor(`document.querySelector('#metric-missingAssignmentCount .metric-value')?.textContent === '26'`);
-  for (const [card, selection, count] of [['missingAssignmentCount', 'missing', 2], ['attentionSessionCount', 'attention', 3]]) {
+  assert.equal(await evaluate(`document.querySelector('#metric-attentionSessionCount .metric-value').textContent`), '2');
+  for (const [card, selection, count] of [['missingAssignmentCount', 'missing', 2],
+    ['attentionSessionCount', 'attention', 2], ['sessionCount', '', 4]]) {
     await evaluate(`document.querySelector('#metric-${card}').focus()`);
     await key('Enter', 'Enter', 13);
     await waitFor(`document.querySelectorAll('.session-overview tbody tr').length === ${count}`);
     assert.equal(await evaluate(`document.querySelector('#session-selection').value`), selection);
-    assert.equal(await evaluate(`document.querySelector('tbody').textContent.includes('Afgerond')`), selection === 'attention');
-    if (selection === 'attention') {
-      assert.match(await evaluate(`document.querySelector('tbody').textContent`), /Nieuw toewijzen is niet meer mogelijk.*0 van 3 toegewezen/);
+    assert.equal(await evaluate(`document.querySelector('tbody').textContent.includes('Afgerond')`), selection === '');
+    if (!selection) {
+      assert.match(await evaluate(`document.querySelector('tbody').textContent`), /Afgerond.*0 van 3 toegewezen/);
     }
     await evaluate(`history.back()`);
     await waitFor(`document.querySelector('#metric-attentionSessionCount')`);
   }
-  console.log('PASS: example dashboard excludes completed work and shows historical gaps in S02');
+  console.log('PASS: example dashboard excludes completed gaps from both filters and retains regular S02 progress');
 
   await navigate('/?adapter=examples&s02#toetsmomenten');
   await waitFor(`document.querySelectorAll('tbody tr').length === 4`);

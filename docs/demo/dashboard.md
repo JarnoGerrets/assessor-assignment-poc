@@ -3,9 +3,9 @@
 ## Try the screen
 
 1. Start the [live application](../../README.md) and open the root URL as Demo Technology. Alternatively run `python tools/preview_frontend.py` from the repository root and visit [the example adapter](http://127.0.0.1:8765/?adapter=examples). The latter shows **Demodatum** from the scenario clock. Its initial Technology totals are 4, 5, 29 and 3. They include the existing DEMO-BULK group. The [contract example](../examples/dashboard-response.json) describes a separate post-bulk snapshot.
-2. Follow **Nog toe te wijzen**. With the original Technology sources and an empty database, check the four cards in order (6 / 0 / 85 / 6). S02 lists five scheduled sessions with 85 open participations in total. Combine **Selectie** with a code or name and assignment status, open a row and use Back. **Wissen** removes all three filters. Changing user clears them too.
+2. Follow **Nog toe te wijzen**. With the original Technology sources and an empty database, check the four cards in order (6 / 0 / 85 / 5). S02 lists five scheduled sessions with 85 open participations in total. Combine **Selectie** with a code or name and assignment status, open a row and use Back. **Wissen** removes all three filters. Changing user clears them too.
 3. Assign one enrolled participant without an assignment in S03. Return to Dashboard. For the standard dataset active rises to 1 and missing falls to 84. Terminate it and check the reverse. Example commands change the same in-memory state as S02/S03. A reload resets that simulation. Only Technology and Business have example data.
-4. Open **Aandachtspunten** for the separate reasons per session. Find six distinct rows, five with ordinary gaps and one completed ASM-001 with a historical gap. Its progress remains 0 of 29, with new assignments blocked. A fully assigned session may still have a transfer problem. **Volledig toegewezen** only describes the assignments. It grants no release permission.
+4. Open **Aandachtspunten** for the separate reasons per session. In the standard dataset, verify five distinct scheduled sessions. Use **Wissen** to see all six, including the completed first ASM-001. Its progress remains 0 of 29 and new assignments are blocked. A fully assigned session may still have a transfer problem. **Volledig toegewezen** only describes the assignments. It grants no release permission.
 5. Follow a forthcoming row directly to its S03 participation list or **Alle toetsmomenten** to unfiltered S02. With live messaging, leave S01 open while making a change in a second window. Compare another domain in a third window.
 
 ## What the cards count
@@ -21,7 +21,7 @@ The server resolves `X-Demo-User-Id` to a domain. `GET /api/dashboard` accepts n
 
 `validAssignmentCount` counts active relationships for enrolled participations with a certified assessor qualified for that exact assessment. Cards two and three count individual records. Each matching session appears just once in S02. The dashboard and filtered lists share [DashboardSession](../../src/AssessorAssignment.Api/Responses/DashboardResponse.cs).
 
-Only the attention selection includes `attentionReasons`. A known gap gives `missing` on a scheduled session and `historicalMissing` on a completed session. A cancelled session has no gap reason. All statuses can independently flag incomplete facts (`unavailable`), invalid active relationships (`invalid`), failed publication or processing (`failed`) and expired feedback waits (`unconfirmed`). An empty session alone contributes nothing. [TransferObservation](../../src/AssessorAssignment.Infrastructure/Queries/Models/TransferObservation.cs) supplies the status calculation for both S01 and TransferMapper. Only the outbox record matching the current participation revision qualifies, including a termination. Older failures, pending publication and feedback still within the waiting period do not count. A confirmation clears the transfer reason.
+Only the attention selection includes `attentionReasons`. A known gap gives `missing` only on a scheduled session. Gaps on completed and cancelled sessions affect neither the workload nor the attention count. All statuses can independently flag incomplete facts (`unavailable`), invalid active relationships (`invalid`), failed publication or processing (`failed`) and expired feedback waits (`unconfirmed`). An empty session alone contributes nothing. [TransferObservation](../../src/AssessorAssignment.Infrastructure/Queries/Models/TransferObservation.cs) supplies the status calculation for both S01 and TransferMapper. Only the outbox record matching the current participation revision qualifies, including a termination. Older failures, pending publication and feedback still within the waiting period do not count. A confirmation clears the transfer reason. The session disappears from the attention list as soon as its last reason clears. A domain with only completed sessions and no independent problems shows zero workload and zero attention, even with partial progress.
 
 An incomplete session makes the aggregate valid count null. Only incomplete scheduled sessions make workload unknown. A completed or cancelled session cannot contribute work even when its progress is unknown. Its `unavailable` reason still counts once. Known totals remain visible. **Niet beschikbaar** prevents a misleading drill-down from an unknown total. A complete empty domain returns zeroes. A failed required HTTP call takes the existing source error path (502, 503 or 504). The screen distinguishes a source error from a central API failure, hides diagnostics and offers retry.
 
@@ -69,26 +69,26 @@ Both runs used the central API, a fresh MariaDB schema, both HTTP publishers, th
 
 | Technology | Sessions | Active | Previous workload | Current workload | Attention |
 |---|---:|---:|---:|---:|---:|
-| Standard | 6 | 0 | 114 | 85 | 6 |
-| One valid assignment | 6 | 1 | 113 | 84 | 6 |
-| After termination | 6 | 0 | 114 | 85 | 6 |
-| Separate bulk fixture before assignment | 6 | 0 | 385 | 356 | 6 |
-| 300 confirmed | 6 | 300 | 85 | 56 | 5 |
-| 15 more, after transfer recovery | 6 | 315 | 70 | 41 | 4 |
+| Standard | 6 | 0 | 114 | 85 | 5 |
+| One valid assignment | 6 | 1 | 113 | 84 | 5 |
+| After termination | 6 | 0 | 114 | 85 | 5 |
+| Separate bulk fixture before assignment | 6 | 0 | 385 | 356 | 5 |
+| 300 confirmed | 6 | 300 | 85 | 56 | 4 |
+| 15 more, after transfer recovery | 6 | 315 | 70 | 41 | 3 |
 
-For the first three rows the historical gap stayed at 29. The separate bulk run replaced one **scheduled** roster of 29 with 300 synthetic participants, giving 85 − 29 + 300 = 356. After the bulk POST four sessions still had work and five had attention reasons. After 15 further assignments a failed transfer on a fully assigned session kept attention at five. Retry reduced it to four, the expired wait raised it to five and confirmation restored four. Business stayed at 6 / 0 / 114 / 6 because all six sessions were scheduled.
+For the first three rows the historical gap stayed at 29. The separate bulk run replaced one **scheduled** roster of 29 with 300 synthetic participants, giving 85 − 29 + 300 = 356. After the bulk POST both filters returned the same four scheduled sessions. After 14 further assignments, 42 participations still needed a valid assignment. The next assignment completed a roster but its transfer failed, leaving 41 open participations and four attention rows. A silent retry reduced attention to three, expiry raised it to four and confirmation restored three. Business stayed at 6 / 0 / 114 / 6 because all six sessions were scheduled.
 
-| Measurement | Observed in the repeat run |
+| Measurement | Observed after the attention correction |
 |---|---|
-| Startup | 1,190 ms to cards. Users and two dashboard GETs, 2 Student calls, 0 Assessor calls, 4 dashboard SELECTs |
-| Bulk submit | 1 POST, 7,415 ms to response, 9,467 ms to updated cards, 29,037 ms to all 300 confirmations |
-| Submit through 3.6 s after feedback | Dashboard A received 12 Changed frames and made 9 dashboard GETs. Operator B received 12 and made 6 GETs. Business C received 0 and made 0 |
+| Startup | 1,351 ms to cards. Users and two dashboard GETs, 2 Student calls, 0 Assessor calls, 4 dashboard SELECTs |
+| Bulk submit | 1 POST, 7,771 ms to response, 8,080 ms to updated cards, 29,138 ms to all 300 confirmations |
+| Submit through 3.6 s after feedback | Dashboard A received 11 Changed frames and made 9 dashboard GETs. Operator B received 11 and made 6 GETs. Business C received 0 and made 0 |
 | Same window across hosts | 44 Student calls, 16 Assessor calls, 18 tagged dashboard SELECTs |
 | One dashboard GET with 300 active | 1 Student call, 1 Assessor call, 2 SELECTs |
 
-The full window includes command processing, feedback and grouped refreshes in both Technology browsers. In the first run A made 6 GETs, B made 3 and the hosts recorded 25 Student calls, 10 Assessor calls and 12 dashboard SELECTs. Both runs matched the single-read reference. Frame grouping and elapsed times vary with local load. The repeat run overlapped the .NET suite.
+The full window includes command processing, feedback and grouped refreshes in both Technology browsers. The 18 tagged SELECTs correspond to nine dashboard reads. The separate read matched the single-read reference. Frame grouping and elapsed times vary with local load. This run overlapped the .NET suite.
 
-The standard run also checked withdrawal, re-enrolment, tab return, replacement after failed processing and loss of qualification. StudentPublisher has no status mutation route. For the final checks only, the proxy changed a session's returned status and the existing BusProbe sent matching `AssessmentSessionUpserted` events. Completion, reopening and cancellation updated the open workload filter to four, five and four rows. Removing the scheduled time then exercised the unavailable state and its disabled workload link.
+The standard run also checked withdrawal, re-enrolment, tab return, replacement after failed processing and loss of qualification. StudentPublisher has no status mutation route. For the final checks only, the proxy changed a session's returned status and the existing BusProbe sent matching `AssessmentSessionUpserted` events. Completion, reopening and cancellation updated both open filters to four, five and four rows. After reopening again, a failed transfer kept the session visible in **Aandachtspunten** when it closed at 1 of 29. Confirming the retry removed that row automatically while preserving the original progress. Removing the scheduled time then exercised the unavailable state and its disabled workload link.
 
 ### Screen checks
 
@@ -96,19 +96,21 @@ The standard run also checked withdrawal, re-enrolment, tab return, replacement 
 |---|---|
 | S01 standard | [1366 × 768](../images/poc37-standard-1366.png) |
 | Five planned sessions including submissions | [1366 × 768](../images/poc37-missing-1366.png) |
-| All six attention rows | [1920 × 1080](../images/poc37-attention-1920.png) |
-| Historical gap and two reasons on another session | [1536 × 864](../images/poc37-multiple-1536.png) |
+| Five scheduled attention rows | [1920 × 1080](../images/poc37-attention-1920.png) |
+| Two reasons on a single scheduled session | [1536 × 864](../images/poc37-multiple-1536.png) |
+| All six sessions including the completed first ASM-001 | [1920 × 1080](../images/poc37-all-1920.png) |
+| Completed session with a failed transfer | [1536 × 864](../images/poc37-completed-failure-1536.png) |
 | Unknown workload and retry | [1366 × 768](../images/poc37-unknown-1366.png) |
 | Incomplete session in S02 | [1920 × 1080](../images/poc37-unavailable-1920.png) |
 | After bulk and recovery | [1366 × 768](../images/s01-dashboard-1366.png) · [1536 × 864](../images/s01-dashboard-1536.png) · [1920 × 1080](../images/s01-dashboard-1920.png) |
 
-![Technology with 85 open participations and six attention rows](../images/poc37-standard-1366.png)
+![Technology with 85 open participations and five attention rows](../images/poc37-standard-1366.png)
 
-Checked all seven views at each resolution. The warning, retry button and upcoming rows fit the dashboard. S02 wraps the historical explanation without horizontal overflow. Scroll vertically for the lower rows at shorter heights. Keyboard checks cover card order, focus, Enter, Back and reset.
+Checked all nine views at each resolution. The warning, retry button and upcoming rows fit the dashboard. S02 displays multiple reasons on separate lines without horizontal overflow. Scroll vertically for the lower rows at shorter heights. Keyboard checks cover card order, focus, Enter, Back and reset.
 
 ## Historical POC-31 run · 23 December 2026
 
-This earlier measurement counted gaps at **every** session status. Its workload numbers include the 29 historical gaps.
+This earlier measurement counted gaps at **every** session status for both workload and attention. The following numbers use that earlier definition throughout.
 
 Three independent Chromium contexts shared a live central API, MariaDB, StudentPublisher, AssessorPublisher, Service Bus emulator and AssessmentConsumer. One test proxy replaced a Technology session's 29 enrolments with 300 synthetic rows for the bulk operation. Other sessions, dates and domains used the publishers' data. The repository dataset is unchanged. The feedback timeout was 12 seconds in this test and defaults to 60 seconds.
 

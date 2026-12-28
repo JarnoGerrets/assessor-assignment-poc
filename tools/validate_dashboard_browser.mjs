@@ -90,7 +90,7 @@ async function navigation(page) {
     await page.goBack();
   }
   for (const [name, selection, count] of [['sessionCount', '', 6], ['activeAssignmentCount', 'active', 1],
-    ['missingAssignmentCount', 'missing', 4], ['attentionSessionCount', 'attention', 5]]) {
+    ['missingAssignmentCount', 'missing', 4], ['attentionSessionCount', 'attention', 4]]) {
     await page.focus('#metric-' + name);
     await page.keyboard.press('Enter');
     await page.waitForSelector('.session-overview');
@@ -102,7 +102,7 @@ async function navigation(page) {
   await page.fill('#session-search', 'ASM-001');
   await page.selectOption('#session-readiness', 'notAssigned');
   await page.click('.session-filters [type=submit]');
-  await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 2);
+  await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1);
   await page.locator('.session-row-link').first().click();
   await page.waitForSelector('.participant-meta');
   await page.goBack();
@@ -119,16 +119,19 @@ async function navigation(page) {
 
 // The standard run starts with an empty schema, unchanged rosters and no status overrides.
 async function validateStandard({ page, read, post, student, assessor, consumer, fixture, mutate, output, wait, open }) {
-  const expect = (active, missing, attention = 6) =>
+  const expect = (active, missing, attention = 5) =>
     wait(async () => (await values(page)).join() === [6, active, missing, attention].join());
   const selection = async key => (await read('sessions?selection=' + key)).items;
   const historical = async () => {
     const rows = await selection('attention');
-    assert.equal(rows.length, 6);
-    assert.equal(new Set(rows.map(s => s.sessionId)).size, 6);
-    assert.equal(rows.filter(s => s.attentionReasons.includes('missing')).length, 5);
-    const past = rows.find(s => s.status === 'completed');
-    assert.deepEqual(past.attentionReasons, ['historicalMissing']);
+    assert.equal(rows.length, 5);
+    assert.equal(new Set(rows.map(s => s.sessionId)).size, 5);
+    for (const s of rows) {
+      assert.equal(s.status, 'scheduled');
+      assert.deepEqual(s.attentionReasons, ['missing']);
+    }
+    const past = (await read('sessions')).items.find(s => s.status === 'completed');
+    assert.equal(past.attentionReasons, undefined);
     assert.deepEqual([past.validAssignmentCount, past.missingAssignmentCount, past.readiness], [0, 29, 'notAssigned']);
     return past;
   };
@@ -153,14 +156,18 @@ async function validateStandard({ page, read, post, student, assessor, consumer,
   assert.equal(await page.locator(row(past)).count(), 0);
   await screenshots(page, output, 'missing');
   await home(page);
-  await drill('attentionSessionCount', 'attention', 6);
-  assert.match(await page.textContent(row(past)), /Nieuw toewijzen is niet meer mogelijk.*0 van 29 toegewezen/s);
+  await drill('attentionSessionCount', 'attention', 5);
+  assert.equal(await page.locator(row(past)).count(), 0);
   await screenshots(page, output, 'attention');
   await home(page);
-  console.log('PASS Technology 6/0/85/6, five scheduled sessions and one historical 0/29');
+  await drill('sessionCount', '', 6);
+  assert.match(await page.textContent(row(past)), /Afgerond.*0 van 29 toegewezen/s);
+  await screenshots(page, output, 'all');
+  await home(page);
+  console.log('PASS Technology 6/0/85/5, five scheduled sessions and one historical 0/29');
 
   const roster = (await read('sessions/' + target.sessionId + '/participations')).items;
-  const [first, second] = roster.filter(p => p.enrollmentStatus === 'enrolled');
+  const [first, second, third] = roster.filter(p => p.enrollmentStatus === 'enrolled');
   const { participationId } = first;
   const [a, b] = (await read('participations/' + participationId + '/candidates')).items;
   const command = async (path, item) => {
@@ -189,7 +196,7 @@ async function validateStandard({ page, read, post, student, assessor, consumer,
   const failed = await create(second);
   await expect(1, 84);
   await wait(async () => (await read('participations/' + second.participationId + '/transfer')).status === 'failed');
-  await drill('attentionSessionCount', 'attention', 6);
+  await drill('attentionSessionCount', 'attention', 5);
   assert.deepEqual(await page.locator(row(target) + ' .hint').allTextContents(), ['Toewijzingen ontbreken', 'Overdracht mislukt']);
   await screenshots(page, output, 'multiple');
   assert.equal((await fetch(consumer.url + '/api/mode/Normal', { method: 'POST' })).status, 200);
@@ -202,11 +209,7 @@ async function validateStandard({ page, read, post, student, assessor, consumer,
   console.log('PASS assignment, termination, tab return, withdrawal, re-enrolment, failure, replacement and qualification loss');
 
   // StudentPublisher lacks a status mutation route. Override only this fact and send the real session event.
-  const list = (await open()).page;
-  await list.selectOption('#session-selection', 'missing');
-  await list.click('.session-filters [type=submit]');
-  await wait(async () => await list.locator('tbody tr').count() === 5);
-  for (const [status, count, attention] of [['completed', 4, 6], ['scheduled', 5, 6], ['cancelled', 4, 5]]) {
+  function changeStatus(status) {
     fixture.overrides.status = status;
     const { sessionId, assessment, type, startsAt, deadline } = target;
     const event = { eventId: crypto.randomUUID(), eventType: 'AssessmentSessionUpserted', schemaVersion: 1,
@@ -214,18 +217,60 @@ async function validateStandard({ page, read, post, student, assessor, consumer,
       data: { sessionId, assessmentId: assessment.assessmentId, type, status, startsAt, deadline } };
     execFileSync('dotnet', ['run', '--file', 'tools/BusProbe.cs', '--', 'send', 'student-events'],
       { input: JSON.stringify(event) + '\n', windowsHide: true });
-    await expect(0, status === 'scheduled' ? 85 : 56, attention);
-    await wait(async () => await list.locator('tbody tr').count() === count);
-    assert.equal(await list.inputValue('#session-selection'), 'missing');
-    const reasons = (await selection('attention')).find(s => s.sessionId === sessionId)?.attentionReasons;
-    assert.deepEqual(reasons, { completed: ['historicalMissing'], scheduled: ['missing'], cancelled: undefined }[status]);
   }
+  async function filteredList(selection) {
+    const list = (await open()).page;
+    await list.selectOption('#session-selection', selection);
+    await list.click('.session-filters [type=submit]');
+    await wait(async () => await list.locator('tbody tr').count() === 5);
+    return list;
+  }
+  const missingList = await filteredList('missing');
+  const attentionList = await filteredList('attention');
+  const checkList = async (list, filter, included) => {
+    await wait(async () => await list.locator('tbody tr').count() === (included ? 5 : 4));
+    assert.equal(await list.inputValue('#session-selection'), filter);
+    assert.equal(await list.locator(row(target)).count(), included ? 1 : 0);
+  };
+  for (const status of ['completed', 'scheduled', 'cancelled', 'scheduled']) {
+    changeStatus(status);
+    const scheduled = status === 'scheduled';
+    await expect(0, scheduled ? 85 : 56, scheduled ? 5 : 4);
+    await checkList(missingList, 'missing', scheduled);
+    await checkList(attentionList, 'attention', scheduled);
+    const reasons = (await selection('attention')).find(s => s.sessionId === target.sessionId)?.attentionReasons;
+    assert.deepEqual(reasons, scheduled ? ['missing'] : undefined);
+  }
+
+  // A partial session can close with a failed transfer. Recovery must clear its last reason live.
+  assert.equal((await fetch(consumer.url + '/api/mode/Failure', { method: 'POST' })).status, 200);
+  const rejected = await create(third);
+  const transfer = 'participations/' + third.participationId + '/transfer';
+  await attentionList.locator(row(target)).getByText('Overdracht mislukt').waitFor();
+  changeStatus('completed');
+  await expect(1, 56, 5);
+  await checkList(missingList, 'missing', false);
+  await checkList(attentionList, 'attention', true);
+  await wait(async () => await attentionList.locator(row(target) + ' .hint').count() === 1);
+  assert.deepEqual(await attentionList.locator(row(target) + ' .hint').allTextContents(), ['Overdracht mislukt']);
+  assert.match(await attentionList.textContent(row(target)), /Afgerond.*1 van 29 toegewezen/s);
+  await screenshots(attentionList, output, 'completed-failure');
+  assert.equal((await fetch(consumer.url + '/api/mode/Normal', { method: 'POST' })).status, 200);
+  await post(transfer + '/retry', { originalEventId: rejected.transfer.eventId, expectedRevision: rejected.currentRevision });
+  await wait(async () => (await read(transfer)).status === 'confirmed');
+  await expect(1, 56, 4);
+  await checkList(attentionList, 'attention', false);
+  const recovered = (await read('sessions')).items.find(s => s.sessionId === target.sessionId);
+  assert.deepEqual([recovered.status, recovered.validAssignmentCount, recovered.missingAssignmentCount], ['completed', 1, 28]);
+  console.log('PASS completed transfer failure and recovery, progress retained at 1/29');
+  await command('/terminate', change(rejected));
+  await expect(0, 56, 4);
   Object.assign(fixture.overrides, { status: 'scheduled', startsAt: null, deadline: null });
   await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
   await page.waitForSelector('.metric-unknown');
   assert.equal(await page.locator('[data-metric=missingAssignmentCount][href]').count(), 0);
   await screenshots(page, output, 'unknown');
-  await drill('attentionSessionCount', 'attention', 6);
+  await drill('attentionSessionCount', 'attention', 5);
   await page.locator(row(target)).getByText('Broninformatie ontbreekt').waitFor();
   await screenshots(page, output, 'unavailable');
   console.log('PASS live session transitions, filtered S02 and incomplete source data');
@@ -258,7 +303,7 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
       await validateStandard({ page, read, post, student, assessor, consumer, fixture, mutate, output, wait, open });
       return;
     }
-    assert.deepEqual(await values(page), ['6', '0', '356', '6']);
+    assert.deepEqual(await values(page), ['6', '0', '356', '5']);
     console.log('Initial', { ms: a.stats.initialMs, gets: a.stats.reads, ...counters() });
     const b = await open();
     const c = await open(true, false, true);
@@ -280,13 +325,13 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     const result = await (await response).json();
     assert.equal(result.summary.processedCount, 300);
     const postMs = Math.round(performance.now() - timing);
-    await wait(async () => (await values(page)).join() === '6,300,56,5', 60000);
+    await wait(async () => (await values(page)).join() === '6,300,56,4', 60000);
     const updatedMs = Math.round(performance.now() - timing);
     await wait(() => api.child.log.split('Completed assignment-feedback message').length === 301, 120000);
     const confirmedMs = Math.round(performance.now() - timing);
     await sleep(3600);
     assert.equal((await (await fetch(consumer.url + '/api/state')).json()).activeAssignments, 300);
-    assert.deepEqual(await values(page), ['6', '300', '56', '5']);
+    assert.deepEqual(await values(page), ['6', '300', '56', '4']);
     assert.ok(a.stats.changes.length > 0 && a.stats.reads.length <= a.stats.changes.length);
     assert.ok(a.stats.reads.every(path => path === '/api/dashboard'));
     assert.equal(c.stats.changes.length + c.stats.reads.length, 0);
@@ -313,8 +358,8 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     assert.ok(missing.items.every(s => s.status === 'scheduled'));
     assert.equal(missing.items.reduce((n, s) => n + s.missingAssignmentCount, 0), 56);
     const flagged = await read('sessions?selection=attention');
-    assert.equal(new Set(flagged.items.map(s => s.sessionId)).size, 5);
-    assert.deepEqual(flagged.items.find(s => s.status === 'completed').attentionReasons, ['historicalMissing']);
+    assert.equal(flagged.totalCount, 4);
+    assert.deepEqual(flagged.items, missing.items.map(s => ({ ...s, attentionReasons: ['missing'] })));
     await navigation(page);
 
     // Exercise genuine disconnect/reconnect and recovery from unavailable student data.
@@ -329,7 +374,7 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     fixture.setOffline(false);
     await page.click('.dashboard button');
     await page.waitForSelector('.dashboard-metrics');
-    assert.deepEqual(await values(page), ['6', '300', '56', '5']);
+    assert.deepEqual(await values(page), ['6', '300', '56', '4']);
 
     async function post(path, body) {
       const response = await fetch(api.url + '/api/' + path, { method: 'POST', body: JSON.stringify(body),
@@ -354,17 +399,18 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     await assign(small[0], 6);
     await assign(small[1], 8);
     await wait(() => api.child.log.split('Completed assignment-feedback message').length === 315, 60000);
+    await wait(async () => (await values(page)).join() === '6,314,42,4');
     await mode('Failure');
     const id = await assign(small[1], 1);
     const transfer = 'participations/' + id + '/transfer';
     await wait(async () => (await read(transfer)).status === 'failed');
-    await wait(async () => (await values(page)).join() === '6,315,41,5');
+    await wait(async () => (await values(page)).join() === '6,315,41,4');
     const failure = await read(transfer);
     const retry = () => post(transfer + '/retry', { originalEventId: failure.eventId, expectedRevision: 1 });
     await mode('Silent');
     await retry();
+    await expectAttention(3);
     await expectAttention(4);
-    await expectAttention(5);
     assert.equal((await read(transfer)).status, 'unconfirmed');
     await page.click('#metric-attentionSessionCount');
     await page.getByText('Bevestiging uitgebleven').waitFor();
@@ -372,9 +418,9 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     await mode('Normal');
     await retry();
     await wait(async () => (await read(transfer)).status === 'confirmed');
-    await expectAttention(4);
+    await expectAttention(3);
     await sleep(1500);
-    assert.deepEqual(await values(page), ['6', '315', '41', '4']);
+    assert.deepEqual(await values(page), ['6', '315', '41', '3']);
     await screenshots(page, output);
     console.log('PASS resolutions, failed, silent, timeout and recovered transfer on a fully assigned session');
 

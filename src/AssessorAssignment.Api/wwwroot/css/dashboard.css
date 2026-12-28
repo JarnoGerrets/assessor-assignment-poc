@@ -28,6 +28,7 @@
 .dashboard-empty{margin:0;padding:20px 22px;border-top:1px solid var(--line);color:var(--muted)}
 @media(max-width:1450px){
   .dashboard-metrics{gap:12px}
+  .dashboard-warning + .dashboard-upcoming .dashboard-session{padding-block:12px}
   .metric{padding:15px}
   .metric-label{font-size:15px}
 }

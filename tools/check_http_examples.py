@@ -158,12 +158,19 @@ dash = files['dashboard-response.json']
 post_bulk = files['sessions-after-bulk-response.json']['items']
 assert dash['sessionCount'] == len(post_bulk)
 assert dash['validAssignmentCount'] == sum(x['validAssignmentCount'] for x in post_bulk) == 2
-assert dash['missingAssignmentCount'] == sum(x['missingAssignmentCount'] for x in post_bulk) == 2
+assert dash['missingAssignmentCount'] == sum(x['missingAssignmentCount'] for x in post_bulk if x['status'] == 'scheduled') == 2
 assert dash['activeAssignmentCount'] == sum(x['activeAssignmentCount'] for x in files['assessors-response.json']['items']) == 2
-assert dash['attentionSessionCount'] == sum(x['missingAssignmentCount'] > 0 for x in post_bulk) == 2
+assert dash['attentionSessionCount'] == sum(x['status'] == 'scheduled' and x['missingAssignmentCount'] > 0 for x in post_bulk) == 2
 assert dash['upcomingSessions'] == post_bulk
 dates = [time(x['startsAt'] or x['deadline']) for x in dash['upcomingSessions']]
 assert dates == sorted(dates) and all(t > time(dash['asOf']) for t in dates)
+closed = files['dashboard-completed-response.json']
+_, submission, resit = post_bulk
+assert closed == dict(dash, asOf='2026-12-22T10:00:00Z', missingAssignmentCount=1, attentionSessionCount=1,
+                      upcomingSessions=[submission, resit])
+assert files['sessions-missing-response.json'] == dict(items=[resit], totalCount=1, asOf=closed['asOf'])
+assert files['sessions-attention-response.json'] == dict(items=[
+    dict(resit, attentionReasons=['missing'])], totalCount=closed['attentionSessionCount'], asOf=closed['asOf'])
 for a in files['assessors-response.json']['items']:
     assert a['isCertified'] and len({x['assessmentId'] for x in a['qualifiedAssessments']}) == len(a['qualifiedAssessments'])
     assert a['assessorId'] != mutation['assessorId']
@@ -216,7 +223,12 @@ for exchange in m['exchanges']:
     if exchange['responseType'] == 'SessionsResponse':
         expected_domain = users[exchange['headers']['X-Demo-User-Id']]['domain']['domainId']
         expected_ids = {v['sessionId'] for v in sessions.values() if assessments[v['assessmentId']]['domainId'] == expected_domain}
-        assert '?' not in exchange['route'], ('Add filter-aware validation for new filtered fixtures', exchange['name'])
+        if '?' in exchange['route']:
+            assert exchange['scenario'] == 'afterCompletion'
+            selected = {'/api/sessions?selection=missing': [resit], '/api/sessions?selection=attention': [resit]}
+            filtered_ids = {s['sessionId'] for s in selected[exchange['route']]}
+            assert filtered_ids <= expected_ids
+            expected_ids = filtered_ids
         assert response['totalCount'] == len(response['items']) == len(expected_ids), ('Incomplete scoped session collection', exchange['name'])
         assert {v['sessionId'] for v in response['items']} == expected_ids, exchange['name']
         for item in response['items']:

@@ -186,9 +186,9 @@ export function preserveView(root, render) {
   }
   if (!active.isConnected) {
     const key = row?.dataset.participationId || row?.dataset.sessionId || row?.dataset.assessorId;
-    const selector = active.tagName === 'A' ? (active.dataset.reason ? `a[data-reason="${active.dataset.reason}"]` : 'a:not([data-reason])') : active.tagName;
-    let target = key ? [...root.querySelectorAll('tr')].find(item =>
-      (item.dataset.participationId || item.dataset.sessionId || item.dataset.assessorId) === key)?.querySelector(selector)
+    const replacement = key && [...root.querySelectorAll('tr')].find(item =>
+      (item.dataset.participationId || item.dataset.sessionId || item.dataset.assessorId) === key);
+    let target = key ? replacement?.querySelector(active.tagName)
       : active.id ? document.getElementById(active.id)
       : [...root.querySelectorAll('[data-action]')].find(button => button.dataset.action === active.dataset.action);
     if (row?.dataset.participationId && (!target || target.disabled)) {
@@ -196,7 +196,10 @@ export function preserveView(root, render) {
       const next = rows[Math.min(index, rows.length - 1)];
       target = next?.querySelector(`${active.tagName}:enabled`) ?? next?.querySelector('button') ?? root.querySelector('#participant-issues');
     }
-    if (!target && row?.dataset.sessionId) target = document.querySelector('#session-search');
+    if (row?.dataset.sessionId && active.tagName === 'A') {
+      target = Array.from(replacement?.querySelectorAll('a') ?? []).find(link => link.dataset.reason === active.dataset.reason)
+        ?? replacement?.querySelector('.session-row-link') ?? document.querySelector('#session-search');
+    }
     target?.focus({ preventScroll: true });
   }
   window.scrollTo(x, y);

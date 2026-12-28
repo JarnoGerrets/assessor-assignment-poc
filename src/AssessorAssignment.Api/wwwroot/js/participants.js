@@ -273,8 +273,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   const status = field('Status', node('select'), 'participant-status');
   for (const [value, label] of [['', 'Alle statussen'], ['notAssigned', 'Zonder toewijzing'], ['assigned', 'Toegewezen'], ['withdrawn', 'Uitgetekend']]) status.append(new Option(label, value));
   const assessor = field('Beoordelaar', node('select'), 'participant-assessor'); assessor.append(new Option('Alle beoordelaars', ''));
-  function updateAssessors() {
-    const previous = assessor.value;
+  function updateAssessors(previous = assessor.value) {
     const assessors = new Map(items.filter(row => row.activeAssignment?.assessor?.assessorId)
       .map(row => [row.activeAssignment.assessor.assessorId, row.activeAssignment.assessor.displayName]));
     assessor.replaceChildren(new Option('Alle beoordelaars', ''));
@@ -282,7 +281,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     if (previous && !assessors.has(previous)) assessor.append(new Option('Niet meer toegewezen', previous));
     assessor.value = previous;
   }
-  updateAssessors();
+  updateAssessors(initialFilters.assessorId || '');
   const issues = node('input'); issues.type = 'checkbox'; issues.id = 'participant-issues';
   issues.checked = initialFilters.transferIssues === true;
   const issueLabel = node('label', 'Alleen overdrachtsproblemen', 'participant-issues');
@@ -301,7 +300,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   toolbar.classList.add('participant-selection');
   toolbar.append(count, clear, buttons, explanation); container.append(toolbar, results);
   if (exampleTools && client.mode === 'examples' && session.assessment?.code === 'HTTP-SYS') container.append(exampleResults(scope));
-  search.value = initialFilters.q || ''; status.value = initialFilters.assignmentFilter || ''; assessor.value = initialFilters.assessorId || '';
+  search.value = initialFilters.q || ''; status.value = initialFilters.assignmentFilter || '';
   function render() {
     scope.assertCurrent();
     filters = { q: search.value, assignmentFilter: status.value, assessorId: assessor.value, transferIssues: issues.checked };
@@ -339,16 +338,19 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     const total = node('p', `${rows.length} van ${items.length} deelnemers`, 'session-footer');
     total.setAttribute('role', 'status');
     if (!rows.length) {
-      const resolved = issues.checked && !items.some(transferProblem);
-      const empty = resolved ? emptyState('Geen overdrachtsproblemen', 'Er zijn voor dit toetsmoment geen overdrachtsproblemen bekend.')
-        : !items.length ? emptyState('Geen deelnemers', 'Voor dit toetsmoment zijn geen deelnemers ontvangen.')
-        : emptyState('Geen deelnemers gevonden', 'Pas de zoekopdracht of filters aan, of kies Wissen.');
-      if (resolved) {
+      let empty;
+      if (issues.checked && !items.some(transferProblem)) {
+        empty = emptyState('Geen overdrachtsproblemen', 'Er zijn voor dit toetsmoment geen overdrachtsproblemen bekend.');
         const showAll = node('button', 'Alle deelnemers tonen');
         showAll.type = 'button';
         showAll.onclick = () => form.reset();
         empty.append(showAll);
+      } else if (items.length) {
+        empty = emptyState('Geen deelnemers gevonden', 'Pas de zoekopdracht of filters aan, of kies Wissen.');
+      } else {
+        empty = emptyState('Geen deelnemers', 'Voor dit toetsmoment zijn geen deelnemers ontvangen.');
       }
+      empty.className = 'participant-empty';
       results.replaceChildren(empty, total);
       return;
     }
@@ -410,15 +412,16 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   }
   form.onsubmit = event => { event.preventDefault(); render(); };
   search.oninput = render; status.onchange = render; assessor.onchange = render;
-  issues.onchange = () => {
+  function applyIssueFilter() {
     scope.assertCurrent();
     history.replaceState(history.state, '', participantRoute(sessionId, issues.checked));
     render();
-  };
+  }
+  issues.onchange = applyIssueFilter;
   form.onreset = event => {
     event.preventDefault();
     search.value = ''; status.value = ''; assessor.value = ''; issues.checked = false;
-    issues.onchange(); search.focus();
+    applyIssueFilter(); search.focus();
   };
   const roster = container;
   roster.refreshLive = async () => {

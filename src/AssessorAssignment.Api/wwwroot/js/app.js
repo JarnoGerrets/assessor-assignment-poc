@@ -203,6 +203,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     const user = users.find(user => user.userId === selector.value);
     if (user) {
       // Remove the previous user's session boundary before activating the next context.
+      origin = null;
       if (context.page === 'toetsmomenten') history.replaceState(null, '', '#toetsmomenten');
       context.switchUser(user);
     }
@@ -212,13 +213,13 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
   function rememberMoment(event) {
     const link = event.target.closest('.session-overview a');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    origin = { user: context.user, id: link.closest('tr').dataset.sessionId, reason: link.dataset.reason, y: window.scrollY };
+    origin = { id: link.closest('tr').dataset.sessionId, reason: link.dataset.reason, y: window.scrollY };
   }
   async function onHashChange() {
     const next = route();
-    const back = next.page === 'toetsmomenten' && !next.sessionId && origin?.id === context.sessionId && origin?.user === context.user;
+    const back = next.page === 'toetsmomenten' && !next.sessionId && origin?.id === context.sessionId;
     const previous = origin;
-    if (!next.sessionId) origin = null;
+    if (next.page !== 'toetsmomenten') origin = null;
     context.navigate(next.page, next.sessionId);
     main.focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -228,7 +229,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       await loading;
       if (signal.aborted) return;
       const row = [...page.querySelectorAll('.session-overview tr')].find(row => row.dataset.sessionId === previous.id);
-      const target = [...row?.querySelectorAll('a') ?? []].find(link => link.dataset.reason === previous.reason);
+      const target = Array.from(row?.querySelectorAll('a') ?? []).find(link => link.dataset.reason === previous.reason);
       (target ?? row?.querySelector('.session-row-link') ?? page.querySelector('#session-search'))?.focus({ preventScroll: true });
       window.scrollTo(0, previous.y);
     }

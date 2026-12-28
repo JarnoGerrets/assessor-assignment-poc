@@ -67,12 +67,12 @@ async function host(project, args, messaging = true, address = 'http://127.0.0.1
 let api, student, assessor;
 // This suite normally runs without a consumer. Keep unrelated deadlines out of the
 // exact frame/GET counts, and exercise an actual deadline separately below.
-async function central(messaging, feedbackSeconds = 600) {
+async function central(messaging, feedbackSeconds = 600, colleagues = process.env.LIVE_PRESENCE) {
   if (api) await stop(api.child);
   api = await host('src/AssessorAssignment.Api', [
-    ...(process.env.LIVE_PRESENCE ? ['--Demo:TechnologyColleagues=true'] : []),
+    ...(colleagues ? ['--Demo:TechnologyColleagues=true'] : []),
     '--AssignmentFeedback:TimeoutSeconds=' + feedbackSeconds,
-    ...(process.env.LIVE_ASSESSORS || process.env.LIVE_PRESENCE
+    ...(process.env.LIVE_ASSESSORS || process.env.LIVE_PRESENCE || process.argv.includes('--identity')
       ? ['--Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command=Information'] : []),
     '--webroot=' + resolve('src/AssessorAssignment.Api/wwwroot'),
     '--Sources:Student:TimeoutSeconds=10', '--Sources:Assessor:TimeoutSeconds=10',
@@ -444,6 +444,12 @@ async function scopedChanges(session, items, candidate) {
 async function run() {
   student = await host('mocks/StudentPublisher', ['serve']);
   assessor = await host('mocks/AssessorPublisher', ['serve']);
+  if (process.argv.includes('--identity')) {
+    const { validateIdentity } = await import('./live_identity.mjs');
+    const restart = colleagues => central(true, 600, colleagues);
+    await restart(true);
+    return validateIdentity({ browser, current: () => api, student, assessor, restart, wait, output });
+  }
   if (process.argv.includes('--exchange')) {
     const { exchange } = await import('./live_exchange.mjs');
     await central(true, 4);

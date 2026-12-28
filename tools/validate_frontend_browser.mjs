@@ -65,6 +65,8 @@ try {
     throw new Error(`Timed out: ${expression}; ${await evaluate("document.querySelector('#page')?.textContent")}`);
   };
   const navigate = async path => {
+    // Independent fixtures share a CDP target. Keep the preference for actual reloads.
+    await evaluate(`if (location.origin === ${JSON.stringify(origin)}) sessionStorage.removeItem('assessorAssignment.demoUserId')`);
     await cdp('Page.navigate', { url: `${origin}${path}` });
     await waitFor(`location.href === ${JSON.stringify(origin + path)} && document.readyState === 'complete'`);
   };
@@ -271,6 +273,18 @@ try {
   assert.equal(await evaluate(`document.querySelector('#session-search').value`), '');
   assert.equal(await evaluate(`document.querySelector('#session-readiness').value`), '');
   assert.equal(await evaluate(`document.querySelector('tbody').textContent.includes('HTTP-SYS')`), false);
+  const businessHash = await evaluate(`document.querySelector('.session-row-link').hash`);
+  await evaluate(`document.querySelector('.session-row-link').click()`);
+  await waitFor(`!!document.querySelector('.participants')`);
+  await evaluate('window.beforeReload = true');
+  await cdp('Page.reload');
+  await waitFor(`!window.beforeReload && !!document.querySelector('.participants')`);
+  assert.equal(await evaluate('location.hash'), businessHash);
+  assert.equal(await evaluate("document.querySelector('#user').value"), names[1]);
+  assert.equal(await evaluate("sessionStorage.getItem('assessorAssignment.demoUserId')"), names[1]);
+  assert.match(await evaluate("document.querySelector('.participants').textContent"), /HTTP-BUS/);
+  await evaluate(`document.querySelector('[data-page=toetsmomenten]').click()`);
+  await waitFor(`document.querySelector('tbody')?.textContent.includes('HTTP-BUS')`);
   await evaluate(`document.querySelector('#user').selectedIndex = 2; document.querySelector('#user').dispatchEvent(new Event('change'))`);
   await waitFor(`!!document.querySelector('[role=alert]')`);
   await screenshot('s02-unavailable-domain.png');
@@ -350,7 +364,7 @@ try {
   assert.equal(await evaluate(`document.querySelector('#page').textContent.includes('STALE BETWEEN LOAD AND RENDER')`), false);
   await evaluate(`requests[6].resolve('CURRENT AFTER MICROTASK SWITCH')`);
   await waitFor(`document.querySelector('#page').textContent.includes('CURRENT AFTER MICROTASK SWITCH')`);
-  await evaluate(`testApp.dispose()`);
+  await evaluate(`testApp.dispose(); sessionStorage.removeItem('assessorAssignment.demoUserId')`);
   console.log('PASS: page loading/error/retry, data/selection cleanup, dialog closure, late response isolation');
 
   // Exercise the real S02 loader over HTTP with canonical snapshots and delayed transports.
@@ -460,7 +474,7 @@ try {
   await waitFor(`!!document.querySelector('#session-search')`);
   assert.equal(await evaluate(`document.querySelector('#session-search').value`), '');
   assert.equal(await evaluate(`document.querySelector('#page').textContent.includes('HTTP-SYS')`), false);
-  await evaluate(`sessionApp.dispose()`);
+  await evaluate(`sessionApp.dispose(); sessionStorage.removeItem('assessorAssignment.demoUserId')`);
   console.log('PASS: all supplied session snapshots, five readiness states, accessible progress, missing counts/time, HTTP errors/retry, delayed previous-user response');
 
   // S03 uses the real loader with controlled HTTP snapshots. Derived records exist only in this test.
@@ -837,7 +851,7 @@ try {
   await evaluate(`participantApp.context.navigate('toetsmomenten', mixedParticipants.session.sessionId)`);
   await waitFor('participantRequests.length === 3');
   await evaluate(`participantRequests[1].resolve(Response.json(participantSnapshots['resit-participations-response'])); participantRequests[2].resolve(Response.json({message:'Toetsmoment niet toegankelijk'}, {status:404}))`);
-  await waitFor(`document.querySelector('[role=alert]')?.textContent.includes('niet toegankelijk')`);
+  await waitFor(`document.querySelector('[role=alert]')?.textContent === 'Laden mislukt. Dit toetsmoment is niet beschikbaar voor de geselecteerde gebruiker.'`);
   assert.equal(await evaluate(`document.querySelector('tbody') === null`), true);
   await screenshot('s03-http-error.png');
   await evaluate(`document.querySelector('#page button').click()`);
@@ -940,7 +954,7 @@ try {
   }`);
   await waitFor(`document.querySelector('.participant-meta .assignment-progress')?.textContent === 'Voortgang onbekend'`);
   assert.equal(await evaluate(`document.querySelector('.participant-meta progress')`), null);
-  await evaluate(`participantApp.dispose()`);
+  await evaluate(`participantApp.dispose(); sessionStorage.removeItem('assessorAssignment.demoUserId')`);
   console.log('PASS: S06 HTTP routes and user header, unavailable history retry, focus return and delayed previous-domain details/history isolation');
   console.log('PASS: S03 SessionId HTTP reads, assigned/unassigned/withdrawn/resit rows, separate attempts, combined filters, explicit/visible/hidden selection, action boundaries, errors, incomplete/empty data and stale session/user isolation');
 

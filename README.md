@@ -73,6 +73,8 @@ dotnet run --project .\src\AssessorAssignment.Api --launch-profile http
 
 Open [the application](http://localhost:5140/) and select Demo Technology. To restart the API on the same database, repeat only the last command in window 3. No initial publication is required. With messaging enabled, try the [targeted mutations](docs/demo/mutations.md) from a fourth shell. Without messaging, reads and manual commands function, outbox entries remain pending and automatic revalidation is offline.
 
+Set `$env:Demo__ReferenceDate = '2026-12-14'` in the API window before starting to see the standard dataset's December and January sessions on the dashboard at a later demo. See the [dashboard guide](docs/demo/dashboard.md#set-a-reference-date-for-a-live-demo) for the other configuration sources and how to restore live dates.
+
 ## Development setup
 
 This guide describes how to configure the local development

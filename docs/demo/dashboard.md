@@ -1,4 +1,69 @@
-# S01 dashboard · POC-37
+# S01 dashboard
+
+## Set a reference date for a live demo
+
+Start the sources and configure the central API as described in the [README](../../README.md). From the repository root, start the API with a fixed date in `yyyy-MM-dd` format.
+
+```powershell
+$env:Demo__ReferenceDate = '2026-12-14'
+dotnet run --project .\src\AssessorAssignment.Api --launch-profile http
+```
+
+You can also pass `--Demo:ReferenceDate=2026-12-14` after the `--` separator in the `dotnet run` command, or put this setting in the API's `appsettings.Development.json`.
+
+```json
+{
+  "Demo": {
+    "ReferenceDate": "2026-12-14"
+  }
+}
+```
+
+The API reads the setting at startup and reports an error for an invalid date. With Demo Technology, S01 shows **Demodatum · 14 december 2026** and the standard data produces these three rows, in order.
+
+| Assessment | Original date | Type |
+|---|---|---|
+| Database Design | 15 December 2026, 10:00 | Scheduled test |
+| Software Architecture | 16 December 2026, 10:00 | Submission deadline |
+| Java Programming | 4 January 2027, 10:00 | Scheduled test |
+
+Use **Alle toetsmomenten** to check the same dates in S02 and open each row in S03. Both screens display the fixed date. The Java Programming roster includes three resits with their own participation IDs. On an empty database with the standard Technology data, the four cards show **6 / 0 / 85 / 5**.
+
+The fixed date sets the start of the day in the Amsterdam calendar for S01's future list. All source dates, statuses, assignments and history keep their original values. **Bijgewerkt** uses the actual server time, as do the feedback deadline, audit records and events. SignalR, reconnect and tab return still refresh data. Dates passing on the real calendar do not trigger refreshes in this mode.
+
+To restore live time, stop the API, remove the setting from the configuration source you used, and restart. For the PowerShell example above:
+
+```powershell
+Remove-Item Env:Demo__ReferenceDate -ErrorAction SilentlyContinue
+dotnet run --project .\src\AssessorAssignment.Api --launch-profile http
+```
+
+The example adapter continues to use the clock in its scenario file.
+
+### Repeat the acceptance tests
+
+The .NET suite uses a technical clock fixed at 1 March 2027 with the actual Student and Assessor HTTP sources and a disposable MariaDB schema. It checks the empty live list, the three demo rows after two starts, a different date and restoration of the default. It compares the S01–S03 records, original resits, action rights, card totals and history. It also checks start and deadline boundaries and transfer status at equal technical time with different demo dates.
+
+With the isolated services and the Release build described below, run `node tools/validate_live_browser.mjs --dashboard-demo-date` to compare browser requests, source calls, queries and connections with and without the date. The run exercises the fixed and empty dashboard, the two types of session, tab return, reconnect and domain switching. Screenshots are saved in `.artifacts/dashboard`. On an empty test broker, run the exchange scenario with `$env:Demo__ReferenceDate = '2026-12-14'` and `node tools/validate_live_browser.mjs --exchange` to check Normal, Failure, Silent at four seconds, recovery and technical timestamps.
+
+### POC-43 verification
+
+With the test clock set to 1 March 2027, the live list was empty and the initial cards read 6 / 0 / 85 / 5. The recommended date produced the same three rows on two starts. With 11 January 2027, the list showed the January Database Design session and Software Architecture submission. The assignment and its history were still present after changing the date and after restoring live time.
+
+In the live browser run on an empty schema, both modes made three browser API reads and established one SignalR connection on startup, including the Ready refresh. This used two Student requests, zero Assessor requests and four dashboard SELECTs. One dashboard GET used one Student request, zero Assessor requests and two SELECTs. With the fixed date, there were no extra reads during the 3.5-second idle check or when the controlled browser clock crossed a session time. Tab return and reconnect each refreshed the dashboard.
+
+The exchange probe observed publication, confirmation, Failure, Silent and manual recovery through the real broker and consumer. Silent expired four seconds after publication. The audit and event timestamps agreed with the technical clock, and the dashboard kept the configured date through recovery.
+
+The six views were captured at 1366 × 768, 1536 × 864 and 1920 × 1080. The sample captures show the date and update time in their respective positions, with no overlapping controls or horizontal page overflow. Longer rosters use the existing vertical page scroll.
+
+| Screen | Capture |
+|---|---|
+| S01 live date | [1366 × 768](../images/poc43-live-1366.png) |
+| S01 demo date and three rows | [1536 × 864](../images/poc43-demo-1536.png) |
+| S01 empty future list | [1920 × 1080](../images/poc43-empty-1920.png) |
+| S02 overview | [1920 × 1080](../images/poc43-s02-1920.png) |
+| S03 scheduled test | [1366 × 768](../images/poc43-s03-toets-1366.png) |
+| S03 submission | [1536 × 864](../images/poc43-s03-inlevering-1536.png) |
 
 ## Try the screen
 
@@ -29,7 +94,7 @@ An incomplete session makes the aggregate valid count null. Only incomplete sche
 
 - [SessionQueries](../../src/AssessorAssignment.Infrastructure/Queries/SessionQueries.cs) reads scoped sessions with enrolled participation IDs in one Student call. Two projected MariaDB SELECTs share a transaction for a nonempty dashboard. They read active ID pairs and potential current transfer problems, excluding payloads and error text. HTTP calls run outside that transaction. The GET performs no writes or reassessments.
 - A single optional scoped Student `session-links/lookup` resolves outstanding keys outside the enrolled lists. This covers withdrawals and failed terminations. Only links to the user's sessions contribute. One Assessor `qualifications/lookup` covers distinct incumbent/assessment pairs when needed. No profiles, source cache, new source routes or schema changes are required.
-- One server UTC `asOf` controls feedback expiry and forthcoming sessions. Take at most three complete sessions with status `scheduled` strictly after that time, ordered by `startsAt` for scheduled tests or `deadline` for submissions, then by SessionId. Display Europe/Amsterdam time and S02/S03 progress. A one-shot timer reads again at the first expiry. Long waits are split locally. Historical examples stay on their visible simulation clock.
+- Server UTC `asOf` controls feedback expiry. The future list takes at most three complete sessions with status `scheduled` strictly after the demo day's start when configured, or after `asOf` in live mode. Order is by `startsAt` for scheduled tests or `deadline` for submissions, then by SessionId. The UI displays the original dates and times in Dutch. In live mode a one-shot timer reads again at the first expiry. Long waits are split locally.
 - S01 uses the [existing domain group](../phase-4.md). Session, participation and assignment changes invalidate S01. Roster-only changes have no effect. Eligibility changes affecting incumbents already produce relevant reassessment or assignment hints. Feedback, deadline and recovery hints include the participation even after termination. No extra hub connection is needed.
 - The initial Ready read covers the gap between loading and joining the group. Repeated S01 change hints share a queue with a three-second minimum interval, one read running and at most one waiting. An earlier 300-row trial produced 11 reads for 11 hints. The queue retains the existing shorter delay for other screens, reconnect and tab return. Hidden tabs resume on visibility. User switches cancel pending work and discard late responses. There is no periodic poll.
 

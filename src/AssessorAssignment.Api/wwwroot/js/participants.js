@@ -9,6 +9,7 @@ import { filterParticipations } from './client.js';
 import { sessionTime } from './moments.js';
 import { loadDetails } from './details.js';
 import { assignmentProgress, enrollmentStatus, statusLabel, validityStatus } from './assignment-status.js';
+import { demoDateLabel } from './demo-date.js';
 
 const actionLabels = { assign: 'Toewijzen', replace: 'Beoordelaar wijzigen', terminate: 'Beëindigen' };
 const node = (tag, text, className) => {
@@ -50,12 +51,13 @@ export function actionAvailability(rows, action) {
   return '';
 }
 
-function sessionSummary(session, items, remainingAction) {
+function sessionSummary(session, items, remainingAction, demoReferenceDate) {
   const meta = node('section', undefined, 'panel participant-meta');
   meta.dataset.sessionId = session.sessionId;
   const identity = node('div');
   identity.append(node('h2', `${session.assessment?.code ?? 'Toetscode onbekend'} – ${session.assessment?.name ?? 'Naam onbekend'}`),
     node('p', `${sessionTime(session)} · ${session.domain?.name ?? 'Domein onbekend'}`, 'hint'));
+  if (demoReferenceDate) identity.append(node('p', demoDateLabel(demoReferenceDate), 'hint'));
   const progress = node('div', undefined, 'participant-meta-progress');
   progress.append(assignmentProgress(session));
   if (remainingAction) progress.append(remainingAction);
@@ -217,7 +219,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
         items.some(row => !row.participationId || row.sessionId !== sessionId)) throw new Error('De deelnemerslijst heeft een ongeldig formaat.');
   }
   validate(response);
-  let { session, items } = response;
+  let { session, items, demoReferenceDate } = response;
   let snapshot = assignmentScope(session, items, scope.user);
   function openBulk(participations, trigger, intended, scopeKind, recoveryRevisions) {
     scope.assertCurrent();
@@ -231,7 +233,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       remainingAction.id = 'assign-remaining';
       remainingAction.onclick = () => openBulk(snapshot.remaining, remainingAction, undefined, snapshot.retained ? 'remaining' : 'all');
     }
-    return sessionSummary(session, items, remainingAction);
+    return sessionSummary(session, items, remainingAction, demoReferenceDate);
   }
   function interruptedPanel() {
     const panel = node('div', undefined, 'panel bulk-interrupted');
@@ -394,10 +396,10 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     validate(data);
     const dialog = document.querySelector('dialog[open]');
     if (dialog?.dataset.submitted) return;
-    // Ignore timestamps on the outer response. An unchanged roster can still have new candidates.
+    // Ignore asOf. An unchanged roster can still have new candidates.
     const serialize = (session, items) => JSON.stringify([session, items], (_, value) =>
       typeof value === 'bigint' ? value.toString() : value);
-    if (serialize(session, items) === serialize(data.session, data.items)) {
+    if (demoReferenceDate === data.demoReferenceDate && serialize(session, items) === serialize(data.session, data.items)) {
       await dialog?.refreshLive?.(data);
       return;
     }
@@ -408,7 +410,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
           ' uit de selectie gehaald vanwege een gewijzigde inschrijving of toewijzing. Controleer de resterende selectie.';
         notice.hidden = false;
       }
-      ({ session, items } = data);
+      ({ session, items, demoReferenceDate } = data);
       selection = createParticipantSelection(items, context.selections);
       snapshot = assignmentScope(session, items, scope.user);
       roster.querySelector('.participant-meta').replaceWith(summary());

@@ -23,17 +23,17 @@ public static class SessionEndpoints
     }
 
     private static async Task<IResult> GetDashboardAsync(HttpContext context, SessionQueries queries,
-        TransferMapper transfers, TimeProvider clock, CancellationToken token)
+        TransferMapper transfers, TimeProvider clock, DemoCalendar calendar, CancellationToken token)
     {
         if (context.Request.Query.Count != 0) return ApiErrors.InvalidRequest();
         var domain = ((DemoUser)context.Items[typeof(DemoUser)]!).Domain;
         var asOf = clock.GetUtcNow();
         var sessions = await queries.GetSessionsAsync(domain.DomainId, token, asOf, transfers.FeedbackTimeout);
-        return Results.Ok(DashboardResponse.From(domain, asOf, sessions.Select(DashboardSession.From).ToArray()));
+        return Results.Ok(DashboardResponse.From(domain, asOf, sessions.Select(DashboardSession.From).ToArray(), calendar));
     }
 
     private static async Task<IResult> GetSessionsAsync(HttpContext context, SessionQueries queries,
-        TransferMapper transfers, TimeProvider clock, CancellationToken cancellationToken)
+        TransferMapper transfers, TimeProvider clock, DemoCalendar calendar, CancellationToken cancellationToken)
     {
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
         var filters = context.Request.Query;
@@ -53,7 +53,7 @@ public static class SessionEndpoints
             .ThenBy(x => x.SessionId)
             .ToList();
 
-        return Results.Ok(new SessionsResponse(items, items.Count, asOf));
+        return Results.Ok(new SessionsResponse(items, items.Count, asOf) { DemoReferenceDate = calendar.ReferenceDate });
     }
 
     private static IEnumerable<SessionResponse> ApplyFilters(IEnumerable<SessionResponse> sessions, IQueryCollection filters)

@@ -1,6 +1,7 @@
 import { preserveView } from './live.js';
 import { emptyState, errorState, lineIcon, loadingState } from './components.js';
 import { assignmentProgress, readinessLabels } from './assignment-status.js';
+import { demoDateLabel } from './demo-date.js';
 
 export { readinessLabels } from './assignment-status.js';
 const dateTime = new Intl.DateTimeFormat('nl-NL', {
@@ -30,7 +31,7 @@ function sessionTable(items) {
   scroll.setAttribute('role', 'region');
   scroll.setAttribute('aria-label', 'Toetsmomenten; horizontaal scrollbaar');
   const table = node('table', undefined, 'session-overview');
-  const caption = node('caption', 'Toetsmomenten en beoordelaarstoewijzing. Tijden: Europe/Amsterdam.', 'sr');
+  const caption = node('caption', 'Toetsmomenten en beoordelaarstoewijzing.', 'sr');
   const head = node('thead');
   const header = node('tr');
   for (const label of ['Toetscode', 'Toetsnaam', 'Type', 'Domein', 'Datum / tijd of deadline', 'Voortgang']) {
@@ -118,7 +119,9 @@ export async function loadMoments({ client, context, signal }) {
       preserveView(results, () => results.replaceChildren(response.items.length ? sessionTable(response.items) :
         emptyState('Geen toetsmomenten gevonden', 'Er zijn geen toetsmomenten voor deze zoekopdracht. Pas de filters aan of kies Wissen.')));
       const summary = `${response.totalCount} toetsmoment${response.totalCount === 1 ? '' : 'en'}`;
-      results.append(node('p', `${summary} · Tijden: Europe/Amsterdam · Peildatum: ${dateTime.format(new Date(response.asOf))}`, 'session-footer'));
+      const stamp = `Bijgewerkt: ${dateTime.format(new Date(response.asOf))}`;
+      const footer = [summary, stamp, demoDateLabel(response.demoReferenceDate)].filter(Boolean);
+      results.append(node('p', footer.join(' · '), 'session-footer'));
       announcement.textContent = summary;
     } catch (error) {
       if (signal.aborted || attempt !== version || error.name === 'AbortError') return;

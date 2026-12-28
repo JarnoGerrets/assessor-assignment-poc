@@ -62,9 +62,9 @@ export async function validateIdentity({ browser, current, student, assessor, re
   const counters = () => [
     student.child.log.split("Executing endpoint 'HTTP:").length,
     assessor.child.log.split("Executing endpoint 'HTTP:").length,
-    // Exclude the periodic feedback deadline scan, independent of browser requests.
+    // Count roster reads by participation IDs, excluding the independent outbox workers.
     current().child.log.split('Executed DbCommand').slice(1)
-      .filter(query => !query.includes('@cutoff')).length,
+      .filter(query => /FROM `(Assignments|AssignmentRevisions|OutboxMessages)`/.test(query) && query.includes(' IN (')).length,
   ];
   const delta = before => counters().map((n, i) => n - before[i]);
   async function tab() {
@@ -106,7 +106,7 @@ export async function validateIdentity({ browser, current, student, assessor, re
     if (screen !== '[role=alert]') assert.equal(await page.locator('[role=alert]').count(), 0);
     const calls = delta(before);
     console.log(JSON.stringify({ user: user.displayName, route, ms, users: events.users.length,
-      reads: events.reads, sockets: events.connections.length, joins: events.joins.length, studentAssessorSql: calls }));
+      reads: events.reads, sockets: events.connections.length, joins: events.joins.length, studentAssessorRosterSql: calls }));
     return calls;
   }
   const session = (test, user, id, suffix = '', first = false) => load(test, user,
@@ -124,6 +124,7 @@ export async function validateIdentity({ browser, current, student, assessor, re
   const original = b.url(), businessId = hash(b).split('/')[1];
   const restored = await session(B, business, businessId);
   assert.equal(b.url(), original);
+  assert.deepEqual(manual, [3, 1, 3], 'regular S03 source reads and roster queries');
   assert.deepEqual(restored, manual, 'source and database work matches an ordinary roster visit');
   assert.match(await b.innerText('.participant-meta'), /Business/);
   await capture(b, output, 'business', 1366, 768);

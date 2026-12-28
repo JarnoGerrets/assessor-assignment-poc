@@ -1,19 +1,8 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from '../.artifacts/live-tools/node_modules/playwright-core/index.mjs';
+import { runPreview, waitForStable } from './browser_preview.mjs';
 
-const executablePath = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
-const browser = await chromium.launch({ executablePath });
-const output = '.artifacts/frontend';
-mkdirSync(output, { recursive: true });
-const origin = process.env.FRONTEND_URL || 'http://127.0.0.1:8765';
-const errors = [];
-try {
-  const page = await browser.newPage();
-  page.setDefaultTimeout(5000);
-  page.on('pageerror', e => errors.push(e.message));
+await runPreview('transfer', async ({ page, origin, output, mark }) => {
   const open = async feedback => {
     await page.goto(`${origin}/?adapter=examples&feedback=${feedback}#toetsmomenten/fb000000-0000-4000-8000-000000000002`);
     await page.waitForSelector('.participant-table tbody');
@@ -23,11 +12,17 @@ try {
   const state = text => page.locator('.result-transfer .status-label').filter({ hasText: text }).first().waitFor();
   for (const [width, height] of [[1366, 768], [1536, 864], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
+    console.log('Viewport', width, height, 1);
     const shot = async name => {
+      mark(name);
       await page.evaluate(() => window.scrollTo(0, 0));
+      const selector = /confirm|review/.test(name) ? 'dialog[open]:has(#transfer-title)'
+        : name.startsWith('s06') ? '.participation-details:has(.details-history)'
+        : '.processing-results:has(.result-transfer)';
+      await page.locator(selector).first().waitFor();
+      await waitForStable(page, selector);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
         [...document.querySelectorAll('.session-scroll')].every(el => el.scrollWidth <= el.clientWidth)));
-      await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
       await page.screenshot({ path: join(output, `poc27-${name}-${width}.png`) });
     };
     await open('Pending');
@@ -95,5 +90,4 @@ try {
     await state('Bevestigd');
     console.log('PASS adapter S06 and S08', width, height);
   }
-  assert.deepEqual(errors, []);
-} finally { await browser.close(); }
+});

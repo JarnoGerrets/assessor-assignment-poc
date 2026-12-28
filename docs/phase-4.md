@@ -151,7 +151,7 @@ node --test tests/frontend/*.test.mjs
 .\tools\Validate-HttpContract.ps1
 python tools/validate_phase2.py
 python -u tools/validate_events.py
-npm.cmd install --prefix .artifacts/live-tools --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+npm.cmd ci --prefix tools --ignore-scripts --no-audit --no-fund
 node tools/validate_live_browser.mjs
 ```
 

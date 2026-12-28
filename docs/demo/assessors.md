@@ -34,7 +34,7 @@ dotnet build -c Release
 dotnet test -c Release --no-build
 node --test tests/frontend/*.test.mjs
 .\tools\Validate-HttpContract.ps1
-npm.cmd install --prefix .artifacts/live-tools --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+npm.cmd ci --prefix tools --ignore-scripts --no-audit --no-fund
 Invoke-RestMethod http://127.0.0.1:5301/health
 ```
 

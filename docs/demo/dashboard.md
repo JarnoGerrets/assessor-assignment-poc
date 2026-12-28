@@ -45,7 +45,7 @@ $env:POC06_SQL_PASSWORD = 'Ab!9' + $env:ASSIGNMENT_TEST_PASSWORD
 docker compose -f infrastructure/docker-compose.mariadb-test.yml up -d --wait
 docker compose -p poc31-bus -f infrastructure/docker-compose.student-test.yml up -d
 dotnet build -c Release
-npm.cmd install --prefix .artifacts/live-tools --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+npm.cmd ci --prefix tools --ignore-scripts --no-audit --no-fund
 Invoke-RestMethod http://127.0.0.1:5301/health
 ```
 

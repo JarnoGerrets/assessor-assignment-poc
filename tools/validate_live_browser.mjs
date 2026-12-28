@@ -7,7 +7,7 @@ import { resolve, join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { chromium } from '../.artifacts/live-tools/node_modules/playwright-core/index.mjs';
+import { chromium } from 'playwright-core';
 
 const bus = 'Endpoint=sb://localhost:5673;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;';
 const work = mkdtempSync(join(tmpdir(), 'poc73-'));

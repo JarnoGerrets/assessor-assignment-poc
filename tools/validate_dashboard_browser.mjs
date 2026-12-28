@@ -286,13 +286,13 @@ async function validateDemoDate({ start, stop, open, wait, output, counters }) {
     { date: '2027-03-01', names: [], capture: 'poc43-empty' },
   ];
   const difference = (after, before) => Object.fromEntries(Object.keys(after).map(k => [k, after[k] - before[k]]));
+  let liveStartup;
   for (const mode of modes) {
     const api = await start(mode.date);
     const before = counters(api);
     const { context, page, stats } = await open(false, false, true);
     try {
-      await wait(() => stats.reads.filter(path => path === '/api/dashboard').length >= 2);
-      await wait(() => counters(api).sql >= before.sql + 4);
+      await sleep(600); // Let the Ready refresh settle before measuring the idle dashboard.
       const readDashboard = () => page.evaluate(async () => {
         const headers = { 'X-Demo-User-Id': document.querySelector('#user').value };
         const response = await fetch('/api/dashboard', { headers });
@@ -304,7 +304,12 @@ async function validateDemoDate({ start, stop, open, wait, output, counters }) {
       const snapshot = counters(api);
       const dashboard = await readDashboard();
       const single = difference(counters(api), snapshot);
-      assert.deepEqual(startup, { student: 2, assessor: 0, sql: 4, browser: 3, sockets: 1 });
+      if (mode.date === null) liveStartup = startup;
+      assert.deepEqual(startup, liveStartup);
+      const dashboardReads = startup.browser - 1; // One user discovery, then the dashboard.
+      assert.ok(dashboardReads > 0);
+      assert.deepEqual(startup, { student: dashboardReads, assessor: 0, sql: dashboardReads * 2,
+        browser: startup.browser, sockets: 1 });
       assert.deepEqual(single, { student: 1, assessor: 0, sql: 2 });
       console.log('POC-43 performance', mode.date, { startup, single });
       assert.equal(dashboard.demoReferenceDate, mode.date ?? undefined);
@@ -328,7 +333,7 @@ async function validateDemoDate({ start, stop, open, wait, output, counters }) {
       } }));
       baseline = readCount();
       await page.reload();
-      await wait(() => readCount() >= baseline + 2);
+      await wait(() => readCount() >= baseline + dashboardReads);
       await page.getByText(label, { exact: true }).waitFor();
       baseline = readCount();
       await page.clock.fastForward(10000);

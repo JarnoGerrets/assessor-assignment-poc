@@ -78,3 +78,44 @@ jobs:
             -f infrastructure/docker-compose.yml \
             config --quiet
 
+  browser-regression:
+    name: Browser regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      # Playwright v1.58.2-noble includes Node 24, Python 3, Chromium 1208, libraries and fonts.
+      image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+      options: --init --shm-size=1g
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install and verify browser environment
+        run: |
+          node --version
+          npm --version
+          python3 --version
+          cat /etc/os-release
+          fc-match Arial
+          dpkg-query -W fonts-liberation fonts-noto-color-emoji libnss3 libgbm1
+          npm ci --prefix tools --ignore-scripts --no-audit --no-fund
+          cd tools
+          node -e "const {chromium} = require('playwright-core')
+            const path = chromium.executablePath()
+            const version = require('node:child_process').execFileSync(path, ['--version'], {encoding:'utf8'})
+            console.log(require('playwright-core/package.json').version, path, version)
+            if (process.versions.node.split('.')[0] !== '24' || !path.includes('chromium-1208/') ||
+                !version.includes('145.0.7632.6')) process.exit(1)"
+
+      - name: Run preview suites and negative controls
+        run: python3 tools/run_browser_tests.py
+
+      - name: Upload browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .artifacts/browser/
+          retention-days: 7
+          if-no-files-found: warn
+

@@ -82,8 +82,9 @@ async function mutate(source, path, value) {
   const response = await fetch(source.url + '/simulation/' + path, { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(typeof value === 'boolean' ? { enabled: value } : value) });
   assert.equal(response.status, 200);
-  const { eventId } = await response.json();
-  await wait(() => api.child.log.includes('message ' + eventId));
+  const event = await response.json();
+  await wait(() => api.child.log.includes('message ' + event.eventId));
+  return event;
 }
 let A, B, C;
 async function open(business = false, failFirst = false, home = false) {
@@ -442,6 +443,16 @@ async function scopedChanges(session, items, candidate) {
 async function run() {
   student = await host('mocks/StudentPublisher', ['serve']);
   assessor = await host('mocks/AssessorPublisher', ['serve']);
+  if (process.argv.includes('--exchange')) {
+    const { exchange } = await import('./live_exchange.mjs');
+    await central(true, 4);
+    const consumer = await host('mocks/AssessmentConsumer', []);
+    A = await open();
+    B = await open();
+    return exchange({ A, B, api, consumer, student, assessor, call, mutate, wait, row, openAssign, output,
+      snapshot: () => JSON.parse(database('snapshot', schema), (_, value, context) =>
+        typeof value === 'number' && !Number.isSafeInteger(value) ? context.source : value) });
+  }
   if (process.env.LIVE_PRESENCE) {
     const { validatePresence } = await import('./live_presence.mjs');
     await central(true);

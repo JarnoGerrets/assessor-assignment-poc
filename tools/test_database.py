@@ -48,7 +48,10 @@ def database(work):
 
 
 def snapshot(work):
-    name = (work / "schema").read_text()
+    return read_snapshot((work / "schema").read_text())
+
+
+def read_snapshot(name):
     schema = execute("SELECT TABLE_NAME, COLUMN_NAME, ENGINE FROM information_schema.COLUMNS "
                      "JOIN information_schema.TABLES USING (TABLE_SCHEMA, TABLE_NAME) "
                      "WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION", name)
@@ -75,6 +78,9 @@ if __name__ == "__main__":
         print(create())
     else:
         schema = sys.argv[2]
+        if action == "snapshot":
+            print(json.dumps(read_snapshot(schema)))
+            sys.exit(0)
         sql = {"fail": "CREATE TRIGGER FailLive BEFORE INSERT ON OutboxMessages FOR EACH ROW "
                        "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='rollback'",
                "recover": "DROP TRIGGER FailLive",

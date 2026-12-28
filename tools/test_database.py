@@ -104,6 +104,20 @@ if __name__ == "__main__":
                                  f"FROM {table} WHERE {field} IN ({keys})", schema)
                 assert result == ["300\t300\t300"], (table, result)
             sys.exit(0)
+        if action in ("hold-transfer", "publication-failure", "release-transfer"):
+            # POC-40, disposable schema only. Let the actual dispatcher send this
+            # exact event separately once the consumer is in the intended mode.
+            participation = uuid.UUID(sys.argv[3])
+            if action == "release-transfer":
+                execute("DROP TRIGGER HoldTransfer; UPDATE OutboxMessages SET NextAttemptAt=NULL "
+                        f"WHERE ParticipationId='{participation}' AND PublishedAt IS NULL", schema)
+            else:
+                failure = ("SET NEW.LastError='Simulated publication failure', NEW.RetryCount=1, "
+                           "NEW.PublicationFailedAt=NEW.CreatedAt; " if action == "publication-failure" else "")
+                execute("DELIMITER //\nCREATE TRIGGER HoldTransfer BEFORE INSERT ON OutboxMessages FOR EACH ROW "
+                        f"BEGIN IF NEW.ParticipationId='{participation}' THEN "
+                        f"SET NEW.NextAttemptAt=NEW.CreatedAt+36000000000; {failure}END IF; END//\n", schema)
+            sys.exit(0)
         if action == "lock":
             participation = uuid.UUID(sys.argv[3])
             sql[action] = ("DELIMITER //\nCREATE TRIGGER FailLive BEFORE INSERT ON OutboxMessages FOR EACH ROW "

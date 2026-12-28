@@ -1,8 +1,10 @@
 # Central application HTTP contract — POC-01
 
-Contract proposal for [issue #13](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/13), based on the agreed PoC rules supplied for Functional Design v1.3. **Both developers must review this contract before treating it as the implementation baseline.** Some routes below remain proposals.
+This document records the PoC HTTP contract and its design history. The [endpoint registrations](../src/AssessorAssignment.Api/Endpoints) and [contract fixtures](examples/) describe the checked implementation. See [verification](demo/verification.md) for coverage and outstanding work.
 
 ## Phase 2 implementation
+
+The implementation has since expanded to include the [assessor overview](demo/assessors.md), dashboard and transfer feedback.
 
 [Phase 3](phase-3.md) also uses the assignment writer for system terminations. The [outbox publisher](assignment-publisher.md) sends the final state. The [feedback listener and transfer endpoints](assignment-feedback.md) implement section 6. The default experiment uses 60 seconds from successful publication.
 
@@ -49,9 +51,9 @@ Serializer parsing is not business validation. Validate UUIDs, offsets, nonnegat
 
 ## 2. Simulated user/domain context
 
-`GET /api/users` is the discovery exception: it needs no demo header and exposes only the five fictional users and their domains. It has no password, account-management, SSO or JWT behaviour. All other listed routes require exactly one nonempty `X-Demo-User-Id` UUID. Missing/blank header → HTTP 400 `missingUserContext`; malformed, repeated or unknown value → HTTP 400 `invalidUserContext`, before reading business resources or processing rows.
+`GET /api/users` is the discovery exception: it needs no demo header and returns five fictional users by default. With `Demo:TechnologyColleagues=true` the live API also returns Bas and Jarno in Technology, for a total of seven. See [session presence](demo/presence.md). It has no password, account-management, SSO or JWT behaviour. All other listed routes require exactly one nonempty `X-Demo-User-Id` UUID. Missing/blank header → HTTP 400 `missingUserContext`; malformed, repeated or unknown value → HTTP 400 `invalidUserContext`, before reading business resources or processing rows.
 
-The backend owns the fixed user-to-domain mapping. The five example domain identifiers match [DomainData](../mocks/SimulationData/DomainData.cs); the proposed fictional user IDs/names in [users-response.json](examples/users-response.json) are stable contract fixtures for the future mapping, not currently implemented users. The supplied DomainId in that discovery response is for display, never authorization. Do not accept a domain selector as authority.
+[DemoUserDirectory](../src/AssessorAssignment.Api/Access/DemoUserDirectory.cs) owns the mapping. The [example users](examples/users-response.json) represent the default five. Domain IDs in the response are for display. Only the server determines scope from the selected identity.
 
 Scope follows Participation → AssessmentSession → Assessment → EducationalDomain. Apply it to list, detail, candidates, history, commands, delivery recovery, counts and dashboard. Scope is established before exposing student/assessor metadata. If scope cannot be established because a source link is missing, do not disclose the resource: use the same not-found policy as an unknown ID. A known in-scope resource with other incomplete data can be shown as unavailable.
 
@@ -133,7 +135,7 @@ assignmentValidity is valid (active relationship still satisfies known enrolment
 
 Candidates: resolve the scoped participation first. For purpose=assign an existing active relationship yields an empty list with assignmentAlreadyExists. For replace/correct the relationship **must not block lookup**: require an active relationship, evaluate alternative qualified/certified assessors for the exact assessment, and exclude the current assessor. No active relationship gives an empty list with noActiveAssignment. Other known blockers (withdrawn, cancelled, completed by default, missing data) give an empty list with the corresponding unavailableReason. No candidates but no participation blocker gives items=[], totalCount=0, unavailableReason=null; this is a normal empty state, not permission to assign arbitrarily. Revision/activeAssignmentId in the response are used for later confirmation.
 
-The current [AssignmentEligibilityService](../src/AssessorAssignment.Domain/Services/AssignmentEligibilityService.cs) treats HasActiveAssignment as AlreadyAssigned; HTTP replacement candidate integration must distinguish the context. It also trusts supplied eligibility flags; a future adapter must resolve assessor existence/exact qualification from source projections. This document does not modify that service.
+The [eligibility service](../src/AssessorAssignment.Domain/Services/AssignmentEligibilityService.cs) evaluates the supplied facts. The application resolves current facts through [scoped HTTP clients](source-apis.md). A new assignment requires an open participation. Replacement and correction check the existing relationship and revision.
 
 Assessor overview is read-only: only certified assessors with at least one currently qualified assessment in the chosen domain appear. qualifiedAssessments contains unique assessment IDs/codes in that domain. activeAssignmentCount counts their active relationships in that domain, including a relationship that has become invalid for another assessment; it does not count ended history or other domains. Assessor eligibility is not exclusive domain ownership. No source-admin edit route is added.
 
@@ -385,7 +387,7 @@ FO-AC11 is outside this PoC contract. No production integration, release workflo
 
 Technical choices proposed for review by both developers: required Idempotency-Key for correlation and durable state/revision duplicate protection; first-occurrence duplicate policy; JSON schemas/codes, action/validity/readiness enums and null rules; one-response unpaged lists/filter/order definitions; dashboard attention counting; fixture user IDs and source-compatible subset. They make parallel implementation concrete without claiming prior stakeholder approval.
 
-Agreed PoC choices still unvalidated for production: simulated authorization; partial per-row processing under open OB-05; configurable Completed experiment under open OB-04; configurable feedback observation window; no minimum assessor/four-eyes constraint pending stakeholder confirmation. Production OOAPI compatibility, source ordering/version policy, hosting and historical command-response storage/automatic batch resumption remain outside this PoC contract. These open implementation/production questions do not prevent reviewing the HTTP shape; they must not be silently treated as resolved by examples.
+Agreed PoC choices still unvalidated for production: simulated authorization; partial per-row processing under open OB-05; domain-level Completed option under open OB-04; configurable feedback observation window; no minimum assessor/four-eyes constraint pending stakeholder confirmation. Production OOAPI compatibility, source ordering/version policy, hosting and historical command-response storage/automatic batch resumption remain outside this PoC contract. These open implementation/production questions do not prevent reviewing the HTTP shape; they must not be silently treated as resolved by examples.
 
 ## 11. Validation and handoff
 
@@ -413,4 +415,4 @@ dotnet test AssessorAssignment.sln --configuration Release --no-build
 
 ### Validation record - 18 December 2026
 
-The checked-in harness preserves the original implementation checks and extends them for the independent review. There are 62 JSON files: 61 HTTP bodies catalogued by 54 exchanges, plus scenarios.json with 30 source records, one qualification revocation and the sequential feedback metadata. All examples are included in the documented command. The solution uses .NET SDK 10.0.405. The reproducible validation passes, the Release build succeeds, and all 57 solution tests pass (0 failed/skipped). The pre-existing xUnit2031 warning remains at DatasetIntegrityTests.cs:129. No endpoint behavior or stakeholder acceptance is claimed.
+**Historical contract review.** For current results see the [verification record](demo/verification.md). The checked-in harness preserves the original implementation checks and extends them for the independent review. There are 62 JSON files: 61 HTTP bodies catalogued by 54 exchanges, plus scenarios.json with 30 source records, one qualification revocation and the sequential feedback metadata. All examples are included in the documented command. The solution uses .NET SDK 10.0.405. The reproducible validation passes, the Release build succeeds, and all 57 solution tests pass (0 failed/skipped). The pre-existing xUnit2031 warning remains at DatasetIntegrityTests.cs:129. No endpoint behavior or stakeholder acceptance is claimed.

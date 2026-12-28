@@ -137,9 +137,23 @@ The current [AssignmentEligibilityService](../src/AssessorAssignment.Domain/Serv
 
 Assessor overview is read-only: only certified assessors with at least one currently qualified assessment in the chosen domain appear. qualifiedAssessments contains unique assessment IDs/codes in that domain. activeAssignmentCount counts their active relationships in that domain, including a relationship that has become invalid for another assessment; it does not count ended history or other domains. Assessor eligibility is not exclusive domain ownership. No source-admin edit route is added.
 
-Dashboard: sessionCount counts scoped sessions; activeAssignmentCount counts all active scoped relationships; validAssignmentCount/missingAssignmentCount sum the complete session counts. attentionSessionCount counts each scoped session once if it has missing assignments, unavailable source data, an invalid active relationship, or a latest failed/unconfirmed transfer. Those categories may overlap and are not added as separate counts. noParticipants alone is not an attention condition. With incomplete data, any metric that cannot be computed reliably is null and sourceInformation=incomplete; do not publish a partial sum as a total. upcomingSessions can still include individually complete, scoped sessions. The examples use an explicitly fixed demo clock, not the machine's current date.
+### Dashboard and session selections
 
-The optional `selection` on `GET /api/sessions` combines with all existing filters using AND. Omit it for all sessions. Supply exactly one of `active` (at least one active relationship), `missing` (known missingAssignmentCount > 0) or `attention` (the same union as attentionSessionCount). Only `selection=attention` adds `attentionReasons: string[]` to each returned session. Codes are `missing`, `unavailable`, `invalid`, `failed` and `unconfirmed`. Multiple reasons can apply. Existing requests and dashboard session objects retain their original shape. See [S01](demo/dashboard.md) for examples and the scope of the transfer check.
+`sessionCount` covers the user's scoped sessions. `activeAssignmentCount` includes all active relationships in that scope, including invalid relationships. `validAssignmentCount` sums valid assignments across all statuses. Each **session** retains its actual progress and gap as defined under Readiness and validity.
+
+Only the **dashboard** `missingAssignmentCount` represents operational workload. It sums known gaps on sessions with **status** `scheduled`, including both scheduled tests and submissions. A withdrawn participation contributes nothing. An invalid relationship leaves a gap for an enrolled participant. Dates only restrict `upcomingSessions`, which uses the first three complete scheduled sessions strictly after `asOf`. The examples use a fixed clock.
+
+| Status | Contribution to workload | Reason for a known positive gap |
+|---|---|---|
+| `scheduled` | Session gap | `missing` |
+| `completed` | 0 | `historicalMissing` for review only. New assignments are blocked. |
+| `cancelled` | 0 | None |
+
+`attentionSessionCount` counts a session once for any combination of the above reasons and independent signals. These include incomplete source facts (`unavailable`), invalid active relationships (`invalid`), failed publication or processing (`failed`) and expired feedback waits (`unconfirmed`). Check transfers at the current participation revision including terminations. An empty session by itself has no attention reason.
+
+Incomplete source information sets `sourceInformation=incomplete` and makes the aggregate valid count null. The dashboard workload is null only if a scheduled gap is unknown. A completed or cancelled session with incomplete facts still contributes zero to workload and one to attention through `unavailable`. Session and active counts stay known. A known empty scope returns zeroes. S01 disables drill-down for unknown metrics and offers retry.
+
+On `GET /api/sessions`, omit `selection` for the regular list or combine one value with all other filters using AND. `active` requires an active relationship, `missing` requires positive operational workload and `attention` uses the full union above. Only the attention selection adds `attentionReasons: string[]` with every applicable reason. Compare the [original dashboard](examples/dashboard-response.json) with [the first session completed](examples/dashboard-completed-response.json), [remaining work](examples/sessions-missing-response.json) and [both attention rows](examples/sessions-attention-response.json). See the [S01 walkthrough](demo/dashboard.md) for the live dataset.
 
 ## 5. Assignment commands and results
 

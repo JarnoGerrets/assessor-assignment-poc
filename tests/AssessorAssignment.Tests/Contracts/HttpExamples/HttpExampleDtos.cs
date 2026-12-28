@@ -14,7 +14,8 @@ enum HttpAssessmentType { Scheduled, Submission }
 enum HttpSessionStatus { Scheduled, Cancelled, Completed }
 enum SourceInformation { Complete, Incomplete }
 enum Readiness { FullyAssigned, PartiallyAssigned, NotAssigned, NoParticipants, Unavailable }
-record Session(Guid SessionId, AssessmentRef Assessment, DomainRef Domain, HttpAssessmentType Type, HttpSessionStatus Status, DateTimeOffset? StartsAt, DateTimeOffset? Deadline, SourceInformation SourceInformation, int? EnrolledParticipantCount, int? ValidAssignmentCount, int? MissingAssignmentCount, Readiness Readiness);
+enum AttentionReason { Missing, HistoricalMissing, Unavailable, Invalid, Failed, Unconfirmed }
+record Session(Guid SessionId, AssessmentRef Assessment, DomainRef Domain, HttpAssessmentType Type, HttpSessionStatus Status, DateTimeOffset? StartsAt, DateTimeOffset? Deadline, SourceInformation SourceInformation, int? EnrolledParticipantCount, int? ValidAssignmentCount, int? MissingAssignmentCount, Readiness Readiness, AttentionReason[]? AttentionReasons = null);
 record SessionsResponse(Session[] Items, int TotalCount, DateTimeOffset AsOf);
 record Assignment(Guid AssignmentId, Guid ParticipationId, AssessorRef Assessor, DateTimeOffset StartedAt, Actor AssignedBy, DateTimeOffset? EndedAt, Actor? EndedBy, string? EndReason);
 enum HttpEnrollmentStatus { Enrolled, Withdrawn }

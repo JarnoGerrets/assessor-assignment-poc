@@ -11,7 +11,8 @@ import { chromium } from '../.artifacts/live-tools/node_modules/playwright-core/
 
 const bus = 'Endpoint=sb://localhost:5673;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;';
 const work = mkdtempSync(join(tmpdir(), 'poc73-'));
-const dashboard = process.argv.includes('--dashboard');
+const standard = process.argv.includes('--dashboard-standard');
+const dashboard = standard || process.argv.includes('--dashboard');
 const output = resolve(dashboard ? '.artifacts/dashboard' : '.artifacts/live');
 mkdirSync(output, { recursive: true });
 const database = (...args) => execFileSync(process.env.PYTHON || 'python',
@@ -480,7 +481,7 @@ async function run() {
   }
   if (dashboard) {
     const { validateDashboard } = await import('./validate_dashboard_browser.mjs');
-    return validateDashboard({ student, assessor, host, wait, open, output,
+    return validateDashboard({ student, assessor, host, wait, open, output, standard, mutate,
       setApi: service => { api = service; } });
   }
   if (process.env.LIVE_ASSESSORS) {

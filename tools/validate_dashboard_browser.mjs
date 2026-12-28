@@ -1,5 +1,6 @@
 // Invoked by validate_live_browser.mjs --dashboard. Uses its isolated schema, browser and hosts.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { resolve, join } from 'node:path';
@@ -14,18 +15,23 @@ const home = async page => {
 
 // The real fixture has at most 29 enrolled per session. Replace one roster only,
 // leaving the other sessions, reverse links and other domains on StudentPublisher.
-async function largeSession(student) {
+async function studentProxy(student, standard) {
   const root = '/api/domains/448cea16-2697-7880-da31-9b05a4d8cd78';
   const list = root + '/sessions';
   const get = async path => (await fetch(student.url + path)).json();
-  const target = (await get(list)).find(s => s.status === 'scheduled' && s.enrolledParticipationIds.length === 29);
+  const source = await get(list);
+  const enrolled = source.filter(s => s.status === 'scheduled').reduce((n, s) => n + s.enrolledParticipationIds.length, 0);
+  assert.equal(enrolled, 85);
+  const target = source.find(s => s.status === 'scheduled' && s.enrolledParticipationIds.length === 29);
   const path = list + '/' + target.sessionId;
-  const template = (await get(path + '/participations')).find(p => p.enrollmentStatus === 'enrolled');
-  const rows = Array.from({ length: 300 }, (_, i) => ({ ...template, participationId: crypto.randomUUID(),
+  const template = standard ? null : (await get(path + '/participations')).find(p => p.enrollmentStatus === 'enrolled');
+  const rows = standard ? [] : Array.from({ length: 300 }, (_, i) => ({ ...template, participationId: crypto.randomUUID(),
     studentId: crypto.randomUUID(), student: { ...template.student, studentNumber: 'S01-' + String(i).padStart(3, '0') } }));
+  if (!standard) assert.equal(enrolled - target.enrolledParticipationIds.length + rows.length, 356);
   const ids = rows.map(r => r.participationId);
   const requests = [];
   let offline = false;
+  const overrides = {};
   const server = createServer(async (req, res) => {
     requests.push(req.url);
     res.setHeader('Content-Type', 'application/json');
@@ -33,8 +39,8 @@ async function largeSession(student) {
     let input = '';
     for await (const chunk of req) input += chunk;
     const send = body => res.end(JSON.stringify(body));
-    if (req.url === path + '/participations') return send(rows);
-    if (req.url === root + '/participations/lookup') {
+    if (!standard && req.url === path + '/participations') return send(rows);
+    if (!standard && req.url === root + '/participations/lookup') {
       const keys = new Set(JSON.parse(input).keys);
       const items = rows.filter(r => keys.has(r.participationId));
       if (items.length === keys.size) return send({ items, notFound: [] });
@@ -45,21 +51,25 @@ async function largeSession(student) {
       headers: { 'Content-Type': 'application/json' }, body: input || undefined });
     res.statusCode = upstream.status;
     const result = await upstream.json();
-    if (req.url === path) result.enrolledParticipationIds = ids;
-    if (req.url === list) result.find(s => s.sessionId === target.sessionId).enrolledParticipationIds = ids;
+    const session = req.url === path ? result : req.url === list ? result.find(s => s.sessionId === target.sessionId) : null;
+    if (session) Object.assign(session, standard ? overrides : { enrolledParticipationIds: ids });
     send(result);
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  return { server, requests, sid: target.sessionId, setOffline(value) { offline = value; } };
+  return { server, requests, overrides, sid: target.sessionId, setOffline(value) { offline = value; } };
 }
 
-async function screenshots(page, output) {
+async function screenshots(page, output, name = 'dashboard') {
   for (const [width, height] of [[1366, 768], [1536, 864], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
-    await page.screenshot({ path: join(output, 'dashboard-' + width + '.png') });
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
-      document.querySelector('.dashboard-upcoming').getBoundingClientRect().bottom <= innerHeight));
+    await page.screenshot({ path: join(output, name + '-' + width + '.png') });
+    assert.ok(await page.evaluate(() => {
+      const panel = document.querySelector('.dashboard-upcoming');
+      const table = document.querySelector('.session-scroll');
+      return document.documentElement.scrollWidth <= innerWidth &&
+        (panel ? panel.getBoundingClientRect().bottom <= innerHeight : table.scrollWidth <= table.clientWidth);
+    }));
   }
   await page.setViewportSize({ width: 1366, height: 768 });
 }
@@ -80,7 +90,7 @@ async function navigation(page) {
     await page.goBack();
   }
   for (const [name, selection, count] of [['sessionCount', '', 6], ['activeAssignmentCount', 'active', 1],
-    ['missingAssignmentCount', 'missing', 5], ['attentionSessionCount', 'attention', 5]]) {
+    ['missingAssignmentCount', 'missing', 4], ['attentionSessionCount', 'attention', 4]]) {
     await page.focus('#metric-' + name);
     await page.keyboard.press('Enter');
     await page.waitForSelector('.session-overview');
@@ -92,7 +102,7 @@ async function navigation(page) {
   await page.fill('#session-search', 'ASM-001');
   await page.selectOption('#session-readiness', 'notAssigned');
   await page.click('.session-filters [type=submit]');
-  await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 2);
+  await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1);
   await page.locator('.session-row-link').first().click();
   await page.waitForSelector('.participant-meta');
   await page.goBack();
@@ -107,8 +117,167 @@ async function navigation(page) {
   console.log('PASS keyboard, cards, S03, back and reset');
 }
 
-export async function validateDashboard({ student, assessor, host, wait, open, output, setApi }) {
-  const fixture = await largeSession(student);
+// The standard run starts with an empty schema, unchanged rosters and no status overrides.
+async function validateStandard({ page, read, post, student, assessor, consumer, fixture, mutate, output, wait, open }) {
+  const expect = (active, missing, attention = 5) =>
+    wait(async () => (await values(page)).join() === [6, active, missing, attention].join());
+  const selection = async key => (await read('sessions?selection=' + key)).items;
+  const historical = async () => {
+    const rows = await selection('attention');
+    assert.equal(rows.length, 5);
+    assert.equal(new Set(rows.map(s => s.sessionId)).size, 5);
+    for (const s of rows) {
+      assert.equal(s.status, 'scheduled');
+      assert.deepEqual(s.attentionReasons, ['missing']);
+    }
+    const past = (await read('sessions')).items.find(s => s.status === 'completed');
+    assert.equal(past.attentionReasons, undefined);
+    assert.deepEqual([past.validAssignmentCount, past.missingAssignmentCount, past.readiness], [0, 29, 'notAssigned']);
+    return past;
+  };
+  await expect(0, 85);
+  await screenshots(page, output, 'standard');
+  const past = await historical();
+  const work = await selection('missing');
+  assert.equal(work.length, 5);
+  assert.ok(work.every(s => s.status === 'scheduled'));
+  assert.ok(work.some(s => s.type === 'submission'));
+  assert.equal(work.reduce((n, s) => n + s.missingAssignmentCount, 0), 85);
+  const target = work.find(s => s.sessionId === fixture.sid);
+  const row = s => 'tr[data-session-id="' + s.sessionId + '"]';
+  const drill = async (card, filter, count) => {
+    await page.focus('#metric-' + card);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.session-overview');
+    assert.equal(await page.inputValue('#session-selection'), filter);
+    assert.equal(await page.locator('tbody tr').count(), count);
+  };
+  await drill('missingAssignmentCount', 'missing', 5);
+  assert.equal(await page.locator(row(past)).count(), 0);
+  await screenshots(page, output, 'missing');
+  await home(page);
+  await drill('attentionSessionCount', 'attention', 5);
+  assert.equal(await page.locator(row(past)).count(), 0);
+  await screenshots(page, output, 'attention');
+  await home(page);
+  await drill('sessionCount', '', 6);
+  assert.match(await page.textContent(row(past)), /Afgerond.*0 van 29 toegewezen/s);
+  await screenshots(page, output, 'all');
+  await home(page);
+  console.log('PASS Technology 6/0/85/5, five scheduled sessions and one historical 0/29');
+
+  const roster = (await read('sessions/' + target.sessionId + '/participations')).items;
+  const [first, second, third] = roster.filter(p => p.enrollmentStatus === 'enrolled');
+  const { participationId } = first;
+  const [a, b] = (await read('participations/' + participationId + '/candidates')).items;
+  const command = async (path, item) => {
+    const result = await post('assignments' + path, { items: [item] });
+    assert.equal(result.summary.processedCount, 1);
+    return result.results[0];
+  };
+  const change = result => ({ participationId: result.participationId, expectedRevision: result.currentRevision,
+    expectedActiveAssignmentId: result.assignmentId, reason: 'Controle werkvoorraad' });
+  const create = p => command('', { participationId: p.participationId, expectedRevision: 0, assessorId: a.assessorId });
+  const created = await create(first);
+  await expect(1, 84);
+  assert.deepEqual(await historical(), past);
+  await command('/terminate', change(created));
+  await expect(0, 85);
+  assert.deepEqual(await historical(), past);
+
+  const enrollment = 'participations/' + participationId + '/enrollment';
+  await page.evaluate(() => Object.defineProperty(document, 'hidden', { value: true, configurable: true }));
+  await mutate(student, enrollment, false);
+  await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+  await expect(0, 84);
+  await mutate(student, enrollment, true);
+  await expect(0, 85);
+  assert.equal((await fetch(consumer.url + '/api/mode/Failure', { method: 'POST' })).status, 200);
+  const failed = await create(second);
+  await expect(1, 84);
+  await wait(async () => (await read('participations/' + second.participationId + '/transfer')).status === 'failed');
+  await drill('attentionSessionCount', 'attention', 5);
+  assert.deepEqual(await page.locator(row(target) + ' .hint').allTextContents(), ['Toewijzingen ontbreken', 'Overdracht mislukt']);
+  await screenshots(page, output, 'multiple');
+  assert.equal((await fetch(consumer.url + '/api/mode/Normal', { method: 'POST' })).status, 200);
+  await command('/replace', { ...change(failed), kind: 'replace', replacementAssessorId: b.assessorId });
+  await page.locator(row(target)).getByText('Overdracht mislukt').waitFor({ state: 'detached' });
+  await home(page);
+  await expect(1, 84);
+  await mutate(assessor, 'assessors/' + b.assessorId + '/qualifications/' + target.assessment.assessmentId, false);
+  await expect(0, 85);
+  console.log('PASS assignment, termination, tab return, withdrawal, re-enrolment, failure, replacement and qualification loss');
+
+  // StudentPublisher lacks a status mutation route. Override only this fact and send the real session event.
+  function changeStatus(status) {
+    fixture.overrides.status = status;
+    const { sessionId, assessment, type, startsAt, deadline } = target;
+    const event = { eventId: crypto.randomUUID(), eventType: 'AssessmentSessionUpserted', schemaVersion: 1,
+      occurredAt: new Date().toISOString(), source: 'StudentPublisher',
+      data: { sessionId, assessmentId: assessment.assessmentId, type, status, startsAt, deadline } };
+    execFileSync('dotnet', ['run', '--file', 'tools/BusProbe.cs', '--', 'send', 'student-events'],
+      { input: JSON.stringify(event) + '\n', windowsHide: true });
+  }
+  async function filteredList(selection) {
+    const list = (await open()).page;
+    await list.selectOption('#session-selection', selection);
+    await list.click('.session-filters [type=submit]');
+    await wait(async () => await list.locator('tbody tr').count() === 5);
+    return list;
+  }
+  const missingList = await filteredList('missing');
+  const attentionList = await filteredList('attention');
+  const checkList = async (list, filter, included) => {
+    await wait(async () => await list.locator('tbody tr').count() === (included ? 5 : 4));
+    assert.equal(await list.inputValue('#session-selection'), filter);
+    assert.equal(await list.locator(row(target)).count(), included ? 1 : 0);
+  };
+  for (const status of ['completed', 'scheduled', 'cancelled', 'scheduled']) {
+    changeStatus(status);
+    const scheduled = status === 'scheduled';
+    await expect(0, scheduled ? 85 : 56, scheduled ? 5 : 4);
+    await checkList(missingList, 'missing', scheduled);
+    await checkList(attentionList, 'attention', scheduled);
+    const reasons = (await selection('attention')).find(s => s.sessionId === target.sessionId)?.attentionReasons;
+    assert.deepEqual(reasons, scheduled ? ['missing'] : undefined);
+  }
+
+  // A partial session can close with a failed transfer. Recovery must clear its last reason live.
+  assert.equal((await fetch(consumer.url + '/api/mode/Failure', { method: 'POST' })).status, 200);
+  const rejected = await create(third);
+  const transfer = 'participations/' + third.participationId + '/transfer';
+  await attentionList.locator(row(target)).getByText('Overdracht mislukt').waitFor();
+  changeStatus('completed');
+  await expect(1, 56, 5);
+  await checkList(missingList, 'missing', false);
+  await checkList(attentionList, 'attention', true);
+  await wait(async () => await attentionList.locator(row(target) + ' .hint').count() === 1);
+  assert.deepEqual(await attentionList.locator(row(target) + ' .hint').allTextContents(), ['Overdracht mislukt']);
+  assert.match(await attentionList.textContent(row(target)), /Afgerond.*1 van 29 toegewezen/s);
+  await screenshots(attentionList, output, 'completed-failure');
+  assert.equal((await fetch(consumer.url + '/api/mode/Normal', { method: 'POST' })).status, 200);
+  await post(transfer + '/retry', { originalEventId: rejected.transfer.eventId, expectedRevision: rejected.currentRevision });
+  await wait(async () => (await read(transfer)).status === 'confirmed');
+  await expect(1, 56, 4);
+  await checkList(attentionList, 'attention', false);
+  const recovered = (await read('sessions')).items.find(s => s.sessionId === target.sessionId);
+  assert.deepEqual([recovered.status, recovered.validAssignmentCount, recovered.missingAssignmentCount], ['completed', 1, 28]);
+  console.log('PASS completed transfer failure and recovery, progress retained at 1/29');
+  await command('/terminate', change(rejected));
+  await expect(0, 56, 4);
+  Object.assign(fixture.overrides, { status: 'scheduled', startsAt: null, deadline: null });
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await page.waitForSelector('.metric-unknown');
+  assert.equal(await page.locator('[data-metric=missingAssignmentCount][href]').count(), 0);
+  await screenshots(page, output, 'unknown');
+  await drill('attentionSessionCount', 'attention', 5);
+  await page.locator(row(target)).getByText('Broninformatie ontbreekt').waitFor();
+  await screenshots(page, output, 'unavailable');
+  console.log('PASS live session transitions, filtered S02 and incomplete source data');
+}
+
+export async function validateDashboard({ student, assessor, host, wait, open, output, setApi, standard, mutate }) {
+  const fixture = await studentProxy(student, standard);
   try {
     const consumer = await host('mocks/AssessmentConsumer', []);
     const api = await host('src/AssessorAssignment.Api', [
@@ -129,7 +298,12 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     const a = await open(false, false, true);
     await sleep(900);
     const page = a.page;
-    assert.deepEqual(await values(page), ['6', '0', '385', '6']);
+    const headers = { 'X-Demo-User-Id': await page.inputValue('#user') };
+    if (standard) {
+      await validateStandard({ page, read, post, student, assessor, consumer, fixture, mutate, output, wait, open });
+      return;
+    }
+    assert.deepEqual(await values(page), ['6', '0', '356', '5']);
     console.log('Initial', { ms: a.stats.initialMs, gets: a.stats.reads, ...counters() });
     const b = await open();
     const c = await open(true, false, true);
@@ -142,25 +316,30 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     for (const { stats } of [a, b, c]) { stats.changes.length = stats.reads.length = 0; }
     const start = counters();
     const timing = performance.now();
+    const posts = [];
+    b.page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith('/api/')) posts.push(request.url());
+    });
     const response = b.page.waitForResponse(r => r.url().endsWith('/api/assignments'), { timeout: 90000 });
     await b.page.click('dialog [type=submit]');
     const result = await (await response).json();
     assert.equal(result.summary.processedCount, 300);
     const postMs = Math.round(performance.now() - timing);
-    await wait(async () => (await values(page)).join() === '6,300,85,5', 60000);
+    await wait(async () => (await values(page)).join() === '6,300,56,4', 60000);
     const updatedMs = Math.round(performance.now() - timing);
     await wait(() => api.child.log.split('Completed assignment-feedback message').length === 301, 120000);
     const confirmedMs = Math.round(performance.now() - timing);
     await sleep(3600);
     assert.equal((await (await fetch(consumer.url + '/api/state')).json()).activeAssignments, 300);
-    assert.deepEqual(await values(page), ['6', '300', '85', '5']);
+    assert.deepEqual(await values(page), ['6', '300', '56', '4']);
     assert.ok(a.stats.changes.length > 0 && a.stats.reads.length <= a.stats.changes.length);
     assert.ok(a.stats.reads.every(path => path === '/api/dashboard'));
     assert.equal(c.stats.changes.length + c.stats.reads.length, 0);
-    console.log('Bulk', { postMs, updatedMs, confirmedMs, ...delta(start), browsers:
+    assert.deepEqual(posts, [api.url + '/api/assignments']);
+    console.log('Bulk', { posts: posts.length, postMs, updatedMs, confirmedMs, ...delta(start), browsers:
       [a, b, c].map(({ stats }) => ({ frames: stats.changes.length, gets: stats.reads.length })) });
 
-    const headers = { 'X-Demo-User-Id': await page.inputValue('#user') };
+    // Compare the separate dashboard read with the bulk-window totals.
     async function read(path) {
       const res = await fetch(api.url + '/api/' + path, { headers });
       assert.equal(res.status, 200);
@@ -174,6 +353,13 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     assert.equal(snapshot.validAssignmentCount, 300);
     const roster = await read('sessions/' + fixture.sid + '/participations');
     assert.equal(roster.items.filter(r => r.transfer.status === 'confirmed').length, 300);
+    const missing = await read('sessions?selection=missing');
+    assert.equal(missing.totalCount, 4);
+    assert.ok(missing.items.every(s => s.status === 'scheduled'));
+    assert.equal(missing.items.reduce((n, s) => n + s.missingAssignmentCount, 0), 56);
+    const flagged = await read('sessions?selection=attention');
+    assert.equal(flagged.totalCount, 4);
+    assert.deepEqual(flagged.items, missing.items.map(s => ({ ...s, attentionReasons: ['missing'] })));
     await navigation(page);
 
     // Exercise genuine disconnect/reconnect and recovery from unavailable student data.
@@ -188,7 +374,7 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     fixture.setOffline(false);
     await page.click('.dashboard button');
     await page.waitForSelector('.dashboard-metrics');
-    assert.deepEqual(await values(page), ['6', '300', '85', '5']);
+    assert.deepEqual(await values(page), ['6', '300', '56', '4']);
 
     async function post(path, body) {
       const response = await fetch(api.url + '/api/' + path, { method: 'POST', body: JSON.stringify(body),
@@ -213,17 +399,18 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     await assign(small[0], 6);
     await assign(small[1], 8);
     await wait(() => api.child.log.split('Completed assignment-feedback message').length === 315, 60000);
+    await wait(async () => (await values(page)).join() === '6,314,42,4');
     await mode('Failure');
     const id = await assign(small[1], 1);
     const transfer = 'participations/' + id + '/transfer';
     await wait(async () => (await read(transfer)).status === 'failed');
-    await wait(async () => (await values(page)).join() === '6,315,70,5');
+    await wait(async () => (await values(page)).join() === '6,315,41,4');
     const failure = await read(transfer);
     const retry = () => post(transfer + '/retry', { originalEventId: failure.eventId, expectedRevision: 1 });
     await mode('Silent');
     await retry();
+    await expectAttention(3);
     await expectAttention(4);
-    await expectAttention(5);
     assert.equal((await read(transfer)).status, 'unconfirmed');
     await page.click('#metric-attentionSessionCount');
     await page.getByText('Bevestiging uitgebleven').waitFor();
@@ -231,8 +418,9 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     await mode('Normal');
     await retry();
     await wait(async () => (await read(transfer)).status === 'confirmed');
-    await expectAttention(4);
+    await expectAttention(3);
     await sleep(1500);
+    assert.deepEqual(await values(page), ['6', '315', '41', '3']);
     await screenshots(page, output);
     console.log('PASS resolutions, failed, silent, timeout and recovered transfer on a fully assigned session');
 
@@ -276,6 +464,7 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
     await page.getByText('Niet beschikbaar', { exact: true }).waitFor();
     assert.equal(await metric(page, 'sessionCount').textContent(), '6');
+    assert.equal(await page.locator('[data-metric=missingAssignmentCount][href]').count(), 0);
     await page.route('**/api/dashboard', route => route.fulfill({ status: 500,
       json: { message: 'INTERNAL_DIAGNOSTICS' } }), { times: 1 });
     await page.click('.dashboard button');

@@ -2,6 +2,8 @@
 
 The central .NET 10 API owns assessor assignments, history, revisions, audit and the transactional outbox. The two mock systems own external facts. The browser uses the central API. All example data is synthetic.
 
+[D06 · Follow an assignment through the local Service Bus](docs/demo/exchange.md) shows confirmation, rejection, missing feedback, controlled retry and automatic termination. Run the two-pass check or follow the steps in the browser.
+
 ```mermaid
 flowchart LR
     UI[Browser] -->|HTTP| API[Central API]

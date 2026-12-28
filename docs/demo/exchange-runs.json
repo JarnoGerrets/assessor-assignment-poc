@@ -1,0 +1,463 @@
+{
+  "commit": "a9a5e2f7a66dd072c5e90c1f0d7e5b0bee820ab8",
+  "runs": [
+    {
+      "chromium": "160.0.8195.44",
+      "steps": [
+        {
+          "label": "A",
+          "participationId": "898fb7cc-de2e-fa9b-a537-eadb13e93cd3",
+          "sessionId": "237d0400-a552-528f-c5c3-b0015773b838",
+          "assessmentId": "20a56a22-9105-ff63-e556-241ad95daf46",
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "516405a4-47b6-455a-bd3f-6e321e47738c",
+          "revision": 1,
+          "auditId": "5e9c57d1-42f3-4086-aebd-57f361d05216",
+          "eventId": "9bb805b6-3882-4e7b-bed3-82b927082bc8",
+          "feedbackId": "9b2efd7e-9071-4265-a153-db3d77603f36",
+          "status": "confirmed",
+          "result": "Processed",
+          "screen": "Bevestigd",
+          "startUtc": "2026-12-24T13:07:14.157Z",
+          "ms": {
+            "published": 532,
+            "handled": 765,
+            "feedback": 949,
+            "visible": 2149
+          }
+        },
+        {
+          "label": "B",
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "sessionId": "a84bdec6-4d71-0327-872f-1dfbfdd0fe4e",
+          "assessmentId": "da57e677-3f09-6d36-1a16-a025c1a3eb45",
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "2d250abe-58f0-43f0-85bf-e636fe78f930",
+          "revision": 1,
+          "auditId": "471e28bb-29f2-48c4-9ace-17d5c16b0b39",
+          "eventId": "8874dbc7-b130-4518-9bcf-7543be9ef5ec",
+          "feedbackId": "9bd373ec-1180-44e8-b60b-d7f7ebc7c001",
+          "status": "failed",
+          "result": "Failed",
+          "screen": "Verwerking mislukt",
+          "startUtc": "2026-12-24T13:07:18.666Z",
+          "ms": {
+            "published": 37,
+            "handled": 52,
+            "feedback": 95,
+            "visible": 1353
+          }
+        },
+        {
+          "label": "B-recovered",
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "sessionId": "a84bdec6-4d71-0327-872f-1dfbfdd0fe4e",
+          "assessmentId": "da57e677-3f09-6d36-1a16-a025c1a3eb45",
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "2d250abe-58f0-43f0-85bf-e636fe78f930",
+          "revision": 1,
+          "auditId": "471e28bb-29f2-48c4-9ace-17d5c16b0b39",
+          "eventId": "8874dbc7-b130-4518-9bcf-7543be9ef5ec",
+          "feedbackId": "db5cc974-4f55-4866-9a1b-55095c1c8cad",
+          "status": "confirmed",
+          "result": "Processed",
+          "screen": "Bevestigd",
+          "startUtc": "2026-12-24T13:07:21.837Z",
+          "ms": {
+            "published": 28,
+            "handled": 46,
+            "feedback": 78,
+            "visible": 1329
+          }
+        },
+        {
+          "label": "C",
+          "participationId": "18f27933-f57a-c7d2-3120-cac3d1082eeb",
+          "sessionId": "237d0400-a552-528f-c5c3-b0015773b838",
+          "assessmentId": "20a56a22-9105-ff63-e556-241ad95daf46",
+          "studentId": "857a36db-d58f-0f46-2d27-93a7982179c4",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "36f03255-cff7-4f7d-a918-ac38ec811d76",
+          "revision": 1,
+          "auditId": "71fe2711-e085-4144-8d2d-52ef31223e7f",
+          "eventId": "49a3744c-db9e-4ef9-b658-6c04e18ba335",
+          "status": "unconfirmed",
+          "result": "Unconfirmed",
+          "screen": "Bevestiging uitgebleven",
+          "startUtc": "2026-12-24T13:07:25.283Z",
+          "ms": {
+            "published": 37,
+            "handled": 53,
+            "feedback": null,
+            "visible": 5474
+          }
+        },
+        {
+          "label": "C-recovered",
+          "participationId": "18f27933-f57a-c7d2-3120-cac3d1082eeb",
+          "sessionId": "237d0400-a552-528f-c5c3-b0015773b838",
+          "assessmentId": "20a56a22-9105-ff63-e556-241ad95daf46",
+          "studentId": "857a36db-d58f-0f46-2d27-93a7982179c4",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "36f03255-cff7-4f7d-a918-ac38ec811d76",
+          "revision": 1,
+          "auditId": "71fe2711-e085-4144-8d2d-52ef31223e7f",
+          "eventId": "49a3744c-db9e-4ef9-b658-6c04e18ba335",
+          "feedbackId": "a3e67869-0979-49ac-b1a2-bc00666a1445",
+          "status": "confirmed",
+          "result": "Ignored",
+          "screen": "Bevestigd",
+          "startUtc": "2026-12-24T13:07:32.386Z",
+          "ms": {
+            "published": 30,
+            "handled": 43,
+            "feedback": 72,
+            "visible": 1322
+          }
+        },
+        {
+          "label": "D",
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "sessionId": "a84bdec6-4d71-0327-872f-1dfbfdd0fe4e",
+          "assessmentId": "da57e677-3f09-6d36-1a16-a025c1a3eb45",
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "2d250abe-58f0-43f0-85bf-e636fe78f930",
+          "revision": 2,
+          "auditId": "ac04d8d9-7cb8-42b8-8509-b269fa1cecc1",
+          "eventId": "4d210e11-1cc4-472f-a2a5-03a07418d852",
+          "sourceEventId": "8fe7c9c8-e57b-4ea7-a503-31fb7de8787c",
+          "reason": "Participation withdrawn",
+          "feedbackId": "2036693e-fa00-4f24-a408-7175f9b05879",
+          "status": "confirmed",
+          "result": "Processed",
+          "screen": "Bevestigd",
+          "startUtc": "2026-12-24T13:07:39.348Z",
+          "ms": {
+            "published": 46,
+            "handled": 63,
+            "feedback": 92,
+            "visible": 1428
+          }
+        },
+        {
+          "label": "E-start",
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "sessionId": "a84bdec6-4d71-0327-872f-1dfbfdd0fe4e",
+          "assessmentId": "da57e677-3f09-6d36-1a16-a025c1a3eb45",
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "903728ba-de84-4721-9360-4681b0f738ae",
+          "revision": 3,
+          "auditId": "661e32bc-89b8-4d70-adae-d88ad4825493",
+          "eventId": "23a67438-2b3f-4393-87b6-20fc9620db5e",
+          "feedbackId": "b6b99fc1-02f7-4622-a4a7-bbda011eb0bb",
+          "status": "confirmed",
+          "result": "Processed",
+          "screen": "Bevestigd",
+          "startUtc": "2026-12-24T13:07:44.252Z",
+          "ms": {
+            "published": 35,
+            "handled": 47,
+            "feedback": 83,
+            "visible": 1360
+          }
+        },
+        {
+          "label": "E",
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "sessionId": "a84bdec6-4d71-0327-872f-1dfbfdd0fe4e",
+          "assessmentId": "da57e677-3f09-6d36-1a16-a025c1a3eb45",
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "903728ba-de84-4721-9360-4681b0f738ae",
+          "revision": 4,
+          "auditId": "6f8c83e1-3bf1-4906-b6f6-8877935186c8",
+          "eventId": "1820ebce-35cd-4395-a024-60a5c621f431",
+          "sourceEventId": "9cfedcb1-e092-42a2-a8f1-32ac14666204",
+          "reason": "Assessment qualification revoked",
+          "feedbackId": "f5097160-975b-478e-a646-17829a82c803",
+          "status": "confirmed",
+          "result": "Processed",
+          "screen": "Bevestigd",
+          "startUtc": "2026-12-24T13:07:51.048Z",
+          "ms": {
+            "published": 47,
+            "handled": 65,
+            "feedback": 107,
+            "visible": 1440
+          }
+        }
+      ],
+      "sources": [
+        {
+          "label": "D",
+          "enabled": false,
+          "eventId": "8fe7c9c8-e57b-4ea7-a503-31fb7de8787c",
+          "eventType": "ParticipationUpserted"
+        },
+        {
+          "label": "D",
+          "enabled": true,
+          "eventId": "57621294-a5c2-40b9-a68b-303f86cd832e",
+          "eventType": "ParticipationUpserted"
+        },
+        {
+          "label": "E",
+          "enabled": false,
+          "eventId": "9cfedcb1-e092-42a2-a8f1-32ac14666204",
+          "eventType": "AssessorQualificationUpserted"
+        },
+        {
+          "label": "E",
+          "enabled": true,
+          "eventId": "4ec5d305-a8ae-40f3-bc06-dac641a32348",
+          "eventType": "AssessorQualificationUpserted"
+        }
+      ],
+      "counts": {
+        "received": 8,
+        "processed": 6,
+        "failed": 1,
+        "ignored": 1,
+        "activeAssignments": 2,
+        "assignments": 4,
+        "audits": 6,
+        "messages": 6,
+        "receipts": 7
+      }
+    },
+    {
+      "chromium": "160.0.8195.44",
+      "steps": [
+        {
+          "label": "A",
+          "participationId": "898fb7cc-de2e-fa9b-a537-eadb13e93cd3",
+          "sessionId": "237d0400-a552-528f-c5c3-b0015773b838",
+          "assessmentId": "20a56a22-9105-ff63-e556-241ad95daf46",
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "cc3a88ab-3531-46d0-be61-6b35a63b91ac",
+          "revision": 1,
+          "auditId": "ad4b4a5a-81d0-4e0d-b130-0cb42b8aa01a",
+          "eventId": "b267cee0-362d-4ec2-9fa1-1f5f014e945a",
+          "feedbackId": "51e1a898-df4d-4410-a911-c1067892a2e3",
+          "status": "confirmed",
+          "result": "Processed",
+          "screen": "Bevestigd",
+          "startUtc": "2026-12-24T13:08:13.973Z",
+          "ms": {
+            "published": 420,
+            "handled": 468,
+            "feedback": 632,
+            "visible": 1685
+          }
+        },
+        {
+          "label": "B",
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "sessionId": "a84bdec6-4d71-0327-872f-1dfbfdd0fe4e",
+          "assessmentId": "da57e677-3f09-6d36-1a16-a025c1a3eb45",
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "1e44dd8e-6d28-4cce-916a-12545bd80fa2",
+          "revision": 1,
+          "auditId": "3c6acd56-dd4c-44e6-92a0-8ac6634cd4f8",
+          "eventId": "f056a2c7-f59f-421b-bba2-641c13aaac11",
+          "feedbackId": "b5cb02a7-301f-479e-8d53-3bf4de8ae871",
+          "status": "failed",
+          "result": "Failed",
+          "screen": "Verwerking mislukt",
+          "startUtc": "2026-12-24T13:08:18.618Z",
+          "ms": {
+            "published": 34,
+            "handled": 56,
+            "feedback": 98,
+            "visible": 1364
+          }
+        },
+        {
+          "label": "B-recovered",
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "sessionId": "a84bdec6-4d71-0327-872f-1dfbfdd0fe4e",
+          "assessmentId": "da57e677-3f09-6d36-1a16-a025c1a3eb45",
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "1e44dd8e-6d28-4cce-916a-12545bd80fa2",
+          "revision": 1,
+          "auditId": "3c6acd56-dd4c-44e6-92a0-8ac6634cd4f8",
+          "eventId": "f056a2c7-f59f-421b-bba2-641c13aaac11",
+          "feedbackId": "5fb1fb4c-5acd-4b51-b0f2-18446907fe4d",
+          "status": "confirmed",
+          "result": "Processed",
+          "screen": "Bevestigd",
+          "startUtc": "2026-12-24T13:08:21.657Z",
+          "ms": {
+            "published": 42,
+            "handled": 57,
+            "feedback": 93,
+            "visible": 1315
+          }
+        },
+        {
+          "label": "C",
+          "participationId": "18f27933-f57a-c7d2-3120-cac3d1082eeb",
+          "sessionId": "237d0400-a552-528f-c5c3-b0015773b838",
+          "assessmentId": "20a56a22-9105-ff63-e556-241ad95daf46",
+          "studentId": "857a36db-d58f-0f46-2d27-93a7982179c4",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "661b1d54-9efb-417c-8521-01a189669e77",
+          "revision": 1,
+          "auditId": "f1cb01e1-b803-4620-9c95-12376ff32740",
+          "eventId": "f27bdadc-136c-4ff9-bd2a-92219f0d5d95",
+          "status": "unconfirmed",
+          "result": "Unconfirmed",
+          "screen": "Bevestiging uitgebleven",
+          "startUtc": "2026-12-24T13:08:25.319Z",
+          "ms": {
+            "published": 26,
+            "handled": 44,
+            "feedback": null,
+            "visible": 4962
+          }
+        },
+        {
+          "label": "C-recovered",
+          "participationId": "18f27933-f57a-c7d2-3120-cac3d1082eeb",
+          "sessionId": "237d0400-a552-528f-c5c3-b0015773b838",
+          "assessmentId": "20a56a22-9105-ff63-e556-241ad95daf46",
+          "studentId": "857a36db-d58f-0f46-2d27-93a7982179c4",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "661b1d54-9efb-417c-8521-01a189669e77",
+          "revision": 1,
+          "auditId": "f1cb01e1-b803-4620-9c95-12376ff32740",
+          "eventId": "f27bdadc-136c-4ff9-bd2a-92219f0d5d95",
+          "feedbackId": "38585605-afd3-403b-95d3-19ed20870e03",
+          "status": "confirmed",
+          "result": "Ignored",
+          "screen": "Bevestigd",
+          "startUtc": "2026-12-24T13:08:31.544Z",
+          "ms": {
+            "published": 24,
+            "handled": 34,
+            "feedback": 70,
+            "visible": 1310
+          }
+        },
+        {
+          "label": "D",
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "sessionId": "a84bdec6-4d71-0327-872f-1dfbfdd0fe4e",
+          "assessmentId": "da57e677-3f09-6d36-1a16-a025c1a3eb45",
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "1e44dd8e-6d28-4cce-916a-12545bd80fa2",
+          "revision": 2,
+          "auditId": "fbde9433-347b-4909-a391-57311e8c5667",
+          "eventId": "82eaea6c-f645-4cc0-a8ef-99dda5e3a95a",
+          "sourceEventId": "5eebb666-ddd0-42e2-a6af-94eaff166404",
+          "reason": "Participation withdrawn",
+          "feedbackId": "84620ee9-de26-4ce3-9b27-9c6e6fac2a2a",
+          "status": "confirmed",
+          "result": "Processed",
+          "screen": "Bevestigd",
+          "startUtc": "2026-12-24T13:08:38.113Z",
+          "ms": {
+            "published": 46,
+            "handled": 67,
+            "feedback": 108,
+            "visible": 1430
+          }
+        },
+        {
+          "label": "E-start",
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "sessionId": "a84bdec6-4d71-0327-872f-1dfbfdd0fe4e",
+          "assessmentId": "da57e677-3f09-6d36-1a16-a025c1a3eb45",
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "b73a3ce6-9660-4b47-a957-aa10b9e15b04",
+          "revision": 3,
+          "auditId": "01e5585c-1975-42e4-b88d-7ca4d196ed8a",
+          "eventId": "1200c04c-2dc2-4cd8-b5de-69b4aead20cf",
+          "feedbackId": "0f89dba5-235a-480c-9ec0-8ced2b9fdb4b",
+          "status": "confirmed",
+          "result": "Processed",
+          "screen": "Bevestigd",
+          "startUtc": "2026-12-24T13:08:42.618Z",
+          "ms": {
+            "published": 32,
+            "handled": 42,
+            "feedback": 66,
+            "visible": 1369
+          }
+        },
+        {
+          "label": "E",
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "sessionId": "a84bdec6-4d71-0327-872f-1dfbfdd0fe4e",
+          "assessmentId": "da57e677-3f09-6d36-1a16-a025c1a3eb45",
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "assignment": "b73a3ce6-9660-4b47-a957-aa10b9e15b04",
+          "revision": 4,
+          "auditId": "7e3c7082-68f7-4c57-81ac-c59855ed5d03",
+          "eventId": "8dc3bde1-b7e6-4cde-b686-b1e08b0e738e",
+          "sourceEventId": "f7e1cf23-3517-413b-b117-d52ece6937a6",
+          "reason": "Assessment qualification revoked",
+          "feedbackId": "ae35c07d-f68e-4d47-86b1-1442c5941c50",
+          "status": "confirmed",
+          "result": "Processed",
+          "screen": "Bevestigd",
+          "startUtc": "2026-12-24T13:08:48.625Z",
+          "ms": {
+            "published": 27,
+            "handled": 37,
+            "feedback": 66,
+            "visible": 1384
+          }
+        }
+      ],
+      "sources": [
+        {
+          "label": "D",
+          "enabled": false,
+          "eventId": "5eebb666-ddd0-42e2-a6af-94eaff166404",
+          "eventType": "ParticipationUpserted"
+        },
+        {
+          "label": "D",
+          "enabled": true,
+          "eventId": "0f6fc1a8-4b1a-4794-a64f-8fab914ffe4e",
+          "eventType": "ParticipationUpserted"
+        },
+        {
+          "label": "E",
+          "enabled": false,
+          "eventId": "f7e1cf23-3517-413b-b117-d52ece6937a6",
+          "eventType": "AssessorQualificationUpserted"
+        },
+        {
+          "label": "E",
+          "enabled": true,
+          "eventId": "ff71842c-c2d9-4394-9a4f-7e4ccd7265ad",
+          "eventType": "AssessorQualificationUpserted"
+        }
+      ],
+      "counts": {
+        "received": 8,
+        "processed": 6,
+        "failed": 1,
+        "ignored": 1,
+        "activeAssignments": 2,
+        "assignments": 4,
+        "audits": 6,
+        "messages": 6,
+        "receipts": 7
+      }
+    }
+  ]
+}

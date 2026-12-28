@@ -6,9 +6,9 @@ import { assignmentScope, unknownWorkload } from './bulk-proposal.js';
 import { changeAvailability, openAssignmentChange, openParticipationChange } from './change.js';
 import { backButton, disclosure, emptyState, errorState, loadingState } from './components.js';
 import { filterParticipations } from './client.js';
-import { sessionTime } from './moments.js';
+import { participantRoute, sessionTime } from './moments.js';
 import { loadDetails } from './details.js';
-import { assignmentProgress, enrollmentStatus, statusLabel, validityStatus } from './assignment-status.js';
+import { assignmentProgress, enrollmentStatus, statusLabel, transferProblem, transferStatus, validityStatus } from './assignment-status.js';
 
 const actionLabels = { assign: 'Toewijzen', replace: 'Beoordelaar wijzigen', terminate: 'Beëindigen' };
 const node = (tag, text, className) => {
@@ -182,8 +182,8 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     const fresh = await loadParticipants({ client, context, signal, rosterDetails, exampleTools, initialFilters: filters, initialSelection: ids, interrupted: pendingCommand });
     show(fresh);
     if (focusId) {
-      [...fresh.querySelectorAll('tbody tr')].find(row => row.dataset.participationId === focusId)
-        ?.querySelector('button').focus();
+      const row = [...fresh.querySelectorAll('tbody tr')].find(row => row.dataset.participationId === focusId);
+      (row?.querySelector('button') ?? fresh.querySelector('#participant-issues')).focus();
     }
     return fresh;
   }
@@ -283,6 +283,11 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     assessor.value = previous;
   }
   updateAssessors();
+  const issues = node('input'); issues.type = 'checkbox'; issues.id = 'participant-issues';
+  issues.checked = initialFilters.transferIssues === true;
+  const issueLabel = node('label', 'Alleen overdrachtsproblemen', 'participant-issues');
+  issueLabel.prepend(issues);
+  form.append(issueLabel);
   const reset = node('button', 'Wissen'); reset.type = 'reset'; form.append(reset); container.append(form);
   const toolbar = node('div', undefined, 'participant-toolbar');
   const count = node('p'); count.setAttribute('role', 'status');
@@ -299,7 +304,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   search.value = initialFilters.q || ''; status.value = initialFilters.assignmentFilter || ''; assessor.value = initialFilters.assessorId || '';
   function render() {
     scope.assertCurrent();
-    filters = { q: search.value, assignmentFilter: status.value, assessorId: assessor.value };
+    filters = { q: search.value, assignmentFilter: status.value, assessorId: assessor.value, transferIssues: issues.checked };
     const rows = filterParticipations(items, filters);
     const hidden = selection.hidden(rows);
     const selectedCount = selection.selected.size;
@@ -331,8 +336,22 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       buttons.append(button);
     }
     explanation.textContent = selected.length ? [...reasons].join(' ') : '';
-    if (!items.length) { results.replaceChildren(emptyState('Geen deelnemers', 'Voor dit toetsmoment zijn geen deelnemers ontvangen.')); return; }
-    if (!rows.length) { results.replaceChildren(emptyState('Geen deelnemers gevonden', 'Pas de zoekopdracht of filters aan, of kies Wissen.')); return; }
+    const total = node('p', `${rows.length} van ${items.length} deelnemers`, 'session-footer');
+    total.setAttribute('role', 'status');
+    if (!rows.length) {
+      const resolved = issues.checked && !items.some(transferProblem);
+      const empty = resolved ? emptyState('Geen overdrachtsproblemen', 'Er zijn voor dit toetsmoment geen overdrachtsproblemen bekend.')
+        : !items.length ? emptyState('Geen deelnemers', 'Voor dit toetsmoment zijn geen deelnemers ontvangen.')
+        : emptyState('Geen deelnemers gevonden', 'Pas de zoekopdracht of filters aan, of kies Wissen.');
+      if (resolved) {
+        const showAll = node('button', 'Alle deelnemers tonen');
+        showAll.type = 'button';
+        showAll.onclick = () => form.reset();
+        empty.append(showAll);
+      }
+      results.replaceChildren(empty, total);
+      return;
+    }
     const scroll = node('div', undefined, 'session-scroll'); scroll.tabIndex = 0; scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', 'Deelnemers; horizontaal scrollbaar');
     const table = node('table'); table.append(node('caption', 'Deelnemers en actuele toewijzingen', 'sr'));
     const head = node('thead'); const headers = node('tr');
@@ -369,7 +388,15 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
           if (!tr.contains(event.target.closest(rowControls))) updateSelection(!selection.selected.has(participationId));
         };
       }
-      cell(checkbox); cell(row.student?.studentNumber ?? 'Onbekend'); cell(row.student?.displayName ?? 'Brongegevens ontbreken'); cell(row.isResit ? 'Herkansing' : 'Nee');
+      const name = node('div', row.student?.displayName ?? 'Brongegevens ontbreken');
+      const problem = transferProblem(row);
+      if (problem) {
+        const label = transferStatus(problem);
+        label.classList.add('participant-transfer');
+        label.prepend(node('span', 'Externe overdracht: ', 'sr'));
+        name.append(label);
+      }
+      cell(checkbox); cell(row.student?.studentNumber ?? 'Onbekend'); cell(name); cell(row.isResit ? 'Herkansing' : 'Nee');
       cell(row.activeAssignment ? row.activeAssignment.assessor?.displayName ?? 'Beoordelaar onbekend' : 'Geen');
       cell(enrollmentStatus(row.enrollmentStatus));
       cell(statusLabel(row.activeAssignment ? 'Toegewezen' : 'Zonder toewijzing'));
@@ -379,11 +406,20 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       cell(details, 'participant-action-cell'); body.append(tr);
     }
     table.append(head, body); scroll.append(table);
-    results.replaceChildren(scroll, node('p', `${rows.length} van ${items.length} deelnemers`, 'session-footer'));
+    results.replaceChildren(scroll, total);
   }
   form.onsubmit = event => { event.preventDefault(); render(); };
   search.oninput = render; status.onchange = render; assessor.onchange = render;
-  form.onreset = event => { event.preventDefault(); search.value = ''; status.value = ''; assessor.value = ''; render(); search.focus(); };
+  issues.onchange = () => {
+    scope.assertCurrent();
+    history.replaceState(history.state, '', participantRoute(sessionId, issues.checked));
+    render();
+  };
+  form.onreset = event => {
+    event.preventDefault();
+    search.value = ''; status.value = ''; assessor.value = ''; issues.checked = false;
+    issues.onchange(); search.focus();
+  };
   const roster = container;
   roster.refreshLive = async () => {
     const pending = client.getParticipations(sessionId);

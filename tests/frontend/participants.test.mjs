@@ -3,12 +3,36 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createClient, createExampleAdapter, createHttpAdapter, filterParticipations } from '../../src/AssessorAssignment.Api/wwwroot/js/client.js';
 import { createContext } from '../../src/AssessorAssignment.Api/wwwroot/js/context.js';
+import { transferProblem, transferLabels } from '../../src/AssessorAssignment.Api/wwwroot/js/assignment-status.js';
 import { actionAvailability, createParticipantSelection, loadParticipants } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
 const fixture = async name => JSON.parse(await readFile(new URL(`../../docs/examples/${name}.json`, import.meta.url)));
 const baseline = await fixture('participations-response');
 const assigned = (await fixture('assignment-preserved-details-response')).participation;
 const users = (await fixture('users-response')).items;
 const mixed = [assigned, ...baseline.items.slice(1)];
+
+test('only current transmission, rejection and timeout problems intersect local roster filters', () => {
+  const { participationId, revision } = assigned;
+  const row = (status, errorCode) => ({ ...assigned, transfer: { participationId, revision, status, errorCode } });
+  const failures = [row('failed', 'publicationFailed'), row('failed', 'externalProcessingFailed'), row('unconfirmed')];
+  assert.deepEqual(failures.map(item => transferLabels[transferProblem(item)]),
+    ['Verzending mislukt', 'Verwerking mislukt', 'Bevestiging uitgebleven']);
+  const others = ['pendingPublication', 'awaitingFeedback', 'confirmed', 'notApplicable', 'superseded', 'unknown']
+    .map(status => row(status));
+  others.push({ ...assigned, transfer: null }, { ...failures[1], revision: revision + 1 },
+    { ...failures[0], participationId: 'other' });
+  const filter = { transferIssues: true, q: 'http-001', assignmentFilter: 'assigned', assessorId: assigned.activeAssignment.assessor.assessorId };
+  assert.deepEqual(filterParticipations([...failures, ...others], filter), failures);
+  for (const other of [{ q: 'other' }, { assignmentFilter: 'withdrawn' }, { assessorId: 'other' }])
+    assert.deepEqual(filterParticipations(failures, { ...filter, ...other }), []);
+  const ended = { ...failures[1], enrollmentStatus: 'withdrawn', activeAssignment: null, availableActions: ['retryTransfer'] };
+  assert.deepEqual(filterParticipations([ended], { transferIssues: true, assignmentFilter: 'withdrawn' }), [ended]);
+  const selection = createParticipantSelection([ended]);
+  selection.toggle(participationId, true);
+  assert.equal(selection.selected.size, 0);
+  assert.equal(actionAvailability([ended], 'details'), '');
+  assert.ok(actionAvailability([ended], 'assign'));
+});
 
 test('participant search matches number/name/current assessor with AND filters and active-relation semantics', () => {
   for (const q of [' http-001 ', 'ADA example', 'alex EXAMPLE']) assert.deepEqual(filterParticipations(mixed, { q }), [assigned]);

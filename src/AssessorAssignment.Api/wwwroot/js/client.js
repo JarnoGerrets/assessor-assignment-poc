@@ -1,12 +1,14 @@
 import { createExampleAssignments } from './example-assignments.js';
+import { transferProblem } from './assignment-status.js';
 
-export function filterParticipations(items, { q = '', assignmentFilter = '', assessorId = '' } = {}) {
+export function filterParticipations(items, { q = '', assignmentFilter = '', assessorId = '', transferIssues = false } = {}) {
   if (assignmentFilter && !['assigned', 'notAssigned', 'withdrawn'].includes(assignmentFilter)) {
     throw new ApiError(400, { code: 'invalidRequest', message: 'Ongeldig deelnemerfilter.' });
   }
   const search = q.trim().toLowerCase();
   return items.filter(row => (!search || [row.student?.studentNumber, row.student?.displayName,
     row.activeAssignment?.assessor?.displayName].some(value => value?.toLowerCase().includes(search))) &&
+    (!transferIssues || transferProblem(row)) &&
     (!assessorId || row.activeAssignment?.assessor?.assessorId === assessorId) &&
     (!assignmentFilter || (assignmentFilter === 'assigned' ? !!row.activeAssignment :
       assignmentFilter === 'withdrawn' ? row.enrollmentStatus === 'withdrawn' :

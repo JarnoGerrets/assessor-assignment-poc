@@ -68,6 +68,83 @@ public sealed partial class AssignmentTests
         await CheckTotals(2, 2, 1, "missing");
     }
 
+    [Theory]
+    [InlineData(0, "notAssigned")]
+    [InlineData(1, "partiallyAssigned")]
+    [InlineData(2, "fullyAssigned")]
+    public async Task Completion_changes_workload_but_preserves_progress(int assigned, string readiness)
+    {
+        Seed();
+        var second = AddParticipant(2);
+        if (assigned > 0)
+        {
+            SetIdempotencyKey();
+            await CreateAssignmentAsync();
+        }
+        if (assigned == 2) await ExecuteBatchAsync("/api/assignments", CreateBatchItem(second));
+        var session = _api.Sources.AssessmentSessions.Single();
+        session.StartsAt = DateTimeOffset.UnixEpoch;
+        await CheckTotals(assigned, assigned, 2 - assigned, assigned < 2 ? ["missing"] : []);
+        session.Status = AssessmentSessionStatus.Completed;
+        await CheckTotals(assigned, assigned, 0, assigned < 2 ? ["historicalMissing"] : []);
+        Assert.Empty(await Selection("missing&status=completed"));
+        var historical = Assert.Single((await _client.GetFromJsonAsync<SessionsResponse>("/api/sessions"))!.Items);
+        Assert.Equal(2 - assigned, historical.MissingAssignmentCount);
+        Assert.Equal(readiness, historical.Readiness);
+        Assert.Null(historical.AttentionReasons);
+        session.Status = AssessmentSessionStatus.Cancelled;
+        await CheckTotals(assigned, assigned, 0);
+    }
+
+    [Fact]
+    public async Task Past_submission_is_work_even_with_incomplete_non_scheduled_sessions()
+    {
+        Seed();
+        var sessions = _api.Sources.AssessmentSessions;
+        var submission = sessions.Single();
+        submission.Type = AssessmentType.Submission;
+        submission.Deadline = DateTimeOffset.UnixEpoch;
+        submission.StartsAt = null;
+        await CheckTotals(0, 0, 1, "missing");
+        Assert.Empty((await Dashboard()).UpcomingSessions);
+        foreach (var status in new[] { AssessmentSessionStatus.Completed, AssessmentSessionStatus.Cancelled })
+        {
+            sessions.Add(new AssessmentSession { SessionId = Guid.NewGuid(), AssessmentId = _assessmentId,
+                Type = AssessmentType.Scheduled, Status = status, StartsAt = null });
+            var result = await Dashboard();
+            Assert.Equal("incomplete", result.SourceInformation);
+            Assert.Null(result.ValidAssignmentCount);
+            Assert.Equal(1, result.MissingAssignmentCount);
+            Assert.Equal(0, result.ActiveAssignmentCount);
+            Assert.Equal(sessions.Count, result.SessionCount);
+            Assert.Equal(sessions.Count, result.AttentionSessionCount);
+            Assert.Equal(submission.SessionId, Assert.Single(await Selection(
+                "missing&type=submission&status=scheduled&q=ict&readiness=notAssigned")).SessionId);
+            Assert.All(await Selection("attention&readiness=unavailable"), s =>
+            {
+                Assert.Null(s.MissingAssignmentCount);
+                Assert.Equal("unavailable", Assert.Single(s.AttentionReasons!));
+            });
+        }
+    }
+
+    [Fact]
+    public async Task Non_scheduled_sessions_keep_independent_transfer_and_validity_reasons()
+    {
+        await CreateActiveAssignmentAsync();
+        var session = _api.Sources.AssessmentSessions.Single();
+        _api.Sources.AssessorQualifications.Single().IsQualified = false;
+        await using var db = _api.CreateContext();
+        (await db.OutboxMessages.SingleAsync()).LastError = "unavailable";
+        await db.SaveChangesAsync();
+        session.Status = AssessmentSessionStatus.Completed;
+        await CheckTotals(1, 0, 0, "historicalMissing", "invalid", "failed");
+        session.Status = AssessmentSessionStatus.Cancelled;
+        await CheckTotals(1, 0, 0, "invalid", "failed");
+        _api.Sources.AssessorQualifications.Clear();
+        await CheckTotals(1, null, 0, "unavailable", "failed");
+    }
+
     [Fact]
     public async Task Dashboard_counts_invalid_and_withdrawn_active_rows_without_ending_them()
     {
@@ -98,6 +175,10 @@ public sealed partial class AssignmentTests
         await CheckTotals(1, 1, 0);
         clock.Now = clock.Now.AddSeconds(60);
         await CheckTotals(1, 1, 0, "unconfirmed");
+        var session = _api.Sources.AssessmentSessions.Single();
+        session.Status = AssessmentSessionStatus.Cancelled;
+        await CheckTotals(1, 1, 0, "unconfirmed");
+        session.Status = AssessmentSessionStatus.Scheduled;
         message.FeedbackReceivedAt = clock.Now;
         message.FeedbackError = "REJECTED";
         await db.SaveChangesAsync();

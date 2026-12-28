@@ -123,8 +123,15 @@ export function createExampleAssignments({ sourceFacts, exampleClock }, users = 
     const canAssign = eligibility(state, session, current ? 'replace' : 'assign').totalCount > 0;
     const availableActions = current ? (canAssign ? ['replace', 'correct', 'terminate'] : ['terminate']) : (canAssign ? ['assign'] : []);
     if (transfer.retryAllowed) availableActions.push('retryTransfer');
-    const assignmentValidity = !current ? 'notAssigned' :
-      (status !== 'enrolled' || assessorError(assessorById.get(current.assessor.assessorId), session.assessmentId) ? 'invalid' : 'valid');
+    let assignmentValidity = 'notAssigned';
+    if (current) {
+      const { assessorId } = current.assessor;
+      const assessor = assessorById.get(assessorId);
+      const qualification = qualifications.find(q => q.assessorId === assessorId && q.assessmentId === session.assessmentId);
+      if (status !== 'enrolled') assignmentValidity = 'invalid';
+      else if (assessor?.isCertified == null || qualification?.isQualified == null) assignmentValidity = 'unavailable';
+      else assignmentValidity = assessor.isCertified && qualification.isQualified ? 'valid' : 'invalid';
+    }
     return { participationId, studentId, sessionId, enrollmentStatus: status, isResit, student: studentById.get(studentId),
       revision, transfer, activeAssignment: current, availableActions, assignmentValidity };
   }
@@ -132,6 +139,12 @@ export function createExampleAssignments({ sourceFacts, exampleClock }, users = 
   function sessionSummary(session, rows) {
     const { domainId, ...assessment } = assessmentFor(session);
     const { sessionId, type, status, startsAt, deadline } = session;
+    const timingKnown = type === 'scheduled' ? startsAt && !deadline : type === 'submission' && deadline && !startsAt;
+    if (!timingKnown || rows.some(row => row.assignmentValidity === 'unavailable')) {
+      return { sessionId, type, status, startsAt, deadline, assessment, domain: domainById.get(domainId),
+        sourceInformation: 'incomplete', enrolledParticipantCount: null, validAssignmentCount: null,
+        missingAssignmentCount: null, readiness: 'unavailable' };
+    }
     const enrolledParticipantCount = rows.filter(row => row.enrollmentStatus === 'enrolled').length;
     const validAssignmentCount = rows.filter(row => row.assignmentValidity === 'valid').length;
     const missingAssignmentCount = enrolledParticipantCount - validAssignmentCount;
@@ -155,14 +168,16 @@ export function createExampleAssignments({ sourceFacts, exampleClock }, users = 
         const rows = sessionRows(session);
         const item = sessionSummary(session, rows);
         const active = rows.filter(r => r.activeAssignment).length;
+        const workload = item.status === 'scheduled' ? item.missingAssignmentCount : 0;
         const reasons = [];
-        if (item.missingAssignmentCount) reasons.push('missing');
+        if (workload > 0) reasons.push('missing');
+        if (item.status === 'completed' && item.missingAssignmentCount > 0) reasons.push('historicalMissing');
         if (item.sourceInformation !== 'complete') reasons.push('unavailable');
         if (rows.some(r => r.assignmentValidity === 'invalid')) reasons.push('invalid');
         for (const status of ['failed', 'unconfirmed']) {
           if (rows.some(r => r.transfer.status === status)) reasons.push(status);
         }
-        return { item, active, reasons };
+        return { item, active, workload, reasons };
       });
   }
 
@@ -264,18 +279,19 @@ export function createExampleAssignments({ sourceFacts, exampleClock }, users = 
       const entries = overview(user);
       if (!entries.length) return null;
       const items = entries.map(e => e.item);
-      const sum = key => items.reduce((total, item) => total + item[key], 0);
-      return { domain: user.domain, asOf: asOf(), sourceInformation: 'complete', sessionCount: items.length,
+      const complete = items.every(item => item.sourceInformation === 'complete');
+      return { domain: user.domain, asOf: asOf(), sourceInformation: complete ? 'complete' : 'incomplete', sessionCount: items.length,
         activeAssignmentCount: entries.reduce((total, e) => total + e.active, 0),
-        validAssignmentCount: sum('validAssignmentCount'), missingAssignmentCount: sum('missingAssignmentCount'),
+        validAssignmentCount: complete ? items.reduce((total, item) => total + item.validAssignmentCount, 0) : null,
+        missingAssignmentCount: entries.some(e => e.workload == null) ? null : entries.reduce((total, e) => total + e.workload, 0),
         attentionSessionCount: entries.filter(e => e.reasons.length).length,
-        upcomingSessions: items.filter(s => s.status === 'scheduled' &&
+        upcomingSessions: items.filter(s => s.status === 'scheduled' && s.sourceInformation === 'complete' &&
           Date.parse(s.type === 'submission' ? s.deadline : s.startsAt) > time).slice(0, 3) };
     },
     sessions(user, selection) {
       const entries = overview(user);
       const items = entries.filter(e => !selection || (selection === 'active' ? e.active :
-        selection === 'missing' ? e.item.missingAssignmentCount : e.reasons.length))
+        selection === 'missing' ? e.workload > 0 : e.reasons.length))
         .map(e => selection === 'attention' ? { ...e.item, attentionReasons: e.reasons } : e.item);
       if (!entries.length && selection) return null;
       return { ...collection(items), asOf: asOf() };

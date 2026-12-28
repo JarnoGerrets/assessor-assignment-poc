@@ -7,6 +7,7 @@ const dateTime = new Intl.DateTimeFormat('nl-NL', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Amsterdam',
 });
 const attentionLabels = {
+  historicalMissing: 'Toewijzingen ontbreken bij dit afgeronde toetsmoment. Nieuw toewijzen is niet meer mogelijk.',
   missing: 'Toewijzingen ontbreken', invalid: 'Ongeldige toewijzing', unavailable: 'Broninformatie ontbreekt',
   failed: 'Overdracht mislukt', unconfirmed: 'Bevestiging uitgebleven',
 };

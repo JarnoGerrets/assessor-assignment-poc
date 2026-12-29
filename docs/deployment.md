@@ -4,7 +4,7 @@ The deployment uses four images built from the same Git commit. The release mani
 
 ## Prepare independent local environments
 
-Use Python 3, OpenSSL, Docker Buildx, and a current Docker Compose v2 with support for `!reset`. Review the [Service Bus Emulator terms](https://learn.microsoft.com/en-us/azure/service-bus-messaging/test-locally-with-service-bus-emulator) and [SQL Server terms](https://www.microsoft.com/en-us/sql-server/sql-server-downloads) before enabling the emulator. From the repository root in PowerShell:
+Use Python 3, the repository's .NET 10 SDK, OpenSSL, Docker Buildx, and a current Docker Compose v2 with support for `!reset`. Review the [Service Bus Emulator terms](https://learn.microsoft.com/en-us/azure/service-bus-messaging/test-locally-with-service-bus-emulator) and [SQL Server terms](https://www.microsoft.com/en-us/sql-server/sql-server-downloads) before enabling the emulator. From the repository root in PowerShell:
 
 ```powershell
 python tools/prepare_rehearsal.py --directory .artifacts/rehearsal-a --project assessor-p49-a --https-port 18491 --broker-port 15691 --broker-health-port 15391 --network 172.30.49.0/24 --accept-emulator-eula
@@ -19,6 +19,7 @@ The application, migration, MariaDB, emulator and rehearsal Compose files isolat
 
 ```powershell
 $release = '.artifacts/release.json'
+dotnet restore tools/DeploymentConfiguration/DeploymentConfiguration.csproj
 python tools/deploy.py build --commit HEAD --release $release
 $a = @('--project','assessor-p49-a','--env-file','.artifacts/rehearsal-a/rehearsal.env',
        '--overlay','infrastructure/compose.mariadb.yml','--overlay','infrastructure/compose.emulator.yml',
@@ -29,6 +30,10 @@ python tools/deploy.py deploy @a --report .artifacts/rehearsal-a/deployed.json
 ```
 
 For the second deployment, use project `assessor-p49-b`, its environment file and CA, and the URL `https://localhost:18492`. Keep the same release manifest. Check that the manifest digests in both reports match. Startup waits for infrastructure, runs the API image's one-shot MariaDB migrator, starts the services, then waits for readiness and runs the functional smoke check against the HTTPS entry point.
+
+Preflight uses the repository's .NET 10 SDK and the same MariaDB, Service Bus, source and hosting validators as the applications. Restore the validator dependencies once so validation can run offline. Preflight checks configuration before starting services or running migrations. Database connectivity, TLS trust and broker authorization require the target infrastructure. Put the database connection, broker connection, assignment passwords and emulator settings in the selected environment file. The deployment command isolates those settings from PowerShell development exports and preserves other intentional shell overrides.
+
+The smoke check uses an independent cleanup deadline after creating an assignment. It terminates through the API only when the current assignment ID and revision match its create response. When the create response is lost, inspect the participation and request ID in the diagnostic before manual recovery. If cleanup or its feedback fails, the diagnostic identifies the assignment and revision alongside the original smoke failure.
 
 Verify backlog and persistence in either project with its certificate:
 

@@ -4,9 +4,8 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 import hashlib
-import ipaddress
 import json
 import os
 from pathlib import Path
@@ -18,13 +17,21 @@ import tarfile
 import tempfile
 import time
 from urllib.error import URLError
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPSHandler, ProxyHandler
 from zipfile import ZipFile
+
+from deployment_smoke import DEFAULT_CLEANUP_TIMEOUT, DEFAULT_TIMEOUT
 
 
 ROOT = Path(__file__).resolve().parents[1]
 INFRA = ROOT / "infrastructure"
+VALIDATOR = ROOT / "tools" / "DeploymentConfiguration" / "DeploymentConfiguration.csproj"
+DEVELOPMENT_EXPORTS = {
+    "CONNECTIONSTRINGS__DEFAULTCONNECTION",
+    "ASSIGNMENT_PASSWORD", "ASSIGNMENT_PORT", "ASSIGNMENT_TEST_PASSWORD", "ASSIGNMENT_TEST_PORT",
+    "SERVICE_BUS_CONNECTION_STRING", "MSSQL_SA_PASSWORD", "ACCEPT_EULA",
+}
 DOCKERFILES = {
     "api": ("API_IMAGE", "src/AssessorAssignment.Api/Dockerfile"),
     "student-publisher": ("STUDENT_IMAGE", "mocks/StudentPublisher/Dockerfile"),
@@ -41,10 +48,10 @@ class DeploymentError(Exception):
     """A redacted, actionable deployment failure."""
 
 
-def command(args, step, *, timeout=60, env=None, capture=True):
+def command(args, step, *, timeout=60, env=None, capture=True, input_text=None):
     try:
         return subprocess.run(
-            args, cwd=ROOT, env=env, check=True, timeout=timeout, text=True,
+            args, cwd=ROOT, env=env, check=True, timeout=timeout, text=True, input=input_text,
             encoding="utf-8", errors="replace", stdout=subprocess.PIPE if capture else None,
             stderr=subprocess.PIPE if capture else None,
         ).stdout
@@ -55,6 +62,12 @@ def command(args, step, *, timeout=60, env=None, capture=True):
     except subprocess.CalledProcessError as error:
         required = re.search(r"required variable ([A-Za-z0-9_.]+)", error.stderr or "")
         hint = f" Configure {required[1]}." if required and step == "Compose configuration" else ""
+        if step == "Application configuration":
+            details = [line for line in (error.stderr or "").splitlines()
+                       if line.startswith("Deployment configuration error: ")]
+            hint = " " + details[0] if details else f" Restore the validator with dotnet restore {VALIDATOR.relative_to(ROOT)}."
+        elif step == "Deployment smoke test" and error.stderr:
+            hint = "\n" + error.stderr.strip()
         raise DeploymentError(f"{step} failed with exit code {error.returncode}.{hint}") from error
 
 
@@ -204,7 +217,8 @@ def compose(args, manifest):
     for path in files:
         base.extend(["--file", str(path.resolve())])
     base.extend(["--profile", "integration", "--profile", "migration"])
-    env = dict(os.environ)
+    # Compose gives shell exports precedence over --env-file. Select these settings in the profile.
+    env = {key: value for key, value in os.environ.items() if key.upper() not in DEVELOPMENT_EXPORTS}
     for service, (variable, _) in DOCKERFILES.items():
         item = manifest["images"][service]
         env[variable] = item["reference"] if args.registry_release else item["image_id"]
@@ -223,79 +237,13 @@ def secure_url(value, setting):
         raise DeploymentError(f"{setting} must be an HTTPS origin without credentials, path, query, or fragment.") from None
 
 
-def require(settings, key, service):
-    if not isinstance(settings.get(key), str) or not settings[key].strip():
-        raise DeploymentError(f"Configure {key} for {service}.")
-    return settings[key]
-
-
-def connection_properties(value, key):
-    # Split semicolons only outside the quoted values accepted by .NET connection strings.
-    field = re.compile(r'''\s*([^;=]+?)\s*=\s*(?:"((?:[^"]|"")*)"|'((?:[^']|'')*)'|([^;]*?))\s*(?:;|$)''')
-    properties = {}
-    offset = 0
-    while value[offset:].strip():
-        match = field.match(value, offset)
-        if not match:
-            raise DeploymentError(f"Correct the syntax of {key}.")
-        option, double, single, plain = match.groups()
-        item = double.replace('""', '"') if double is not None else single.replace("''", "'") if single is not None else plain
-        properties[re.sub(r"\s", "", option.casefold())] = item.strip()
-        offset = match.end()
-    return properties
-
-
-def database_configuration(settings, key, service, require_tls):
-    properties = connection_properties(require(settings, key, service), key)
-    aliases = (
-        ("server", "host", "datasource", "address", "addr", "networkaddress"),
-        ("database", "initialcatalog"),
-        ("userid", "user", "username", "uid"),
-        ("password", "pwd"),
-    )
-    fields = [next((properties[name] for name in options if properties.get(name)), "") for options in aliases]
-    if not all(fields):
-        raise DeploymentError(f"Configure the host, database, user and password in {key}.")
-    if require_tls and properties.get("sslmode", "").casefold() != "verifyfull":
-        raise DeploymentError(f"Configure SslMode=VerifyFull in {key}.")
-    if properties.get("defercertificatevalidation", "false").casefold() != "false":
-        raise DeploymentError(f"Configure DeferCertificateValidation=false in {key}.")
-    port = properties.get("port", "3306")
-    if not port.isdecimal() or not 1 <= int(port) <= 65535:
-        raise DeploymentError(f"Configure a valid port in {key}.")
-    return (*fields[:3], port)
-
-
-def validate_broker(settings, service):
-    connection = (settings.get("SERVICE_BUS_CONNECTION_STRING") or "").strip()
-    namespace = (settings.get("ServiceBus__FullyQualifiedNamespace") or "").strip()
-    identity = (settings.get("ServiceBus__ManagedIdentityClientId") or "").strip()
-    if bool(connection) == bool(namespace):
-        raise DeploymentError(
-            f"Configure exactly one of SERVICE_BUS_CONNECTION_STRING or ServiceBus__FullyQualifiedNamespace for {service}."
-        )
-    if identity and (not namespace or not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", identity)):
-        raise DeploymentError(f"Configure ServiceBus__ManagedIdentityClientId as a client ID with a namespace for {service}.")
-    if namespace and not re.fullmatch(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z0-9-]+", namespace):
-        raise DeploymentError(f"Configure a fully qualified ServiceBus__FullyQualifiedNamespace for {service}.")
-    if connection:
-        properties = connection_properties(connection, "SERVICE_BUS_CONNECTION_STRING")
-        endpoint = properties.get("endpoint", "")
-        key_name = bool(properties.get("sharedaccesskeyname"))
-        key = bool(properties.get("sharedaccesskey"))
-        signature = properties.get("sharedaccesssignature", "")
-        signed = signature.startswith("SharedAccessSignature ")
-        token = parse_qs(signature.removeprefix("SharedAccessSignature "))
-        invalid_signature = bool(signature) and (not signed or not {"sr", "sig", "se", "skn"} <= token.keys()
-                                                 or not token["se"][0].isascii() or not token["se"][0].isdecimal())
-        try:
-            broker = urlsplit(endpoint)
-            valid_port = broker.port is None or 1 <= broker.port <= 65535
-        except ValueError:
-            valid_port = False
-        if (not re.fullmatch(r"sb://[^\s/@:?#]+(?::[0-9]{1,5})?/?", endpoint) or not valid_port
-                or key_name != key or key == signed or invalid_signature):
-            raise DeploymentError(f"Configure a namespace endpoint and one SAS credential in SERVICE_BUS_CONNECTION_STRING for {service}.")
+def validate_application_settings(args, services):
+    environment = {name: services[name].get("environment", {}) for name in (*DOCKERFILES, "migrate")}
+    validator = ["dotnet", "run", "--project", str(VALIDATOR), "--configuration", "Release",
+                 "--no-launch-profile", "--no-restore", "--"]
+    if args.registry_release:
+        validator.append("--registry-release")
+    command(validator, "Application configuration", timeout=120, input_text=json.dumps(environment))
 
 
 def validate_target(args, manifest, config):
@@ -320,55 +268,6 @@ def validate_target(args, manifest, config):
             raise DeploymentError(f"Configure one instance of {service}.")
     if services["migrate"].get("command") != ["migrate"] or services["migrate"].get("entrypoint"):
         raise DeploymentError("Compose must run the image's version-bound migrate command.")
-    api_settings = services["api"].get("environment", {})
-    migration_settings = services["migrate"].get("environment", {})
-    for service, settings in (("api", api_settings), ("migrate", migration_settings)):
-        if require(settings, "ASPNETCORE_ENVIRONMENT", service).casefold() == "development":
-            raise DeploymentError(f"Configure a non-Development ASPNETCORE_ENVIRONMENT for {service}.")
-        tls = (settings.get("Database__RequireTls") or "true").casefold()
-        if tls not in ("true", "false") or args.registry_release and tls != "true":
-            raise DeploymentError(f"Configure Database__RequireTls for {service}. Registry deployments require true.")
-    runtime = database_configuration(api_settings, "ConnectionStrings__DefaultConnection", "api",
-                                     (api_settings.get("Database__RequireTls") or "true").casefold() == "true")
-    migration = database_configuration(migration_settings, "ConnectionStrings__MigrationConnection", "migrate",
-                                       (migration_settings.get("Database__RequireTls") or "true").casefold() == "true")
-    if runtime[:2] != migration[:2] or runtime[3] != migration[3] or runtime[2] == migration[2]:
-        raise DeploymentError("Configure distinct migration and runtime users for the same MariaDB host, port and database.")
-    for name in ("Student", "Assessor"):
-        key = f"Sources__{name}__BaseAddress"
-        try:
-            source = urlsplit(require(api_settings, key, "api"))
-            if source.scheme not in ("http", "https") or not source.hostname or source.username or source.password or source.query or source.fragment:
-                raise ValueError()
-            if source.port is not None and not 1 <= source.port <= 65535:
-                raise ValueError()
-        except ValueError:
-            raise DeploymentError(f"Configure a valid HTTP(S) URL in {key}.") from None
-        key = f"Sources__{name}__TimeoutSeconds"
-        timeout = require(api_settings, key, "api")
-        if not timeout.isdecimal() or not 1 <= int(timeout) <= 300:
-            raise DeploymentError(f"Configure a source timeout of 1–300 seconds in {key}.")
-    timeout = require(api_settings, "AssignmentFeedback__TimeoutSeconds", "api")
-    if not timeout.isdecimal() or not 1 <= int(timeout) <= 2147483647:
-        raise DeploymentError("Configure a positive integer in AssignmentFeedback__TimeoutSeconds.")
-    if (api_settings.get("Demo__TechnologyColleagues") or "false").casefold() not in ("true", "false"):
-        raise DeploymentError("Configure true or false in Demo__TechnologyColleagues.")
-    demo_date = api_settings.get("Demo__ReferenceDate")
-    if demo_date:
-        try:
-            if date.fromisoformat(demo_date).isoformat() != demo_date:
-                raise ValueError()
-        except ValueError:
-            raise DeploymentError("Configure Demo__ReferenceDate as YYYY-MM-DD.") from None
-    for key, address in api_settings.items():
-        if key.startswith("ReverseProxy__KnownProxies__") and address:
-            try:
-                if ipaddress.ip_address(address).is_unspecified:
-                    raise ValueError()
-            except ValueError:
-                raise DeploymentError(f"Configure a specific proxy IP address in {key}.") from None
-    for service in DOCKERFILES:
-        validate_broker(services[service].get("environment", {}), service)
     if args.registry_release and ("mariadb" in services or "servicebus" in services):
         raise DeploymentError("Registry deployments require separately provisioned database and broker infrastructure.")
     return services
@@ -456,6 +355,7 @@ def deploy_or_validate(args):
 
     config = json.loads(compose_command(["config", "--format", "json"], "Compose configuration"))
     services = validate_target(args, manifest, config)
+    validate_application_settings(args, services)
     if not args.registry_release:
         ids = verified_images(args, manifest)
     if args.command == "validate":
@@ -510,7 +410,7 @@ def deploy_or_validate(args):
         smoke = [sys.executable, str(ROOT / "tools" / "deployment_smoke.py"), "--url", scope]
         if args.ca_file:
             smoke.extend(["--ca", str(args.ca_file.resolve())])
-        output = command(smoke, "Deployment smoke test", timeout=240)
+        output = command(smoke, "Deployment smoke test", timeout=DEFAULT_TIMEOUT + DEFAULT_CLEANUP_TIMEOUT + 60)
         print("Deployment smoke test passed.")
         if output:
             print(output.rstrip())

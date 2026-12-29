@@ -30,7 +30,12 @@ export function createContext(page = 'dashboard', sessionId = null) {
     get sessionId() { return sessionId; },
     get sessionFilters() { return sessionFilters; },
     selections,
-    switchUser(nextUser) { sessionFilters = { q: '', readiness: '' }; sessionId = null; transition(nextUser, page); },
+    switchUser(nextUser) {
+      // Initial discovery activates the requested deep link in one transition.
+      if (user) sessionId = null;
+      sessionFilters = { q: '', readiness: '' };
+      transition(nextUser, page);
+    },
     navigate(nextPage, nextSessionId = null) { sessionId = nextSessionId; transition(user, nextPage); },
     subscribe(listener) {
       listeners.add(listener);

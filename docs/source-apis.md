@@ -11,11 +11,11 @@ StudentPublisher owns education, enrolment and student facts. AssessorPublisher 
 From the repository root with .NET 10, run each command in its own PowerShell window. Each server can run alone. No connection string, Docker or setup script is required.
 
 ```powershell
-dotnet run --project .\mocks\StudentPublisher -- serve
+dotnet run --project .\mocks\StudentPublisher --no-launch-profile -- serve --urls=http://127.0.0.1:5181
 ```
 
 ```powershell
-dotnet run --project .\mocks\AssessorPublisher -- serve
+dotnet run --project .\mocks\AssessorPublisher --no-launch-profile -- serve --urls=http://127.0.0.1:5182
 ```
 
 In a third window, check the services and read the first session.
@@ -34,13 +34,14 @@ Invoke-RestMethod "$student/api/domains/$domain/sessions/$($session.sessionId)/p
 Invoke-RestMethod "$assessor/api/domains/$domain/assessments/$($session.assessment.assessmentId)/candidates"
 ```
 
-Stop a server with Ctrl+C. To use different ports, pass `--urls` after `serve` or set `ASPNETCORE_URLS` separately for each process. For example, start the student source with `dotnet run --project .\mocks\StudentPublisher -- serve --urls http://127.0.0.1:5281`. Set the corresponding client address in the **central** PowerShell window before launch.
+Stop a server with Ctrl+C. To use different ports, pass `--urls` after `serve` or set `ASPNETCORE_URLS` separately for each process. For example, start the student source with `dotnet run --project .\mocks\StudentPublisher --no-launch-profile -- serve --urls http://127.0.0.1:5281`. Start the [development database](../README.md#start-from-powershell) first. Set the corresponding client address in the **central** PowerShell window before launch.
 
 ```powershell
 $env:Sources__Student__BaseAddress = 'http://127.0.0.1:5281/'
 $env:Sources__Student__TimeoutSeconds = '10'
 $env:Sources__Assessor__BaseAddress = 'http://127.0.0.1:5182/'
 $env:Sources__Assessor__TimeoutSeconds = '10'
+. .\infrastructure\database.ps1
 dotnet run --project .\src\AssessorAssignment.Api --launch-profile http
 ```
 
@@ -60,6 +61,7 @@ Both hosts serve `GET /health` and `GET /openapi/v1.json`. All business paths be
 | Source | Method | Suffix | Typed client method | Returned facts |
 | --- | --- | --- | --- | --- |
 | Student | GET | (none) | GetDomainAsync | Domain ID and name |
+| Student | GET | `/assessments` | GetAssessmentsAsync | All scoped assessment IDs, codes and names, including assessments without sessions |
 | Student | GET | `/sessions` | GetSessionsAsync | Sessions with domain, assessment ID/code/name, type, status, times and enrolled participation IDs |
 | Student | GET | `/sessions/{sessionId}` | GetSessionAsync | One such session |
 | Student | GET | `/sessions/{sessionId}/participations` | GetParticipantsAsync | Enrolled and withdrawn participants, profiles and resits |

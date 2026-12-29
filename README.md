@@ -885,7 +885,7 @@ $env:CHROME_PATH = "C:\Program Files\Google\Chrome\Application\chrome.exe"
 Run the standalone browser checks.
 
 ```powershell
-node tools/validate_frontend_browser.mjs
+node tools/validate_frontend_browser.mjs --transfer-issues
 node tools/validate_assignment_browser.mjs
 node tools/validate_results_browser.mjs
 ```
@@ -918,6 +918,7 @@ Follow the dedicated reproduction instructions before executing these scenarios.
 | Assignment exchange and processing feedback | [Service Bus walkthrough](docs/demo/exchange.md) |
 | Session presence | [Presence walkthrough](docs/demo/presence.md) |
 | Database concurrency and migration | [Phase 5 validation](docs/phase-5.md) |
+| Transfer issues and targeted recovery | [Transfer issue walkthrough](docs/demo/transfer-issues.md) |
 
 Use isolated infrastructure for repeatable messaging experiments. Existing messages, pending outbox entries and previously stored assignments can influence the results.
 
@@ -1013,6 +1014,7 @@ Draft pull requests can be used when implementation is available but additional 
 - [Shared Message Contracts](docs/message-contracts.md)
 - [Synthetic Demonstration Dataset](docs/synthetic-dataset.md)
 
+
 ## Development Roadmap
 
 ### Completed
@@ -1037,6 +1039,8 @@ Draft pull requests can be used when implementation is available but additional 
 - [x] Implement SignalR live updates and session presence
 - [x] Implement automated functional and integration tests
 - [x] Demonstrate the local end-to-end Service Bus exchange
+- [x] Simplify assignment navigation through assessment sessions
+- [x] Provide targeted filtering and recovery of transfer issues
 
 ### Remaining validation and improvements
 

@@ -1,5 +1,7 @@
 # Phase 3 – source changes and the assignment database
 
+> Historical migration and broker evidence. The current [MariaDB schema](phase-5.md) also stores feedback receipts. Use the [startup guide](../README.md#start-from-powershell) for new runs.
+
 [Issue #72](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/72) completes [#69](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/69) and [#71](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/71) within [PR #70](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/70). See the [diagram and PowerShell startup](../README.md), [targeted mock commands](demo/mutations.md) and [broker test](service-bus-setup.md).
 
 ## Ownership before and after

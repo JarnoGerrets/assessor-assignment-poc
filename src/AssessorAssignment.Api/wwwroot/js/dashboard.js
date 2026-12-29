@@ -1,6 +1,7 @@
 import { assignmentProgress } from './assignment-status.js';
 import { errorState, lineIcon, participantsIconPath } from './components.js';
 import { preserveView } from './live.js';
+import { demoDateLabel } from './demo-date.js';
 
 const cards = [
   ['sessionCount', 'Toetsmomenten', 'toetsmomenten', '', 'M3 6h18v15H3zM7 3v6m10-6v6M3 11h18'],
@@ -33,8 +34,10 @@ function render(context, data, examples, retry) {
   const fragment = document.createDocumentFragment();
   const stamp = new Date(data.asOf);
   const heading = node('div', 'dashboard-heading');
-  heading.append(node('strong', 'dashboard-domain', data.domain.name), node('span', 'hint',
-    examples ? `Demodatum · ${date.format(stamp)} om ${time.format(stamp)}` : `Bijgewerkt om ${time.format(stamp)}`));
+  const timestamp = node('span', 'hint',
+    examples ? `Demodatum · ${date.format(stamp)} om ${time.format(stamp)}` : `Bijgewerkt om ${time.format(stamp)}`);
+  if (data.demoReferenceDate) timestamp.append(' · ', node('span', '', demoDateLabel(data.demoReferenceDate)));
+  heading.append(node('strong', 'dashboard-domain', data.domain.name), timestamp);
   fragment.append(heading);
   const metrics = node('div', 'dashboard-metrics');
   for (const [field, title, unit, selection, path] of cards) {
@@ -113,7 +116,7 @@ export async function loadDashboard({ client, context, signal }) {
       if (data.domain.domainId !== context.user.domain.domainId) throw new Error();
       const content = render(context, data, examples, retry);
       preserveView(root, () => root.replaceChildren(content));
-      if (!examples && data.upcomingSessions.length) {
+      if (!examples && !data.demoReferenceDate && data.upcomingSessions.length) {
         // Use the server clock. Long waits are split locally without making periodic requests.
         const expires = started + instant(data.upcomingSessions[0]) - Date.parse(data.asOf);
         function schedule() {

@@ -6,7 +6,7 @@ Implements [issue #15](https://github.com/JarnoGerrets/assessor-assignment-poc/i
 
 [Session presence](demo/presence.md) shows colleagues in S03 through S07. The same SignalR connection delivers a separate status update to the current screen and open dialog. This feature requires the real API. The walkthrough includes the optional Technology users, lifecycle, screenshots and measurements with 300 participants.
 
-[S01 Dashboard](demo/dashboard.md) is the default screen. `js/dashboard.js` reads the scoped dashboard through the same client as S02, with shared progress indicators, domain changes, SignalR refresh and an explicit example clock. See the [walkthrough](demo/dashboard.md) for measurements and screenshots at 1366, 1536 and 1920 pixels.
+[S01 Dashboard](demo/dashboard.md) is the default screen. `js/dashboard.js` reads the scoped dashboard through the same client as S02, with shared progress indicators, domain changes, SignalR refresh and an explicit example clock. In live mode, the existing S01, S02 and S03 reads carry the optional `demoReferenceDate`. The screens display it as **Demodatum** and S01 skips the calendar expiry timer while the date is set. SignalR, reconnect and tab return still refresh the data. See the [walkthrough](demo/dashboard.md) for measurements and screenshots at 1366, 1536 and 1920 pixels.
 
 [POC-27 transfer feedback and recovery](transfer-feedback-ui.md) describes the current S06 and S08 behaviour, interactive examples, screenshots and measurements. Earlier validation records below refer to their respective development phases.
 
@@ -29,7 +29,7 @@ Open <http://127.0.0.1:8765/?adapter=examples> to enable **example mode**. The y
 When a real API is available, the preview can proxy GET requests on the same origin:
 
 ```powershell
-python tools/preview_frontend.py --api-url http://localhost:5000
+python tools/preview_frontend.py --api-url http://localhost:5140
 ```
 
 Replace the origin with the API's actual listening address. The proxy preserves `X-Demo-User-Id`, HTTP status and JSON errors. Use the API's HTTPS origin if its HTTP listener redirects to HTTPS; local certificate trust must be configured separately. The preview binds only to `127.0.0.1`, exposes the frontend and JSON examples, and does not expose a repository directory listing. Stop it with Ctrl+C. `--port` changes its port. It is an isolated development tool, not production static hosting, authentication or a business endpoint implementation.
@@ -67,6 +67,32 @@ Reviewed at 1366×768, 1536×864 and 1920×1080 with the existing sidebar and no
 
 The dropdown simulates identity. Discovery's `domainId` is display metadata; it is never sent as authorization. Actual scope enforcement belongs to the backend. There is no login, account management or SSO.
 
+## Demo identity per tab (POC-39)
+
+The only stored preference is the selected fictitious user's ID. For example, after selecting Demo Business the tab has this `sessionStorage` entry.
+
+```text
+assessorAssignment.demoUserId = 4ebcf281-dd97-5d80-a700-921b346341bc
+```
+
+The preference belongs to the current origin and tab session and survives F5. A duplicated tab or a tab with an opener can receive an initial copy. Later changes are independent. There is no cross-tab synchronization. The app adds no identity to the page URL and stores no domain, permissions, source records, assignments, filters or selections. Reloading resets the example simulation.
+
+On startup the shell reads the hash and asks the current adapter for users. Only a matching ID can select an object from that response. If the ID is absent, invalid or retired, the first available user becomes the new preference. The selector and page context use that user before any scoped HTTP request, SignalR connection or presence registration. A direct `#toetsmomenten/{sessionId}` starts with that session in one transition. The first HTTP read waits up to 800 ms for live registration and starts immediately if the connection fails. Later reconnects can trigger a catch-up read.
+
+An empty or failed directory response leaves the preference intact and starts no domain activity. Retry after an error uses a fresh directory. If storage access fails, the page still works in memory. A failed write triggers best-effort removal of the stale preference. If the browser also blocks removal, the previous value may remain until storage becomes available. Every load validates it again.
+
+Switching users clears the previous session, filters, selections and dialogs, cancels outstanding requests and replaces the live connection. For an unavailable or out-of-scope session, both adapters show **Dit toetsmoment is niet beschikbaar voor de geselecteerde gebruiker.** Use **Terug naar toetsmomenten** to return to the current user's list. The application never tries another account to open the URL. The server continues to validate the demo header and enforce scope. This preference provides no authentication.
+
+### Reproduce the reload
+
+1. In the [preview](#preview), open `/?adapter=examples#toetsmomenten`, select Demo Business, open HTTP-BUS and press F5. On the central API use `/#toetsmomenten` and open ASM-004. The selector, session ID and roster should still match.
+2. Visit `#dashboard`, `#beoordelaars` and `#toetsmomenten` in the same tab. Open a Technology session link while Business is active to check the neutral message and return link.
+3. Run `node tools/validate_frontend_browser.mjs` with the preview running. Follow the [live test instructions](demo/presence.md#reproduce-the-live-check) for the four-tab scenario, API restarts and measurements.
+
+On the original main revision `943289a`, refreshing a Business session issued three Technology requests and opened the wrong live connection. In the corrected live check the same session loaded in 139 ms, with one unscoped user discovery, one Business roster GET, one socket and one session registration. Both manual entry and reload used three Student calls (including session validation), one Assessor call and three roster queries. The test counts SQL for the participant IDs separately from background processing. Timing varies by environment. During API restarts the server totals can include concurrent reconnects from other tabs.
+
+Reviewed on the standalone branch at 1366×768, 1536×864 and 1920×1080 with the menu from its main revision. See [Business after F5](images/identity-business.png), [restored Bas](images/identity-bas.png), [unavailable session](images/identity-unavailable.png) and [two colleagues](images/identity-colleagues.png).
+
 ## Extension points
 
 | File | Responsibility |
@@ -74,6 +100,7 @@ The dropdown simulates identity. Discovery's `domainId` is display metadata; it 
 | `wwwroot/index.html`, `css/app.css`, `images/` | Shared shell, original visual assets and common styles |
 | `js/app.js` | Navigation, user discovery, selector and page lifecycle; inject/extend `loadPage` for later screens |
 | `js/context.js` | Single active user/page, transient selections/data and request lifetime |
+| `js/demo-identity.js` | Match the current directory and remember one optional tab preference |
 | `js/client.js` | HTTP/example adapters, common error handling, header injection and stale-response protection |
 | `js/example-assignments.js` | In-memory session and assignment state for example mode |
 | `js/details.js` | Individual participation, current assessment responsibility, assignment history and audit |
@@ -112,9 +139,9 @@ The [HTTP-unavailable state](images/frontend-http-error.png) also shows the curr
 
 ## Backend handoff
 
-At the implementation baseline `b3cc83c`, `Program.cs` serves health/OpenAPI and configures existing infrastructure; it does not serve this shell or implement `/api/users` or the business routes. Static hosting and central API startup remain Bas's work. No changes were made to API startup, services, migrations, messaging or persistence.
+The central API now serves the shell from [wwwroot](../src/AssessorAssignment.Api/wwwroot) and implements `GET /api/users`. The server validates the selected demo identity and determines its domain. The [presence guide](demo/presence.md) explains the two optional colleagues.
 
-Backend integration still needs same-origin frontend hosting and `GET /api/users` with the fixed user/domain mapping, followed by server-side scope enforcement for future business routes. Backend hosting should map `/` to `wwwroot/index.html` and serve its module/CSS/image assets. Example mode additionally needs the development-only `/examples/` mapping if used outside this preview; HTTP mode does not request example files. Frontend screenshots/tests demonstrate shell behavior and request isolation, not backend authorization or live business endpoints.
+Use the [standalone preview](#preview) for contract examples and the [central application](../README.md#start-from-powershell) for live data. Earlier counts, screenshots and handoff notes describe the feature revision at which they were recorded.
 
 
 ## S02 assessment sessions - POC-09

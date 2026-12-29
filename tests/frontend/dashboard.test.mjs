@@ -4,9 +4,26 @@ import { readFile } from 'node:fs/promises';
 import { createExampleAssignments } from '../../src/AssessorAssignment.Api/wwwroot/js/example-assignments.js';
 import { createContext } from '../../src/AssessorAssignment.Api/wwwroot/js/context.js';
 import { createClient, createExampleAdapter, createHttpAdapter } from '../../src/AssessorAssignment.Api/wwwroot/js/client.js';
+import { demoDateLabel } from '../../src/AssessorAssignment.Api/wwwroot/js/demo-date.js';
 
 const fixture = async file => JSON.parse(await readFile(new URL('../../docs/examples/' + file, import.meta.url)));
 const users = (await fixture('users-response.json')).items;
+
+test('the live demo date is an optional calendar date on dashboard, sessions and participants', async () => {
+  const context = createContext();
+  context.switchUser(users[0]);
+  const reference = '2026-12-14';
+  const asOf = '2027-03-01T10:00:00Z';
+  const client = createClient({ context, adapter: createHttpAdapter({
+    fetchImpl: async () => Response.json({ asOf, demoReferenceDate: reference }),
+  }) });
+  for (const response of [await client.getDashboard(), await client.getSessions(),
+    await client.getParticipations(crypto.randomUUID())]) {
+    assert.equal(response.asOf, asOf);
+    assert.equal(demoDateLabel(response.demoReferenceDate), 'Demodatum · 14 december 2026');
+  }
+  assert.equal(demoDateLabel(undefined), '');
+});
 
 test('dashboard and drill-downs follow the same example assignments, including the seeded group', async () => {
   const context = createContext();

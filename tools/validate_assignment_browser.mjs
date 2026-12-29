@@ -20,6 +20,7 @@ await runPreview('assignment', async ({ cdp, output, origin, runtimeErrors, netw
   };
   const navigate = async path => {
     mark(path);
+    await evaluate(`if (location.origin === ${JSON.stringify(origin)}) sessionStorage.removeItem('assessorAssignment.demoUserId')`);
     await cdp('Page.navigate', { url: `${origin}${path}` });
     await waitFor(`location.href === ${JSON.stringify(origin + path)} && document.readyState === 'complete'`);
   };

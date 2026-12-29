@@ -37,6 +37,14 @@ export async function exchange({ A, B, api, consumer, student, assessor, call, m
   };
   const shot = (page, name) => page.screenshot({ path: join(output, 'exchange-' + name + '.png') });
   const sessions = (await call('sessions')).items;
+  const demoDate = process.env.Demo__ReferenceDate;
+  const checkDemoDate = async () => {
+    if (!demoDate) return;
+    const dashboard = await call('dashboard');
+    assert.equal(dashboard.demoReferenceDate, demoDate);
+    assert.ok(Math.abs(Date.parse(dashboard.asOf) - Date.now()) < 30000);
+  };
+  await checkDemoDate();
   const first = one(sessions.filter(s => s.sessionId === '237d0400-a552-528f-c5c3-b0015773b838'));
   const second = one(sessions.filter(s => s.sessionId === 'a84bdec6-4d71-0327-872f-1dfbfdd0fe4e'));
   assert.notEqual(first.assessment.assessmentId, second.assessment.assessmentId);
@@ -96,6 +104,9 @@ export async function exchange({ A, B, api, consumer, student, assessor, call, m
     assert.equal(transfer.eventId, eventId);
     assert.equal(envelope.eventId, eventId);
     assert.equal(envelope.eventType, 'AssignmentStateChanged');
+    assert.ok(Math.abs(Date.parse(envelope.occurredAt) - utc(audit.PerformedAt)) < 1000);
+    assert.ok(Math.abs(utc(audit.PerformedAt) - observed) < 30000);
+    await checkDemoDate();
     const expected = { participationId: id, studentId: person.studentId, sessionId: session.sessionId,
       activeAssignmentId: source ? null : assignment, assessorId: source ? null : employee,
       assignmentRequirementMet: !source, revision };

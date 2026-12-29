@@ -1,6 +1,8 @@
 # Phase 5 · MariaDB and concurrent assignments
 
-[Issue #74](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/74) · [Draft PR #76](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/76) · [Local startup](../README.md#start-from-powershell)
+> Use [current startup](../README.md#start-from-powershell) for a fresh environment. The SQLite cutover and original measurements below apply to the documented migration. Current storage includes FeedbackReceipts.
+
+[Issue #74](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/74) · [PR #76](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/76) · [Local startup](../README.md#start-from-powershell)
 
 ## Supported stack
 

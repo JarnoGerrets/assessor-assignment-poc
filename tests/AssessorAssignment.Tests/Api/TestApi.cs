@@ -1,3 +1,4 @@
+using AssessorAssignment.Api;
 using AssessorAssignment.Api.Endpoints;
 using AssessorAssignment.Api.Mappers;
 using AssessorAssignment.Domain.Services;
@@ -36,11 +37,13 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
     internal RecordingQueue Notifications { get; } = new();
     internal TestSources Sources { get; } = new();
     public TimeProvider Clock { get; set; } = TimeProvider.System;
+    public string? DemoReferenceDate { get; set; }
     public Func<Task>? BeforeAssignment { get; set; }
 
     public async Task<HttpClient> StartAsync()
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(DemoReferenceDate is null ? [] : ["--Demo:ReferenceDate=" + DemoReferenceDate]);
+        builder.Services.AddSingleton(new DemoCalendar(builder.Configuration));
 
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();

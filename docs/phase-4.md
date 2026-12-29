@@ -1,5 +1,7 @@
 # Phase 4 · Live assignment screens
 
+> The recorded measurements cover the original live updates. For later features see [session presence](demo/presence.md) and [transfer feedback](demo/exchange.md).
+
 [Issue #73](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/73) builds on the [phase 3 architecture](phase-3.md). One central API instance owns the hub and the [MariaDB writer](phase-5.md). Run the [three PowerShell windows](../README.md#start-from-powershell) with a fresh database. Use the same messaging setting for all hosts. The UI and hub share the API origin. No additional service or JavaScript build is required.
 
 ## Try it locally

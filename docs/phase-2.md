@@ -1,6 +1,8 @@
 # Phase 2 — live source reads and local assignment transactions
 
-[Issue #71](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/71) · [Draft PR #70](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/70) · [Source contracts and configuration](source-apis.md)
+> Historical SQLite procedure. Use the [current MariaDB instructions](../README.md#start-from-powershell) on main. The commands below refer to the recorded revision.
+
+[Issue #71](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/71) · [PR #70](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/70) · [Source contracts and configuration](source-apis.md)
 
 This is a historical report at [716e991](https://github.com/JarnoGerrets/assessor-assignment-poc/tree/716e991). For the current schema, event handling and commands see [phase 3](phase-3.md) and the [README](../README.md).
 

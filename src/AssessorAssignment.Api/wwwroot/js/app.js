@@ -4,6 +4,7 @@ import { loadDashboard } from './dashboard.js';
 import { loadParticipants } from './participants.js';
 import { loadAssessors } from './assessors.js';
 import { createContext } from './context.js';
+import { initialDemoUser, rememberDemoUser } from './demo-identity.js';
 import { createClient, createExampleAdapter, createHttpAdapter } from './client.js';
 import { closeDialogs, emptyState, errorState, loadingState, pageHeading } from './components.js';
 
@@ -156,7 +157,9 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     } catch (error) {
       if (disposed || renderScope.signal.aborted || error.name === 'AbortError') return;
       initialFailure = error;
-      page.replaceChildren(...frame(), errorState(error, () => refresh()));
+      const unavailable = context.sessionId && [403, 404].includes(error.status);
+      const message = unavailable ? new Error('Dit toetsmoment is niet beschikbaar voor de geselecteerde gebruiker.') : error;
+      page.replaceChildren(...frame(), errorState(message, () => refresh()));
       if (context.sessionId) {
         const back = document.createElement('a');
         back.href = '#toetsmomenten'; back.textContent = 'Terug naar toetsmomenten';
@@ -188,7 +191,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       }
       selector.replaceChildren(...users.map(user => new Option(`${user.displayName} · ${user.domain.name}`, user.userId)));
       selector.disabled = false;
-      context.switchUser(users[0]);
+      activateUser(initialDemoUser(users));
     } catch (error) {
       if (disposed || attempt !== discoveryVersion) return;
       // Navigation invalidates pending discovery too. Restart it for the new page.
@@ -199,13 +202,19 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     }
   }
 
+  function activateUser(user) {
+    selector.value = user.userId;
+    rememberDemoUser(user.userId);
+    context.switchUser(user);
+  }
+
   function onUserChange() {
     const user = users.find(user => user.userId === selector.value);
     if (user) {
       // Remove the previous user's session boundary before activating the next context.
       origin = null;
       if (context.page === 'toetsmomenten') history.replaceState(null, '', '#toetsmomenten');
-      context.switchUser(user);
+      activateUser(user);
     }
   }
 

@@ -143,7 +143,9 @@ Assessor overview is read-only: only certified assessors with at least one curre
 
 `sessionCount` covers the user's scoped sessions. `activeAssignmentCount` includes all active relationships in that scope, including invalid relationships. `validAssignmentCount` sums valid assignments across all statuses. Each **session** retains its actual progress and gap as defined under Readiness and validity.
 
-Only the **dashboard** `missingAssignmentCount` represents operational workload. It sums known gaps on sessions with **status** `scheduled`, including both scheduled tests and submissions. A withdrawn participation contributes nothing. An invalid relationship leaves a gap for an enrolled participant. Dates only restrict `upcomingSessions`, which uses the first three complete scheduled sessions strictly after `asOf`. The examples use a fixed clock.
+Only the **dashboard** `missingAssignmentCount` represents operational workload. It sums known gaps on sessions with **status** `scheduled`, including both scheduled tests and submissions. A withdrawn participation contributes nothing. An invalid relationship leaves a gap for an enrolled participant. Dates only restrict `upcomingSessions`, which uses the first three complete scheduled sessions strictly after the reference instant.
+
+With `Demo:ReferenceDate` configured on the API, the reference instant is midnight at the start of that date in `Europe/Amsterdam`. The dashboard, session list and session participation list add the optional top-level `demoReferenceDate` string, for example `"demoReferenceDate": "2026-12-14"`. The session's original `startsAt` and `deadline` remain in the payload. Without configuration the field is omitted and the dashboard uses `asOf` as its reference instant. In both cases `asOf` records technical server time for the response and feedback deadlines. The demo date does not determine progress, scope or action rights. The example adapter uses its existing scenario clock and fixture responses. See the [demonstration instructions](demo/dashboard.md#set-a-reference-date-for-a-live-demo).
 
 | Status | Contribution to workload | Reason for a known positive gap |
 |---|---|---|

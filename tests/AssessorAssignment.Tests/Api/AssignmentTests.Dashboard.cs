@@ -15,14 +15,21 @@ public sealed partial class AssignmentTests
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private async Task<DashboardClock> UseDashboardClock()
+    private async Task<DashboardClock> UseDashboardClock(string? demoReferenceDate = null, DateTimeOffset? now = null)
     {
         var clock = new DashboardClock();
+        if (now.HasValue) clock.Now = now.Value;
         _api.Clock = clock;
+        await RestartWithDemoDate(demoReferenceDate);
+        return clock;
+    }
+
+    private async Task RestartWithDemoDate(string? date)
+    {
+        _api.DemoReferenceDate = date;
         _client.Dispose();
         _client = await _api.RestartAsync();
         _client.DefaultRequestHeaders.Add("X-Demo-User-Id", _technology.UserId.ToString());
-        return clock;
     }
 
     private async Task<DashboardResponse> Dashboard() =>
@@ -195,14 +202,18 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task Dashboard_uses_current_transfer_including_termination_and_exact_timeout()
     {
-        var clock = await UseDashboardClock();
+        var clock = await UseDashboardClock("2026-12-14");
         var first = await CreateActiveAssignmentAsync();
         await using var db = _api.CreateContext();
         var message = await db.OutboxMessages.SingleAsync();
         message.PublishedAt = clock.Now;
         await db.SaveChangesAsync();
         await CheckTotals(1, 1, 0);
+        await RestartWithDemoDate("2028-07-14");
+        await CheckTotals(1, 1, 0);
         clock.Now = clock.Now.AddSeconds(60);
+        await CheckTotals(1, 1, 0, "unconfirmed");
+        await RestartWithDemoDate("2026-12-14");
         await CheckTotals(1, 1, 0, "unconfirmed");
         var session = _api.Sources.AssessmentSessions.Single();
         session.Status = AssessmentSessionStatus.Cancelled;
@@ -227,16 +238,19 @@ public sealed partial class AssignmentTests
         await CheckTotals(0, 0, 0);
     }
 
-    [Fact]
-    public async Task Dashboard_orders_mixed_future_sessions_and_never_sums_incomplete_data()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("2026-12-14")]
+    public async Task Dashboard_orders_mixed_future_sessions_and_never_sums_incomplete_data(string? demoDate)
     {
-        var clock = await UseDashboardClock();
+        var reference = DateTimeOffset.Parse("2026-12-13T23:00:00Z");
+        var clock = await UseDashboardClock(demoDate, demoDate is null ? reference : reference.AddMonths(3));
         Seed();
         var sessions = _api.Sources.AssessmentSessions;
-        sessions.Single().StartsAt = clock.Now;
+        sessions.Single().StartsAt = reference;
         Guid Add(int? hours, bool submission = false, AssessmentSessionStatus status = AssessmentSessionStatus.Scheduled)
         {
-            var date = hours.HasValue ? clock.Now.AddHours(hours.Value) : (DateTimeOffset?)null;
+            var date = hours.HasValue ? reference.AddHours(hours.Value) : (DateTimeOffset?)null;
             var id = Guid.NewGuid();
             sessions.Add(new AssessmentSession { SessionId = id, AssessmentId = _assessmentId,
                 Type = submission ? AssessmentType.Submission : AssessmentType.Scheduled, Status = status,
@@ -244,6 +258,8 @@ public sealed partial class AssignmentTests
             return id;
         }
         Add(-1);
+        Add(-1, true);
+        Add(0, true);
         Add(null);
         Add(1, status: AssessmentSessionStatus.Cancelled);
         Add(1, status: AssessmentSessionStatus.Completed);
@@ -252,13 +268,20 @@ public sealed partial class AssignmentTests
         var later = Add(4);
         var result = await Dashboard();
         Assert.Equal(clock.Now, result.AsOf);
-        Assert.Equal(9, result.SessionCount);
+        Assert.Equal(11, result.SessionCount);
         Assert.Equal(0, result.ActiveAssignmentCount);
         Assert.Null(result.ValidAssignmentCount);
         Assert.Null(result.MissingAssignmentCount);
         Assert.Equal(2, result.AttentionSessionCount);
         Assert.Equal([deadline, .. tie], result.UpcomingSessions.Select(s => s.SessionId));
-        clock.Now = clock.Now.AddHours(3);
+        if (demoDate is not null)
+        {
+            clock.Now = clock.Now.AddDays(1);
+            Assert.Equal(result.UpcomingSessions, (await Dashboard()).UpcomingSessions);
+            await RestartWithDemoDate(null);
+            Assert.Empty((await Dashboard()).UpcomingSessions);
+        }
+        clock.Now = reference.AddHours(3);
         Assert.Equal(later, Assert.Single((await Dashboard()).UpcomingSessions).SessionId);
         clock.Now = clock.Now.AddHours(1);
         Assert.Empty((await Dashboard()).UpcomingSessions);

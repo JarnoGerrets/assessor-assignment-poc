@@ -199,6 +199,8 @@ Supports asynchronous assignment publication, processing feedback, controlled re
 
 See the [complete integration walkthrough](docs/demo/exchange.md).
 
+Set `$env:Demo__ReferenceDate = '2026-12-14'` in the API window before starting to see the standard dataset's December and January sessions on the dashboard at a later demo. See the [dashboard guide](docs/demo/dashboard.md#set-a-reference-date-for-a-live-demo) for the other configuration sources and how to restore live dates.
+
 ## Development setup
 
 The following instructions describe how to run the proof of concept locally on Windows.

@@ -16,20 +16,20 @@ enum SourceInformation { Complete, Incomplete }
 enum Readiness { FullyAssigned, PartiallyAssigned, NotAssigned, NoParticipants, Unavailable }
 enum AttentionReason { Missing, Unavailable, Invalid, Failed, Unconfirmed }
 record Session(Guid SessionId, AssessmentRef Assessment, DomainRef Domain, HttpAssessmentType Type, HttpSessionStatus Status, DateTimeOffset? StartsAt, DateTimeOffset? Deadline, SourceInformation SourceInformation, int? EnrolledParticipantCount, int? ValidAssignmentCount, int? MissingAssignmentCount, Readiness Readiness, AttentionReason[]? AttentionReasons = null);
-record SessionsResponse(Session[] Items, int TotalCount, DateTimeOffset AsOf);
+record SessionsResponse(Session[] Items, int TotalCount, DateTimeOffset AsOf, DateOnly? DemoReferenceDate = null);
 record Assignment(Guid AssignmentId, Guid ParticipationId, AssessorRef Assessor, DateTimeOffset StartedAt, Actor AssignedBy, DateTimeOffset? EndedAt, Actor? EndedBy, string? EndReason);
 enum HttpEnrollmentStatus { Enrolled, Withdrawn }
 enum AssignmentValidity { Valid, Invalid, NotAssigned, Unavailable }
 enum AvailableAction { Assign, Replace, Correct, Terminate, RetryTransfer }
 record Participation(Guid ParticipationId, Guid StudentId, StudentRef? Student, Guid SessionId, HttpEnrollmentStatus EnrollmentStatus, bool IsResit, Assignment? ActiveAssignment, long Revision, AssignmentValidity AssignmentValidity, AvailableAction[] AvailableActions, Transfer Transfer);
-record ParticipationsResponse(Session Session, Participation[] Items, int TotalCount, DateTimeOffset AsOf);
+record ParticipationsResponse(Session Session, Participation[] Items, int TotalCount, DateTimeOffset AsOf, DateOnly? DemoReferenceDate = null);
 enum CandidatePurpose { Assign, Replace, Correct }
 record CandidatesResponse(Guid ParticipationId, CandidatePurpose Purpose, long CurrentRevision, Guid? ActiveAssignmentId, AssessorRef[] Items, int TotalCount, string? UnavailableReason);
 record DetailsResponse(Session Session, Participation Participation, DateTimeOffset AsOf);
 record QualifiedAssessment(Guid AssessmentId, string Code, string Name);
 record AssessorOverview(Guid AssessorId, string EmployeeNumber, string DisplayName, bool IsCertified, QualifiedAssessment[] QualifiedAssessments, int ActiveAssignmentCount);
 record AssessorsResponse(AssessorOverview[] Items, int TotalCount, DateTimeOffset AsOf);
-record DashboardResponse(DomainRef Domain, DateTimeOffset AsOf, SourceInformation SourceInformation, int? SessionCount, int? ActiveAssignmentCount, int? ValidAssignmentCount, int? MissingAssignmentCount, int? AttentionSessionCount, Session[] UpcomingSessions);
+record DashboardResponse(DomainRef Domain, DateTimeOffset AsOf, SourceInformation SourceInformation, int? SessionCount, int? ActiveAssignmentCount, int? ValidAssignmentCount, int? MissingAssignmentCount, int? AttentionSessionCount, Session[] UpcomingSessions, DateOnly? DemoReferenceDate = null);
 record CreateAssignmentItem(Guid ParticipationId, Guid AssessorId, long ExpectedRevision);
 record CreateAssignmentsRequest(CreateAssignmentItem[] Items);
 enum ChangeKind { Replace, Correct }

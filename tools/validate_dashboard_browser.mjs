@@ -68,7 +68,7 @@ async function screenshots(page, output, name = 'dashboard') {
       const panel = document.querySelector('.dashboard-upcoming');
       const table = document.querySelector('.session-scroll');
       return document.documentElement.scrollWidth <= innerWidth &&
-        (panel ? panel.getBoundingClientRect().bottom <= innerHeight : table.scrollWidth <= table.clientWidth);
+        (panel ? panel.getBoundingClientRect().bottom <= innerHeight : !table || table.scrollWidth <= table.clientWidth);
     }));
   }
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -276,25 +276,143 @@ async function validateStandard({ page, read, post, student, assessor, consumer,
   console.log('PASS live session transitions, filtered S02 and incomplete source data');
 }
 
-export async function validateDashboard({ student, assessor, host, wait, open, output, setApi, standard, mutate }) {
+async function validateDemoDate({ start, stop, open, wait, output, counters }) {
+  const totals = ['6', '0', '85', '5'];
+  const date = '2026-12-14';
+  const label = 'Demodatum · 14 december 2026';
+  const modes = [
+    { date: null, names: null, capture: 'poc43-live' },
+    { date, names: ['Database Design', 'Software Architecture', 'Java Programming'], capture: 'poc43-demo' },
+    { date: '2027-03-01', names: [], capture: 'poc43-empty' },
+  ];
+  const difference = (after, before) => Object.fromEntries(Object.keys(after).map(k => [k, after[k] - before[k]]));
+  let liveStartup;
+  for (const mode of modes) {
+    const api = await start(mode.date);
+    const before = counters(api);
+    const { context, page, stats } = await open(false, false, true);
+    try {
+      await sleep(600); // Let the Ready refresh settle before measuring the idle dashboard.
+      const readDashboard = () => page.evaluate(async () => {
+        const headers = { 'X-Demo-User-Id': document.querySelector('#user').value };
+        const response = await fetch('/api/dashboard', { headers });
+        if (!response.ok) throw new Error('Dashboard status ' + response.status);
+        return response.json();
+      });
+      assert.deepEqual(await values(page), totals);
+      const startup = { ...difference(counters(api), before), browser: stats.reads.length, sockets: stats.sockets };
+      const snapshot = counters(api);
+      const dashboard = await readDashboard();
+      const single = difference(counters(api), snapshot);
+      if (mode.date === null) liveStartup = startup;
+      assert.deepEqual(startup, liveStartup);
+      const dashboardReads = startup.browser - 1; // One user discovery, then the dashboard.
+      assert.ok(dashboardReads > 0);
+      assert.deepEqual(startup, { student: dashboardReads, assessor: 0, sql: dashboardReads * 2,
+        browser: startup.browser, sockets: 1 });
+      assert.deepEqual(single, { student: 1, assessor: 0, sql: 2 });
+      console.log('POC-43 performance', mode.date, { startup, single });
+      assert.equal(dashboard.demoReferenceDate, mode.date ?? undefined);
+      assert.ok(Math.abs(Date.parse(dashboard.asOf) - Date.now()) < 30000);
+      if (mode.names) assert.deepEqual(dashboard.upcomingSessions.map(s => s.assessment.name), mode.names);
+      if (mode.date === null) assert.equal(await page.getByText('Demodatum', { exact: false }).count(), 0);
+      if (mode.names?.length === 0) await page.locator('.dashboard-empty').waitFor();
+      await screenshots(page, output, mode.capture);
+      if (mode.date !== date) continue;
+
+      await page.getByText(label, { exact: true }).waitFor();
+      await page.locator('.dashboard-session').nth(1).getByText('Inleverdeadline', { exact: true }).waitFor();
+      const readCount = () => stats.reads.filter(path => path === '/api/dashboard').length;
+      let baseline = readCount();
+      await sleep(3500);
+      assert.equal(readCount(), baseline, 'Fixed dashboard must remain idle.');
+      await page.clock.install();
+      const first = dashboard.upcomingSessions[0];
+      await page.route('**/api/dashboard', route => route.fulfill({ json: { ...dashboard,
+        asOf: new Date(Date.parse(first.startsAt) - 1000).toISOString(),
+      } }));
+      baseline = readCount();
+      await page.reload();
+      await wait(() => readCount() >= baseline + dashboardReads);
+      await page.getByText(label, { exact: true }).waitFor();
+      baseline = readCount();
+      await page.clock.fastForward(10000);
+      assert.equal(readCount(), baseline, 'Crossing a session time must not refresh a fixed dashboard.');
+      await page.unroute('**/api/dashboard');
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await wait(() => readCount() === baseline + 1);
+      const ready = stats.ready;
+      await page.evaluate(() => window.testSocket.close());
+      await wait(() => stats.ready > ready);
+      await wait(() => readCount() >= baseline + 2);
+      assert.deepEqual(await page.locator('.dashboard-assessment strong').allTextContents(), mode.names);
+
+      await page.click('#dashboard-all');
+      await page.locator('.session-footer').filter({ hasText: label }).waitFor();
+      assert.doesNotMatch(await page.locator('.session-footer').textContent(), /Europe\/Amsterdam|UTC/);
+      await screenshots(page, output, 'poc43-s02');
+      for (const [index, session] of dashboard.upcomingSessions.entries()) {
+        const shortDate = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeStyle: 'short',
+          timeZone: 'Europe/Amsterdam' }).format(new Date(session.startsAt ?? session.deadline));
+        const row = page.locator(`tr[data-session-id="${session.sessionId}"]`);
+        await row.getByText(session.assessment.code, { exact: true }).waitFor();
+        await row.getByText(session.assessment.name, { exact: true }).waitFor();
+        assert.ok((await row.textContent()).includes(shortDate));
+        assert.ok((await row.textContent()).includes(`0 van ${session.enrolledParticipantCount} toegewezen`));
+        await row.locator('.session-row-link').click();
+        const summary = page.locator(`.participant-meta[data-session-id="${session.sessionId}"]`);
+        await summary.getByText(label, { exact: true }).waitFor();
+        assert.ok((await summary.textContent()).includes(session.assessment.name));
+        assert.ok((await summary.textContent()).includes(shortDate));
+        assert.ok((await summary.textContent()).includes(`0 van ${session.enrolledParticipantCount} toegewezen`));
+        assert.equal(await page.getByRole('cell', { name: 'Herkansing', exact: true }).count(), index === 2 ? 3 : 0);
+        if (index < 2) await screenshots(page, output, index === 0 ? 'poc43-s03-toets' : 'poc43-s03-inlevering');
+        await page.locator('.participants .back-button').click();
+        await page.locator('.session-overview').waitFor();
+      }
+      await home(page);
+      await page.selectOption('#user', { index: 1 });
+      await page.getByText('Business', { exact: true }).and(page.locator('.dashboard-domain')).waitFor();
+      await page.getByText(label, { exact: true }).waitFor();
+      console.log('PASS fixed date, clock jump, tab return, reconnect, S01/S02/S03 and domain switch');
+    } finally {
+      await context.close();
+      await stop(api.child);
+    }
+  }
+}
+
+export async function validateDashboard({ student, assessor, host, wait, open, output, setApi, standard, demoDate, stop, mutate }) {
   const fixture = await studentProxy(student, standard);
   try {
-    const consumer = await host('mocks/AssessmentConsumer', []);
-    const api = await host('src/AssessorAssignment.Api', [
+    const settings = [
       '--webroot=' + resolve('src/AssessorAssignment.Api/wwwroot'),
       '--Sources:Student:TimeoutSeconds=10', '--Sources:Assessor:TimeoutSeconds=10',
       '--AssignmentFeedback:TimeoutSeconds=12',
       '--Sources:Student:BaseAddress=http://127.0.0.1:' + fixture.server.address().port + '/',
       '--Sources:Assessor:BaseAddress=' + assessor.url + '/',
       '--Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command=Information',
-    ]);
-    setApi(api);
-    const counters = () => ({
+    ];
+    const start = async date => {
+      const api = await host('src/AssessorAssignment.Api', date ? [...settings, '--Demo:ReferenceDate=' + date] : settings);
+      setApi(api);
+      return api;
+    };
+    const counters = api => ({
       student: fixture.requests.length,
       assessor: assessor.child.log.split("Executing endpoint 'HTTP:").length - 1,
       sql: api.child.log.split('-- Session overview:').length - 1,
     });
-    const delta = before => Object.fromEntries(Object.entries(counters()).map(([k, v]) => [k, v - before[k]]));
+    if (demoDate) return await validateDemoDate({ start, stop, open, wait, output, counters });
+    const consumer = await host('mocks/AssessmentConsumer', []);
+    const api = await start();
+    const measure = () => counters(api);
+    const delta = before => Object.fromEntries(Object.entries(measure()).map(([k, v]) => [k, v - before[k]]));
     const a = await open(false, false, true);
     await sleep(900);
     assert.deepEqual(a.stats.reads, ['/api/users', '/api/dashboard']);
@@ -305,7 +423,7 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
       return;
     }
     assert.deepEqual(await values(page), ['6', '0', '356', '5']);
-    console.log('Initial', { ms: a.stats.initialMs, gets: a.stats.reads, ...counters() });
+    console.log('Initial', { ms: a.stats.initialMs, gets: a.stats.reads, ...measure() });
     const b = await open();
     const c = await open(true, false, true);
     await b.page.click('.session-row-link[href="#toetsmomenten/' + fixture.sid + '"]');
@@ -315,7 +433,7 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     await boxes.nth(1).check();
     await sleep(1200);
     for (const { stats } of [a, b, c]) { stats.changes.length = stats.reads.length = 0; }
-    const start = counters();
+    const initial = measure();
     const timing = performance.now();
     const posts = [];
     b.page.on('request', request => {
@@ -337,7 +455,7 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     assert.ok(a.stats.reads.every(path => path === '/api/dashboard'));
     assert.equal(c.stats.changes.length + c.stats.reads.length, 0);
     assert.deepEqual(posts, [api.url + '/api/assignments']);
-    console.log('Bulk', { posts: posts.length, postMs, updatedMs, confirmedMs, ...delta(start), browsers:
+    console.log('Bulk', { posts: posts.length, postMs, updatedMs, confirmedMs, ...delta(initial), browsers:
       [a, b, c].map(({ stats }) => ({ frames: stats.changes.length, gets: stats.reads.length })) });
 
     // Compare the separate dashboard read with the bulk-window totals.
@@ -346,7 +464,7 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
       assert.equal(res.status, 200);
       return res.json();
     }
-    const before = counters();
+    const before = measure();
     const snapshot = await read('dashboard');
     await sleep(250);
     console.log('Single dashboard with 300 active', delta(before));

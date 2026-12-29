@@ -11,7 +11,8 @@ import { chromium } from '../.artifacts/live-tools/node_modules/playwright-core/
 
 const bus = 'Endpoint=sb://localhost:5673;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;';
 const work = mkdtempSync(join(tmpdir(), 'poc73-'));
-const standard = process.argv.includes('--dashboard-standard');
+const demoDate = process.argv.includes('--dashboard-demo-date');
+const standard = demoDate || process.argv.includes('--dashboard-standard');
 const dashboard = standard || process.argv.includes('--dashboard');
 const output = resolve(dashboard ? '.artifacts/dashboard' : '.artifacts/live');
 mkdirSync(output, { recursive: true });
@@ -95,20 +96,23 @@ async function open(business = false, failFirst = false, home = false) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
-  const stats = { changes: [], presence: [], reads: [], ready: 0 };
+  const stats = { changes: [], presence: [], reads: [], ready: 0, sockets: 0 };
   page.on('pageerror', e => errors.push(e.message));
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
     if (request.method() === 'GET' && path.startsWith('/api/')) stats.reads.push(path);
   });
-  page.on('websocket', socket => socket.on('framereceived', ({ payload }) => {
-    for (const chunk of String(payload).split('\x1e').filter(Boolean)) {
-      const frame = JSON.parse(chunk);
-      if (frame.target === 'Ready') stats.ready++;
-      if (frame.target === 'PresenceChanged') stats.presence.push(frame.arguments[0]);
-      if (frame.target === 'Changed') stats.changes.push(frame.arguments[0]);
-    }
-  }));
+  page.on('websocket', socket => {
+    stats.sockets++;
+    socket.on('framereceived', ({ payload }) => {
+      for (const chunk of String(payload).split('\x1e').filter(Boolean)) {
+        const frame = JSON.parse(chunk);
+        if (frame.target === 'Ready') stats.ready++;
+        if (frame.target === 'PresenceChanged') stats.presence.push(frame.arguments[0]);
+        if (frame.target === 'Changed') stats.changes.push(frame.arguments[0]);
+      }
+    });
+  });
   if (failFirst) await page.route('**/live/assignments/negotiate*', route => route.abort(), { times: 1 });
   await page.addInitScript(() => {
     const Native = window.WebSocket;
@@ -488,7 +492,7 @@ async function run() {
   }
   if (dashboard) {
     const { validateDashboard } = await import('./validate_dashboard_browser.mjs');
-    return validateDashboard({ student, assessor, host, wait, open, output, standard, mutate,
+    return validateDashboard({ student, assessor, host, wait, open, output, standard, demoDate, stop, mutate,
       setApi: service => { api = service; } });
   }
   if (process.env.LIVE_ASSESSORS) {

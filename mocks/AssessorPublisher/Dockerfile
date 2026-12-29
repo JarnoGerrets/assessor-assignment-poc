@@ -6,11 +6,13 @@ ARG TARGETARCH
 WORKDIR /src
 COPY global.json ./
 COPY src/AssessorAssignment.Contracts/AssessorAssignment.Contracts.csproj src/AssessorAssignment.Contracts/
+COPY src/AssessorAssignment.ServiceBus/AssessorAssignment.ServiceBus.csproj src/AssessorAssignment.ServiceBus/
 COPY mocks/SimulationData/SimulationData.csproj mocks/SimulationData/
 COPY mocks/AssessorPublisher/AssessorPublisher.csproj mocks/AssessorPublisher/
 RUN dotnet restore mocks/AssessorPublisher/AssessorPublisher.csproj -a "$TARGETARCH"
 
 COPY src/AssessorAssignment.Contracts/ src/AssessorAssignment.Contracts/
+COPY src/AssessorAssignment.ServiceBus/ src/AssessorAssignment.ServiceBus/
 COPY mocks/SimulationData/ mocks/SimulationData/
 COPY mocks/AssessorPublisher/ mocks/AssessorPublisher/
 COPY mocks/SourceApi.cs mocks/

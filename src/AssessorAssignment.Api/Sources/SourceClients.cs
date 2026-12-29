@@ -1,3 +1,4 @@
+using System.Globalization;
 using AssessorAssignment.Infrastructure.Sources;
 
 namespace AssessorAssignment.Api.Sources;
@@ -18,21 +19,26 @@ public static class SourceClients
                 address.Query.Length != 0 || address.Fragment.Length != 0)
                 throw new InvalidOperationException($"Invalid Sources:{name}:BaseAddress.");
 
-            var seconds = section.GetValue<int>("TimeoutSeconds");
-            if (seconds is < 1 or > 300)
+            if (!int.TryParse(section["TimeoutSeconds"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) ||
+                seconds is < 1 or > 300)
                 throw new InvalidOperationException($"Invalid Sources:{name}:TimeoutSeconds.");
 
-            services.AddHttpClient<TSource, TClient>(client =>
+            Configure(services.AddHttpClient<TSource, TClient>(SetAddress));
+            Configure(services.AddHttpClient($"{name}Health", SetAddress));
+
+            void SetAddress(HttpClient client)
             {
                 client.BaseAddress = new Uri(address.AbsoluteUri.TrimEnd('/') + "/");
                 client.Timeout = TimeSpan.FromSeconds(seconds);
-            })
-            .RemoveAllLoggers()
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-            {
-                AllowAutoRedirect = false,
-                UseCookies = false
-            });
+            }
         }
     }
+
+    private static void Configure(IHttpClientBuilder builder) => builder
+        .RemoveAllLoggers()
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false
+        });
 }

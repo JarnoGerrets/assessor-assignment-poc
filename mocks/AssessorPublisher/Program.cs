@@ -1,5 +1,6 @@
 ﻿using Azure.Messaging.ServiceBus;
 using AssessorAssignment.Contracts.Common;
+using AssessorAssignment.ServiceBus;
 using SimulationData;
 using AssessorPublisher;
 
@@ -13,14 +14,8 @@ if (args is ["serve", .. var hostArgs])
 if (args.Length != 0)
     throw new ArgumentException("Run without arguments to publish, or use serve [host options].");
 
-var connectionString =
-    Environment.GetEnvironmentVariable(
-        "SERVICE_BUS_CONNECTION_STRING")
-    ?? throw new InvalidOperationException(
-        "Service bus connection string missing.");
-
-await using var client =
-    new ServiceBusClient(connectionString);
+var connection = ServiceBusConnection.Required(new ConfigurationBuilder().AddEnvironmentVariables().Build(), "assessor-events");
+await using var client = connection.CreateClient();
 
 await using var sender =
     client.CreateSender("assessor-events");

@@ -31,6 +31,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{07C2787E
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SqliteImport", "tools\SqliteImport\SqliteImport.csproj", "{DD456BD8-D17C-40A7-A926-5F57E69BEDE7}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AssessorAssignment.ServiceBus", "src\AssessorAssignment.ServiceBus\AssessorAssignment.ServiceBus.csproj", "{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -161,6 +163,18 @@ Global
 		{DD456BD8-D17C-40A7-A926-5F57E69BEDE7}.Release|x64.Build.0 = Release|Any CPU
 		{DD456BD8-D17C-40A7-A926-5F57E69BEDE7}.Release|x86.ActiveCfg = Release|Any CPU
 		{DD456BD8-D17C-40A7-A926-5F57E69BEDE7}.Release|x86.Build.0 = Release|Any CPU
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}.Debug|x64.Build.0 = Debug|Any CPU
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}.Debug|x86.Build.0 = Debug|Any CPU
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}.Release|Any CPU.Build.0 = Release|Any CPU
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}.Release|x64.ActiveCfg = Release|Any CPU
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}.Release|x64.Build.0 = Release|Any CPU
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}.Release|x86.ActiveCfg = Release|Any CPU
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -176,5 +190,6 @@ Global
 		{F13AA1BA-6B93-421B-9007-320D458912E5} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{DEF7AFA8-AFBE-46EA-BF61-DFB9A26E574F} = {538F2A43-6114-6D32-FD9B-C27BFA77DD39}
 		{DD456BD8-D17C-40A7-A926-5F57E69BEDE7} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
+		{59DA44B4-5C48-41C8-AD1D-23EBAA4C8B92} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

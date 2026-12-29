@@ -1,17 +1,11 @@
-﻿using Azure.Messaging.ServiceBus;
-using AssessmentConsumer.Models;
+﻿using AssessmentConsumer.Models;
 using AssessmentConsumer.Services;
+using AssessorAssignment.ServiceBus;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var connectionString =
-    Environment.GetEnvironmentVariable(
-        "SERVICE_BUS_CONNECTION_STRING")
-    ?? throw new InvalidOperationException(
-        "Service bus connection string missing.");
-
-builder.Services.AddSingleton(
-    _ => new ServiceBusClient(connectionString));
+var connection = ServiceBusConnection.Required(builder.Configuration);
+builder.Services.AddSingleton(_ => connection.CreateClient());
 
 builder.Services.AddSingleton<ConsumerState>();
 

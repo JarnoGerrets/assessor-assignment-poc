@@ -29,6 +29,10 @@ const container = service => {
 const proxy = container('proxy');
 assert.equal(docker('inspect', '--format', '{{index .Config.Labels "org.assessor-assignment.rehearsal"}}', proxy),
   'true', 'The proxy must belong to a prepared rehearsal');
+const ports = JSON.parse(docker('inspect', '--format', '{{json .NetworkSettings.Ports}}', proxy));
+const matchesOrigin = ports['8443/tcp']?.some(binding =>
+  binding.HostIp === '127.0.0.1' && binding.HostPort === (origin.port || '443'));
+assert.ok(matchesOrigin, 'The HTTPS origin must match the selected rehearsal proxy');
 const curl = 'curlimages/curl:8.20.0@sha256:b3f1fb2a51d923260350d21b8654bbc607164a987e2f7c84a0ac199a67df812a';
 const control = (service, path, body) => JSON.parse(docker('run', '--rm',
   '--network', 'container:' + container(service), curl, '-fsS', '--max-time', '20',

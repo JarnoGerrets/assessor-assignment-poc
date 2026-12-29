@@ -1,6 +1,6 @@
 # Deploy and rehearse a specific release
 
-The deployment uses four images built from the same Git commit. The release manifest records each image's build tag, manifest digest, and configuration digest. The deployment report records the requested profile and the actual image IDs on the running containers. Keep both files with the release evidence. Reuse an existing manifest to repeat a deployment or promote the same content to a second environment.
+The deployment uses four images built from the same Git commit. The release manifest records each image's build tag, manifest digest, and configuration digest. The deployment report records the requested profile, the actual image IDs on the running containers, and whether Docker exposed the manifest digest for independent verification. Some classic local image stores expose only the configuration digest. Use a digest-pinned registry reference or a store that exposes the manifest digest when both checks are required. Keep both files with the release evidence. Reuse an existing manifest to repeat a deployment or promote the same content to a second environment.
 
 ## Prepare independent local environments
 

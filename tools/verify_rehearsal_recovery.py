@@ -47,6 +47,9 @@ def verify(args):
     config = json.loads(docker("inspect", proxy))[0]
     if config["Config"]["Labels"].get("org.assessor-assignment.rehearsal") != "true":
         raise ValueError("Recovery verification requires the dedicated rehearsal Compose overlay.")
+    bindings = config["NetworkSettings"]["Ports"].get("8443/tcp") or []
+    if not any(item["HostIp"] == "127.0.0.1" and item["HostPort"] == str(address.port or 443) for item in bindings):
+        raise ValueError("--url must use the selected project's published HTTPS port.")
 
     api = container(args.project, "api")
     db = container(args.project, "mariadb")

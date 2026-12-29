@@ -86,6 +86,10 @@ def revision(image):
 
 
 def inspect_config_digest(reference, image, digest):
+    descriptor = image.get("Descriptor") or {}
+    config_digest = (descriptor.get("annotations") or {}).get("config.digest", "")
+    if DIGEST.fullmatch(config_digest):
+        return config_digest
     if image["Id"] != digest and not image.get("Descriptor"):
         # The classic Docker image store exposes the config digest as the image ID.
         return image["Id"]
@@ -298,6 +302,14 @@ def validate_target(args, manifest, config):
     services = config.get("services", {})
     if not {*DOCKERFILES, "migrate"} <= services.keys():
         raise DeploymentError("Compose must define all four application services and migrate.")
+    proxy = services.get("proxy", {})
+    if proxy.get("labels", {}).get("org.assessor-assignment.rehearsal") == "true":
+        url = urlsplit(args.url)
+        bindings = [port for port in proxy.get("ports", [])
+                    if str(port.get("target")) == "8443" and port.get("host_ip") == "127.0.0.1"]
+        if (url.hostname not in ("localhost", "127.0.0.1") or len(bindings) != 1
+                or str(bindings[0].get("published")) != str(url.port or 443)):
+            raise DeploymentError("--url must match the selected rehearsal project's loopback HTTPS port.")
     for service in [*DOCKERFILES, "migrate"]:
         item = manifest["images"]["api" if service == "migrate" else service]
         image = item["reference"] if args.registry_release else item["image_id"]
@@ -373,14 +385,20 @@ def verified_images(args, manifest, *, pull=False):
             raise DeploymentError(f"Image revision mismatch for {service}.")
         if f"{image.get('Os')}/{image.get('Architecture')}" != manifest["platform"]:
             raise DeploymentError(f"Image platform mismatch for {service}.")
+        descriptor = image.get("Descriptor") or {}
+        visible_manifests = {value.rsplit("@", 1)[-1] for value in (image.get("RepoDigests") or [])}
+        if descriptor.get("digest"):
+            visible_manifests.add(descriptor["digest"])
         if args.registry_release:
             if reference not in (image.get("RepoDigests") or []):
                 raise DeploymentError(f"Registry digest mismatch for {service}.")
-            if inspect_config_digest(reference, image, item["digest"]) != item["config_digest"]:
-                raise DeploymentError(f"Registry config digest mismatch for {service}.")
         elif image["Id"] != item["image_id"]:
             raise DeploymentError(f"The local image tag for {service} changed after validation.")
-        ids[service] = image["Id"]
+        if visible_manifests and item["digest"] not in visible_manifests:
+            raise DeploymentError(f"Image manifest digest mismatch for {service}.")
+        if inspect_config_digest(reference, image, item["digest"]) != item["config_digest"]:
+            raise DeploymentError(f"Image config digest mismatch for {service}.")
+        ids[service] = (image["Id"], item["digest"] in visible_manifests)
     return ids
 
 
@@ -479,7 +497,7 @@ def deploy_or_validate(args):
             compose_command(["pull", "--policy", "missing", *helpers], "Pull rehearsal helper images", timeout=600)
         compose_command(["up", "--detach", "--no-build", "--pull", "never", "--wait",
                          "--wait-timeout", "120", *DOCKERFILES, *proxy], "Application startup", timeout=150)
-        for service, expected in ids.items():
+        for service, (expected, _) in ids.items():
             containers = compose_command(["ps", "--status", "running", "--quiet", service], f"Find running {service}").splitlines()
             if len(containers) != 1:
                 raise DeploymentError(f"Expected exactly one running container for {service}.")
@@ -497,8 +515,9 @@ def deploy_or_validate(args):
         if output:
             print(output.rstrip())
         report = {"format": 1, "commit": manifest["commit"], "project": args.project, "profile": args.profile,
-                  "images": {name: {**manifest["images"][name], "running_image_id": image_id}
-                             for name, image_id in ids.items()},
+                  "images": {name: {**manifest["images"][name], "running_image_id": image_id,
+                                    "manifest_digest_verified": digest_verified}
+                             for name, (image_id, digest_verified) in ids.items()},
                   "migration": "current", "liveness": "passed", "readiness": "passed", "smoke": "passed",
                   "elapsed_seconds": round(time.monotonic() - started, 2),
                   "verified_at": datetime.now(timezone.utc).isoformat()}

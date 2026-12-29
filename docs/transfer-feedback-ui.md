@@ -1,4 +1,6 @@
-# Transfer feedback in S06 and S08
+# Transfer feedback in S03, S06 and S08
+
+After leaving S08, follow **Dashboard → Aandachtspunten** and open the underlined transfer reason for a session. S03 filters the current roster to affected participations, including failed terminations. See the [POC-40 walkthrough, measurements and screenshots](demo/transfer-issues.md).
 
 [POC-27](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/39) uses the [existing HTTP contract](http-api.md#6-external-processing-and-controlled-recovery). The frontend branch starts at main `640f0e2`. Full HTTP operation requires [#79](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/79), including #80. Before that integration main can register assignments and show pending states. It lacks the feedback listener and transfer recovery routes.
 

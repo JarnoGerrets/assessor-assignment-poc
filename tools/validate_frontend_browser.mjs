@@ -1,6 +1,7 @@
 // Dependency-free Chrome/Edge validation using the browser's DevTools protocol.
 // Start preview_frontend.py first. Node 22+; no npm install or build step.
 import assert from 'node:assert/strict';
+import { validateNavigation } from './navigation_browser.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
@@ -109,6 +110,7 @@ try {
   await cdp('Page.enable');
   await cdp('Runtime.enable');
   await cdp('Network.enable');
+  await validateNavigation({ cdp, evaluate, waitFor, screenshot, key, navigate });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await navigate('/?adapter=examples');
   await waitFor(`document.querySelector('#user').options.length === 5 && document.querySelector('#page').getAttribute('aria-busy') === 'false'`);
@@ -121,7 +123,14 @@ try {
   assert.equal(await evaluate(`document.activeElement.dataset.page`), 'dashboard');
   assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineStyle`), 'solid');
   assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineWidth`), '3px');
-  for (const page of ['toetsmomenten', 'toewijzingen', 'beoordelaars', 'dashboard']) {
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[data-page]'), a => a.textContent.trim())`),
+    ['Dashboard', 'Toetsmomenten', 'Beoordelaars']);
+  for (const page of ['toetsmomenten', 'beoordelaars']) {
+    await key('Tab', 'Tab', 9);
+    assert.equal(await evaluate('document.activeElement.dataset.page'), page);
+    assert.equal(await evaluate('getComputedStyle(document.activeElement).outlineWidth'), '3px');
+  }
+  for (const page of ['toetsmomenten', 'beoordelaars', 'dashboard']) {
     await evaluate(`document.querySelector('[data-page="${page}"]').focus()`);
     await key('Enter', 'Enter', 13);
     await waitFor(`document.querySelector('[aria-current="page"]').dataset.page === '${page}' && document.querySelector('#page').getAttribute('aria-busy') === 'false'`);
@@ -142,7 +151,7 @@ try {
   assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
   await screenshot('example-desktop-1024.png');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  console.log('PASS: example mode, original images, four keyboard destinations, focus, five users, desktop widths');
+  console.log('PASS: example mode, original images, three keyboard destinations, focus, five users, desktop widths');
 
   // Keep the canonical example fixture intact. Close the first session for this page only.
   const override = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
@@ -528,7 +537,7 @@ try {
   await waitFor(`document.querySelectorAll('.participants tbody tr').length === 5`);
   assert.equal(await evaluate(`document.querySelector('.participant-meta progress').getAttribute('aria-label')`), '1 van 3 toegewezen');
   assert.equal(await evaluate(`document.querySelector('.result-examples') === null`), true);
-  assert.equal(await evaluate(`document.querySelector('[aria-current=page]').dataset.page`), 'toewijzingen');
+  assert.equal(await evaluate(`document.querySelector('[aria-current=page]').dataset.page`), 'toetsmomenten');
   assert.equal(await evaluate(`document.querySelectorAll('tbody tr input:disabled').length`), 1);
   assert.match(await evaluate(`document.querySelector('tbody').textContent`), /Toegewezen.*Geldig.*Herkansing.*Zonder toewijzing.*Uitgetekend/s);
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.participants tbody tr:first-child .status-label'),
@@ -853,6 +862,9 @@ try {
   await evaluate(`participantRequests[1].resolve(Response.json(participantSnapshots['resit-participations-response'])); participantRequests[2].resolve(Response.json({message:'Toetsmoment niet toegankelijk'}, {status:404}))`);
   await waitFor(`document.querySelector('[role=alert]')?.textContent === 'Laden mislukt. Dit toetsmoment is niet beschikbaar voor de geselecteerde gebruiker.'`);
   assert.equal(await evaluate(`document.querySelector('tbody') === null`), true);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[aria-current=page]'), a => a.dataset.page)`), ['toetsmomenten']);
+  assert.equal(await evaluate('document.title'), 'Toewijzingen | Windesheim Beoordelaarstoewijzing');
+  assert.equal(await evaluate("document.querySelector('.session-open').hash"), '#toetsmomenten');
   await screenshot('s03-http-error.png');
   await evaluate(`document.querySelector('#page button').click()`);
   await waitFor('participantRequests.length === 4');

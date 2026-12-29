@@ -1,6 +1,7 @@
 // Dependency-free Chrome/Edge validation using the browser's DevTools protocol.
 // Start preview_frontend.py first. Node 22+; no npm install or build step.
 import assert from 'node:assert/strict';
+import { participantsIconPath } from '../src/AssessorAssignment.Api/wwwroot/js/components.js';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
@@ -870,7 +871,7 @@ try {
     const summary = document.querySelector('.bulk-roster summary');
     const icons = summary.querySelectorAll('svg[aria-hidden="true"]');
     icons.length === 2 && getComputedStyle(summary).listStyleType === 'none' &&
-      icons[0].querySelector('path').getAttribute('d') === document.querySelector('[data-page=toewijzingen] svg path').getAttribute('d');
+      icons[0].querySelector('path').getAttribute('d') === ${JSON.stringify(participantsIconPath)};
   }`), true);
   const rosterFill = await evaluate(`getComputedStyle(document.querySelector('.bulk-roster summary')).backgroundColor`);
   const rosterEdge = await evaluate(`{

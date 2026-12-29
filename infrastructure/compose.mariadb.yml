@@ -1,0 +1,25 @@
+services:
+  api:
+    depends_on:
+      mariadb:
+        condition: service_healthy
+
+  mariadb:
+    image: mariadb:11.4.10
+    environment:
+      MARIADB_DATABASE: assignments
+      MARIADB_USER: assignment_app
+      MARIADB_PASSWORD: ${ASSIGNMENT_PASSWORD:?Set a dedicated MariaDB password}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    ports:
+      - "127.0.0.1:${CONTAINER_DB_PORT:-13306}:3306"
+    volumes:
+      - assignment-data:/var/lib/mysql
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  assignment-data:

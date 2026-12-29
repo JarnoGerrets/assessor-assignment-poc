@@ -6,8 +6,29 @@ using AssessorAssignment.Api.Mappers;
 using AssessorAssignment.Api.Sources;
 using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Extensions;
+using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Configuration.GetValue<bool>("Demo:ExampleOnly"))
+{
+    var examplesPath = Path.Combine(AppContext.BaseDirectory, "examples");
+    if (!Directory.Exists(examplesPath))
+        throw new InvalidOperationException("Demo:ExampleOnly requires the packaged example fixtures.");
+
+    builder.Services.AddHealthChecks();
+    await using var preview = builder.Build();
+    using var examples = new PhysicalFileProvider(examplesPath);
+    preview.UseDefaultFiles();
+    preview.UseStaticFiles();
+    preview.UseStaticFiles(new StaticFileOptions { FileProvider = examples, RequestPath = "/examples" });
+    preview.MapHealthChecks("/health");
+    preview.MapMethods("/api/{**path}", [HttpMethods.Get, HttpMethods.Post], () => Results.Json(
+        new { message = "De preview heeft geen API-verbinding. Kies expliciet ?adapter=examples." },
+        statusCode: StatusCodes.Status503ServiceUnavailable));
+    await preview.RunAsync();
+    return;
+}
+
 builder.Services.AddSingleton(new DemoCalendar(builder.Configuration));
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")

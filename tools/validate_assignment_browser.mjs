@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
+import { participantsIconPath } from '../src/AssessorAssignment.Api/wwwroot/js/components.js';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runPreview } from './browser_preview.mjs';
@@ -824,7 +825,7 @@ await runPreview('assignment', async ({ cdp, output, origin, runtimeErrors, netw
     const summary = document.querySelector('.bulk-roster summary');
     const icons = summary.querySelectorAll('svg[aria-hidden="true"]');
     icons.length === 2 && getComputedStyle(summary).listStyleType === 'none' &&
-      icons[0].querySelector('path').getAttribute('d') === document.querySelector('[data-page=toewijzingen] svg path').getAttribute('d');
+      icons[0].querySelector('path').getAttribute('d') === ${JSON.stringify(participantsIconPath)};
   }`), true);
   const rosterFill = await evaluate(`getComputedStyle(document.querySelector('.bulk-roster summary')).backgroundColor`);
   const rosterEdge = await evaluate(`{

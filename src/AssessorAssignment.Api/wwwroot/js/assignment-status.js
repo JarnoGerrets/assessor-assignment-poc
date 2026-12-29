@@ -25,6 +25,12 @@ export function transferKind(transfer) {
   return transfer.status === 'failed' && transfer.errorCode === 'publicationFailed' ? 'publicationFailed' : transfer.status;
 }
 
+// S03 only shows problems for the current participation and assignment revision.
+export function transferProblem({ transfer, participationId, revision }) {
+  if (!transfer || transfer.participationId !== participationId || transfer.revision !== revision) return null;
+  return transfer.status === 'failed' || transfer.status === 'unconfirmed' ? transferKind(transfer) : null;
+}
+
 export const transferLabels = Object.freeze(Object.fromEntries(
   Object.entries(transferStates).map(([key, [label]]) => [key, label]),
 ));

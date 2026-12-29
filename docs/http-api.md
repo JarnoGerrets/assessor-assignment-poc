@@ -385,14 +385,14 @@ The supplied request states that the functional choices were reviewed against Fu
 | FO reference | Contract surfaces / linked implementation work |
 |---|---|
 | FO-AC01 | Participation identity, exact eligibility, single active relationship, atomic create/result; #17/#18/#19/#24/#26/#28 |
-| FO-AC02 | Sessions, participants, candidates, detail/history, dashboard/assessor reads and offline JSON; #21/#23/#24/#31/#42/#43/#44 |
+| FO-AC02 | Sessions, participants, candidates, detail/history, dashboard/assessor reads and offline JSON; #21/#23/#24/#31/#42/#43/#44. [Session navigation in #93](frontend.md#assignment-navigation-poc-38) uses the same reads. |
 | FO-AC03 | Immutable correction/replacement/termination, participation-specific resits and reasons; #29/#30/#41 |
 | FO-AC04 | One-row/multi-row commands, even-distribution preview boundary, partial results, authoritative refresh and outstanding-only recovery after interruption (OB-05); #33/#34/#35 |
 | FO-AC05 | Separate saved state/delivery and existing event correlation, source-derived data; #18/#20/#36/#38/#45 |
 | FO-AC06 | Revalidation, persisted revision/relationship duplicate protection, per-row atomicity after restart, protected successful rows; #19/#26/#29/#33/#38 |
 | FO-AC07 | Trusted demo-user mapping, scoped reads/writes/history/retry, identical not-found/redacted rows; #22/#24/#31/#42 |
 | FO-AC08 | Immutable ended relationships and separate actor/reason audit; #17/#29/#31/#32 |
-| FO-AC09 | Example/HTTP adapter, confirmation/conflicts, domain-switch isolation, result/delivery/UI states; #15/#21/#25/#27/#39/#43 |
+| FO-AC09 | Example/HTTP adapter, confirmation/conflicts, domain-switch isolation, result/delivery/UI states and legacy hash handling in the browser; #15/#21/#25/#27/#39/#43/#93 |
 | FO-AC10 | Scoped progress/counts, explicit selection and per-row processing, read-only assessor totals; #23/#24/#33/#34/#42/#46 |
 
 FO-AC11 is outside this PoC contract. No production integration, release workflow or account system is introduced.

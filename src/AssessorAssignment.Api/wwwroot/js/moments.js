@@ -24,6 +24,8 @@ export function sessionTime(session) {
   return `${session.type === 'submission' ? 'Deadline: ' : ''}${dateTime.format(new Date(value))}${status}`;
 }
 
+export const participantRoute = (id, issues = false) => `#toetsmomenten/${id}${issues ? '/overdrachtsproblemen' : ''}`;
+
 function sessionTable(items) {
   const scroll = node('div', undefined, 'session-scroll');
   scroll.tabIndex = 0;
@@ -53,7 +55,15 @@ function sessionTable(items) {
     const name = node('div');
     name.append(node('strong', session.assessment.name));
     for (const reason of session.attentionReasons ?? []) {
-      if (attentionLabels[reason]) name.append(node('div', attentionLabels[reason], 'hint'));
+      if (reason === 'failed' || reason === 'unconfirmed') {
+        const issue = node('a', attentionLabels[reason], 'transfer-link');
+        issue.href = participantRoute(session.sessionId, true);
+        issue.dataset.reason = reason;
+        issue.setAttribute('aria-label', `${attentionLabels[reason]} · Toon overdrachtsproblemen voor ${session.assessment.code}, ${time}`);
+        const line = node('div', undefined, 'hint');
+        line.append(issue);
+        name.append(line);
+      } else if (attentionLabels[reason]) name.append(node('div', attentionLabels[reason], 'hint'));
     }
     cell(name);
     cell(type);
@@ -61,7 +71,7 @@ function sessionTable(items) {
     cell(time);
     cell(assignmentProgress(session));
     const link = node('a', undefined, 'session-row-link');
-    link.href = `#toetsmomenten/${session.sessionId}`;
+    link.href = participantRoute(session.sessionId);
     link.setAttribute('aria-label', `Open ${session.assessment.name}, ${session.assessment.code}, ${type}, ${time}, ${session.domain.name}`);
     link.append(lineIcon('m9 6 6 6-6 6'));
     cell(link);

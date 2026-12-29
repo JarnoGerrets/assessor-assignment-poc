@@ -29,20 +29,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Require explicit authorization and the default branch for deployment
+      - name: Require the default branch before reading target configuration
         env:
           MODE: ${{ inputs.mode }}
           AUTHORIZED: ${{ inputs.authorize_deployment }}
           IS_DEFAULT_BRANCH: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         run: |
-          if [[ "$MODE" == deploy && ( "$AUTHORIZED" != true || "$IS_DEFAULT_BRANCH" != true ) ]]; then
-            echo "::error::Select authorize_deployment and dispatch deployment from the default branch."
+          if [[ "$IS_DEFAULT_BRANCH" != true ]]; then
+            echo "::error::Dispatch this workflow from the default branch to access target configuration."
+            exit 1
+          fi
+          if [[ "$MODE" == deploy && "$AUTHORIZED" != true ]]; then
+            echo "::error::Select authorize_deployment to change the deployment target."
             exit 1
           fi
 
   deployment:
     needs: verify-authorization
-    runs-on: ${{ fromJSON(inputs.mode == 'validate' && '["ubuntu-latest"]' || '["self-hosted", "assessor-deployment"]') }}
+    runs-on: ${{ fromJSON(inputs.mode == 'validate' && '["ubuntu-latest"]' || '["self-hosted", "linux", "assessor-deployment"]') }}
     timeout-minutes: 35
     environment: ${{ inputs.target }}
     permissions:

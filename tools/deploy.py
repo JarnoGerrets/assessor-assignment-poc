@@ -210,12 +210,13 @@ def compose(args, manifest):
 def secure_url(value, setting):
     try:
         url = urlsplit(value)
-        if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
+        if (url.scheme != "https" or not url.hostname or url.username or url.password
+                or url.path not in ("", "/") or url.query or url.fragment):
             raise ValueError()
         if url.port is not None and not 1 <= url.port <= 65535:
             raise ValueError()
     except ValueError:
-        raise DeploymentError(f"{setting} must be an HTTPS URL without credentials, query, or fragment.") from None
+        raise DeploymentError(f"{setting} must be an HTTPS origin without credentials, path, query, or fragment.") from None
 
 
 def require(settings, key, service):
@@ -448,6 +449,7 @@ def deploy_or_validate(args):
         raise DeploymentError("--report must identify a new path for this deployment attempt.")
 
     with deployment_lock(args.project):
+        started = time.monotonic()
         if args.registry_release:
             ids = verified_images(args, manifest, pull=True)
         prerequisites = [name for name in ("mariadb", "servicebus") if name in services]
@@ -474,7 +476,7 @@ def deploy_or_validate(args):
         print("MariaDB migration passed.")
         helpers = [name for name in ("proxy", "student-fixture") if name in services]
         if helpers:
-            compose_command(["pull", *helpers], "Pull rehearsal helper images", timeout=600)
+            compose_command(["pull", "--policy", "missing", *helpers], "Pull rehearsal helper images", timeout=600)
         compose_command(["up", "--detach", "--no-build", "--pull", "never", "--wait",
                          "--wait-timeout", "120", *DOCKERFILES, *proxy], "Application startup", timeout=150)
         for service, expected in ids.items():
@@ -498,6 +500,7 @@ def deploy_or_validate(args):
                   "images": {name: {**manifest["images"][name], "running_image_id": image_id}
                              for name, image_id in ids.items()},
                   "migration": "current", "liveness": "passed", "readiness": "passed", "smoke": "passed",
+                  "elapsed_seconds": round(time.monotonic() - started, 2),
                   "verified_at": datetime.now(timezone.utc).isoformat()}
         if args.report:
             write_json(args.report, report)

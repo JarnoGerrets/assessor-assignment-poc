@@ -347,7 +347,7 @@ The browser comparison uses baseline `9ea1e6b`. S06 and S08 share a purple back 
 | Screen | Before | After |
 |---|---|---|
 | S06 return and actions, 1366×768 | [Before](images/s06-current-1366.png) | [After](images/poc20-after-s06-1366.png) |
-| S05 change form, 1920×1080 | [Before](images/poc20-before-s05-1920.png) | [After](images/poc20-after-s05-1920.png) |
+| S05 change form, 1920×1080 | [Before](images/poc18-after-s05-1920.png) | [After](images/poc20-after-s05-1920.png) |
 | S08 individual confirmation, 1366×768 | [Before](images/poc20-before-s08-individual-1366.png) | [After](images/poc20-after-s08-individual-1366.png) |
 | S08 mixed result, 1920×1080 | [Before](images/poc20-before-s08-mixed-1920.png) | [After](images/poc20-after-s08-mixed-1920.png) |
 

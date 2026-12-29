@@ -361,7 +361,7 @@ The catalogue generated with these fixtures lists all exchanges below. A mixed-r
 | Unknown context (any) | GET, response 400 | No body | [invalid-user-context-response.json](examples/invalid-user-context-response.json) |
 | Unknown resource (any) | GET, response 404 | No body | [resource-not-found-response.json](examples/resource-not-found-response.json) |
 | Redacted row failure (any) | POST, response 200 | [redacted-request.json](examples/redacted-request.json) | [redacted-result.json](examples/redacted-result.json) |
-| Retry not allowed (delivery-confirmed) | POST, response 409 | [transfer-retry-not-allowed-request.json](examples/transfer-retry-not-allowed-request.json) | [transfer-retry-not-allowed-response.json](examples/transfer-retry-not-allowed-response.json) |
+| Retry not allowed (delivery-confirmed) | POST, response 409 | [transfer-retry-request.json](examples/transfer-retry-request.json) | [transfer-retry-not-allowed-response.json](examples/transfer-retry-not-allowed-response.json) |
 | Business user reads existing participation (baseline) | GET, response 200 | No body | [business-participations-response.json](examples/business-participations-response.json) |
 | Other-domain participation denied details (baseline) | GET, response 404 | No body | [resource-not-found-response.json](examples/resource-not-found-response.json) |
 | Other-domain participation denied/history (baseline) | GET, response 404 | No body | [resource-not-found-response.json](examples/resource-not-found-response.json) |

@@ -29,7 +29,7 @@ Open <http://127.0.0.1:8765/?adapter=examples> to enable **example mode**. The y
 When a real API is available, the preview can proxy GET requests on the same origin:
 
 ```powershell
-python tools/preview_frontend.py --api-url http://localhost:5000
+python tools/preview_frontend.py --api-url http://localhost:5140
 ```
 
 Replace the origin with the API's actual listening address. The proxy preserves `X-Demo-User-Id`, HTTP status and JSON errors. Use the API's HTTPS origin if its HTTP listener redirects to HTTPS; local certificate trust must be configured separately. The preview binds only to `127.0.0.1`, exposes the frontend and JSON examples, and does not expose a repository directory listing. Stop it with Ctrl+C. `--port` changes its port. It is an isolated development tool, not production static hosting, authentication or a business endpoint implementation.
@@ -138,9 +138,9 @@ The [HTTP-unavailable state](images/frontend-http-error.png) also shows the curr
 
 ## Backend handoff
 
-At the implementation baseline `b3cc83c`, `Program.cs` serves health/OpenAPI and configures existing infrastructure; it does not serve this shell or implement `/api/users` or the business routes. Static hosting and central API startup remain Bas's work. No changes were made to API startup, services, migrations, messaging or persistence.
+The central API now serves the shell from [wwwroot](../src/AssessorAssignment.Api/wwwroot) and implements `GET /api/users`. The server validates the selected demo identity and determines its domain. The [presence guide](demo/presence.md) explains the two optional colleagues.
 
-Backend integration still needs same-origin frontend hosting and `GET /api/users` with the fixed user/domain mapping, followed by server-side scope enforcement for future business routes. Backend hosting should map `/` to `wwwroot/index.html` and serve its module/CSS/image assets. Example mode additionally needs the development-only `/examples/` mapping if used outside this preview; HTTP mode does not request example files. Frontend screenshots/tests demonstrate shell behavior and request isolation, not backend authorization or live business endpoints.
+Use the [standalone preview](#preview) for contract examples and the [central application](../README.md#start-from-powershell) for live data. Earlier counts, screenshots and handoff notes describe the feature revision at which they were recorded.
 
 
 ## S02 assessment sessions - POC-09

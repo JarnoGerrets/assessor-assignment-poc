@@ -31,6 +31,8 @@ Invoke-RestMethod "$base/sessions/$session/participations" -Headers $business
 
 ## Expected and observed results
 
+The table records the earlier run at `6f6aaec`. Use [the current startup guide](../../README.md#start-from-powershell) for a new MariaDB run. Preserve existing work by using a disposable database.
+
 | Check | Expected | Observed |
 |---|---|---|
 | Initial session | 9 enrolled, no valid assignments | 0 of 9, notAssigned |
@@ -52,5 +54,8 @@ Both audit actions were Created. Both transfers remained pendingPublication. Out
 
 [FirstAssignmentTests](../../tests/AssessorAssignment.Tests/Api/FirstAssignmentTests.cs) exercises the API with both HTTP sources without a live broker or browser. Run it with `dotnet test AssessorAssignment.sln --filter FullyQualifiedName~FirstAssignmentTests`.
 
-**Pending** — Jarno's independent replay of D01, D02 and D05. Record the version, date, actual results and any differences before final sign-off.
+## Independent replay
 
+On 22 December 2026 Jarno independently repeated D01, D02 and D05 on `e9ff9a3` with SQLite, the local Service Bus emulator, the API and the frontend. The [PR #63 review](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/63#pullrequestreview-6467601665) and [issue #28](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/28) confirm 158 passing tests, 1,000 processed source messages, two different assessors, refusal of an unqualified choice without changes to the four checked tables, domain isolation and persistence across restart. The reviewer observed no differences within that scope.
+
+**Open on MariaDB.** Repeat the browser steps independently on the current architecture. Record the tested commit, actual IDs, counts, timestamps and any differences. The earlier SQLite run and automated database checks do not establish this result.

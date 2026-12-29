@@ -126,7 +126,7 @@ public class DatasetIntegrityTests
     [Fact]
     public void Dataset_ContainsCompletedAndScheduledSessions()
     {
-        Assert.Single(AssessmentSessionData.All.Where(x => x.Status == AssessmentSessionStatus.Completed));
+        Assert.Single(AssessmentSessionData.All, x => x.Status == AssessmentSessionStatus.Completed);
         Assert.Contains(AssessmentSessionData.All, x => x.Status == AssessmentSessionStatus.Scheduled);
     }
 

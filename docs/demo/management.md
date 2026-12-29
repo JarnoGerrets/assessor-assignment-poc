@@ -409,7 +409,7 @@ WHERE ParticipationId = @participationId;
 SELECT audit.*
 FROM AssignmentAuditLogs AS audit
 INNER JOIN Assignments AS assignment
-    ON assignment.AssignmentId = audit.AssignmentId
+    ON assignment.Id = audit.AssignmentId
 WHERE assignment.ParticipationId = @participationId;
 
 SELECT *

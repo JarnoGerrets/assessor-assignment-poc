@@ -1,5 +1,5 @@
 import { connectLive } from './live.js';
-import { loadMoments } from './moments.js';
+import { loadMoments, participantRoute } from './moments.js';
 import { loadDashboard } from './dashboard.js';
 import { loadParticipants } from './participants.js';
 import { loadAssessors } from './assessors.js';
@@ -17,7 +17,8 @@ const pages = {
 async function shellPage(scope) {
   if (scope.page === 'dashboard') return loadDashboard(scope);
   if (scope.page === 'toetsmomenten') {
-    return scope.context.sessionId ? loadParticipants(scope) : loadMoments(scope);
+    const id = scope.context.sessionId;
+    return id ? loadParticipants({ ...scope, initialFilters: { transferIssues: location.hash === participantRoute(id, true) } }) : loadMoments(scope);
   }
   if (scope.page === 'beoordelaars') return loadAssessors(scope);
   return emptyState('Pagina in voorbereiding', 'De navigatie en gebruikerscontext zijn beschikbaar. De inhoud van deze pagina volgt in een volgende ontwikkelstap.');
@@ -202,19 +203,39 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     const user = users.find(user => user.userId === selector.value);
     if (user) {
       // Remove the previous user's session boundary before activating the next context.
+      origin = null;
       if (context.page === 'toetsmomenten') history.replaceState(null, '', '#toetsmomenten');
       context.switchUser(user);
     }
   }
 
-  function onHashChange() {
+  let origin;
+  function rememberMoment(event) {
+    const link = event.target.closest('.session-overview a');
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    origin = { id: link.closest('tr').dataset.sessionId, reason: link.dataset.reason, y: window.scrollY };
+  }
+  async function onHashChange() {
     const next = route();
+    const back = next.page === 'toetsmomenten' && !next.sessionId && origin?.id === context.sessionId;
+    const previous = origin;
+    if (next.page !== 'toetsmomenten') origin = null;
     context.navigate(next.page, next.sessionId);
     main.focus({ preventScroll: true });
     window.scrollTo(0, 0);
     if (!context.user) discoverUsers();
+    if (back) {
+      const { signal } = context.capture();
+      await loading;
+      if (signal.aborted) return;
+      const row = [...page.querySelectorAll('.session-overview tr')].find(row => row.dataset.sessionId === previous.id);
+      const target = Array.from(row?.querySelectorAll('a') ?? []).find(link => link.dataset.reason === previous.reason);
+      (target ?? row?.querySelector('.session-row-link') ?? page.querySelector('#session-search'))?.focus({ preventScroll: true });
+      window.scrollTo(0, previous.y);
+    }
   }
 
+  page.addEventListener('click', rememberMoment);
   selector.addEventListener('change', onUserChange);
   window.addEventListener('hashchange', onHashChange);
   discoverUsers();
@@ -227,6 +248,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       stopLive?.();
       closeDialogs();
       selector.removeEventListener('change', onUserChange);
+      page.removeEventListener('click', rememberMoment);
       window.removeEventListener('hashchange', onHashChange);
       context.navigate(context.page); // Abort requests and release page data.
     },

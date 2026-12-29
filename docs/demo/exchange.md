@@ -89,7 +89,7 @@ docker compose -f infrastructure/docker-compose.mariadb-test.yml up -d --wait
 docker compose -p poc33-bus -f infrastructure/docker-compose.student-test.yml up -d
 dotnet build AssessorAssignment.sln -c Release
 if ($LASTEXITCODE) { throw 'Build failed' }
-npm.cmd install --prefix .artifacts/live-tools --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+npm.cmd ci --prefix tools --ignore-scripts --no-audit --no-fund
 $until = (Get-Date).AddSeconds(120)
 do {
     try { $health = Invoke-RestMethod http://127.0.0.1:5301/health -TimeoutSec 3 }

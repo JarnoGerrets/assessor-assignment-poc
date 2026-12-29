@@ -1,0 +1,10 @@
+{
+  "name": "assessor-assignment-browser-tests",
+  "private": true,
+  "engines": { "node": "24.x" },
+  "devDependencies": { "playwright-core": "1.58.2" },
+  "scripts": {
+    "browser:install": "playwright-core install --no-shell chromium",
+    "browser:linux": "playwright-core install --with-deps --no-shell chromium"
+  }
+}

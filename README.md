@@ -727,7 +727,7 @@ Automated tests provide technical verification. Functional acceptance scenarios 
 | Dataset integrity tests | Synthetic data consistency and relationships | Automated |
 | Contract tests | JSON serialization and HTTP examples | Automated |
 | Frontend tests | JavaScript behaviour and client-side validation | Automated |
-| Browser regression tests | Rendering, navigation and user interaction | Local automation |
+| Browser regression tests | Rendering, navigation and user interaction | Automated |
 | End-to-end demonstrations | Complete business scenarios across running applications | Guided validation |
 
 ### Test infrastructure
@@ -862,49 +862,20 @@ python tools/validate_phase2.py --restart-test-database
 
 Browser regression scripts verify functionality that requires an actual browser, including rendering, navigation, keyboard interaction, selection behaviour and result presentation.
 
-These checks require a locally installed Chromium-compatible browser.
-
-Start the standalone preview in a separate terminal.
+Install the locked Playwright Core dependency and its Chromium build from the repository root.
 
 ```powershell
-python tools/preview_frontend.py
+npm.cmd ci --prefix tools --ignore-scripts --no-audit --no-fund
+npm.cmd run browser:install --prefix tools
 ```
 
-Open another terminal at the repository root.
-
-Configure the preview address.
+Run the shared test runner.
 
 ```powershell
-$env:FRONTEND_URL = "http://127.0.0.1:8765"
+python tools/run_browser_tests.py
 ```
 
-If the browser cannot be detected automatically, specify its executable path.
-
-```powershell
-$env:CHROME_PATH = "C:\Program Files\Google\Chrome\Application\chrome.exe"
-```
-
-Run the standalone browser checks.
-
-```powershell
-node tools/validate_frontend_browser.mjs --transfer-issues
-node tools/validate_assignment_browser.mjs
-node tools/validate_results_browser.mjs
-```
-
-The transfer and live browser checks additionally require Playwright Core.
-
-```powershell
-npm.cmd install --prefix .artifacts/live-tools --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
-```
-
-Run the transfer browser checks against the standalone preview.
-
-```powershell
-node tools/validate_transfer_browser.mjs
-```
-
-Stop the preview using `Ctrl+C` when finished.
+The runner starts an isolated preview and runs all four browser suites and the negative controls. The frontend suite includes the combined navigation and targeted transfer check by default. See the [browser test guide](docs/browser-tests.md) for Linux installation, individual suites and failure diagnostics.
 
 ### Live browser and messaging validation
 
@@ -952,6 +923,10 @@ The `Validate infrastructure` job validates the development Docker Compose confi
 
 This verifies the Compose configuration. Full Service Bus integration is covered separately through local integration scenarios.
 
+### Browser regression tests
+
+The `Browser regression tests` job runs the shared preview runner in a pinned Ubuntu 24.04 Playwright image. On failure it uploads browser logs and available screenshots as workflow artifacts.
+
 ### Validation coverage
 
 | Validation | Local execution | GitHub Actions |
@@ -963,11 +938,9 @@ This verifies the Compose configuration. Full Service Bus integration is covered
 | HTTP contract examples | Yes | Yes |
 | Frontend unit tests | Yes | Yes |
 | Docker Compose configuration | Yes | Yes |
-| Chromium browser regression tests | Yes | Pending |
+| Chromium browser regression tests | Yes | Yes |
 | End-to-end Service Bus demonstration | Yes | No |
 | Guided functional acceptance scenarios | Yes | No |
-
-Browser regression integration into CI is tracked in [issue #96](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/96).
 
 The current workflow provides Continuous Integration. Automated deployment is outside the implemented workflow. To repeat the CI database restart check, reserve the isolated test database for this run.
 

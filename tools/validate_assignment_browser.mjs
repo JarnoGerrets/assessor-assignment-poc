@@ -1,57 +1,11 @@
-// Dependency-free Chrome/Edge validation using the browser's DevTools protocol.
-// Start preview_frontend.py first. Node 22+; no npm install or build step.
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
 import { participantsIconPath } from '../src/AssessorAssignment.Api/wwwroot/js/components.js';
-import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { runPreview } from './browser_preview.mjs';
 
-const origin = process.env.FRONTEND_URL || 'http://127.0.0.1:8765';
-const executable = process.env.CHROME_PATH || [
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  '/usr/bin/google-chrome', '/usr/bin/chromium',
-].find(existsSync);
-assert.ok(executable, 'Set CHROME_PATH to a Chrome/Edge executable.');
-const profile = await mkdtemp(join(tmpdir(), 'poc-03-browser-'));
-const output = fileURLToPath(new URL('../.artifacts/frontend/', import.meta.url));
-await mkdir(output, { recursive: true });
-const browser = spawn(executable, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore', windowsHide: true });
-let socket;
-try {
-  let port;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    try { port = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]; break; }
-    catch { await delay(100); }
-  }
-  assert.ok(port, 'Browser did not start.');
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  socket = new WebSocket(targets.find(target => target.type === 'page').webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  let sequence = 0;
-  const pending = new Map();
-  const runtimeErrors = [];
-  const networkRequests = [];
-  socket.onmessage = event => {
-    const message = JSON.parse(event.data);
-    if (message.method === 'Runtime.exceptionThrown') runtimeErrors.push(message.params.exceptionDetails.text);
-    if (message.method === 'Network.requestWillBeSent') networkRequests.push(message.params.request);
-    const waiter = pending.get(message.id);
-    if (waiter) {
-      pending.delete(message.id);
-      if (message.error) waiter.reject(new Error(JSON.stringify(message.error)));
-      else waiter.resolve(message.result);
-    }
-  };
-  const cdp = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = ++sequence;
-    pending.set(id, { resolve, reject });
-    socket.send(JSON.stringify({ id, method, params }));
-  });
+await runPreview('assignment', async ({ cdp, output, origin, runtimeErrors, networkRequests, mark }) => {
   const evaluate = async expression => {
     const result = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
     if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
@@ -62,15 +16,16 @@ try {
       if (await evaluate(expression)) return;
       await delay(50);
     }
-    await screenshot('failure.png');
     throw new Error(`Timed out: ${expression}; ${await evaluate("document.querySelector('#page')?.textContent")}`);
   };
   const navigate = async path => {
+    mark(path);
     await evaluate(`if (location.origin === ${JSON.stringify(origin)}) sessionStorage.removeItem('assessorAssignment.demoUserId')`);
     await cdp('Page.navigate', { url: `${origin}${path}` });
     await waitFor(`location.href === ${JSON.stringify(origin + path)} && document.readyState === 'complete'`);
   };
   const screenshot = async name => {
+    mark(name);
     const { cssContentSize } = await cdp('Page.getLayoutMetrics');
     const { data } = await cdp('Page.captureScreenshot', { format: 'png',
       ...(name.startsWith('s03-') ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: cssContentSize.width, height: cssContentSize.height, scale: 1 } } : {}) });
@@ -1392,11 +1347,4 @@ try {
   console.log('PASS: POC-22 filtered remaining scope, explicit selection, eligibility, manual edits and reset, cancellation, mixed result and targeted recovery, group success, layout and domain change');
   console.log('PASS: POC-22 context-dependent tables, scope disclosure, row and checkbox selection, confirmation and compact/expanded layouts');
   console.log('PASS: S04 wheel over student rows with 3, 25 and 250 participants, single scroll position, pinned heading and footer, keyboard editing and scroll position retention');
-} finally {
-  socket?.close();
-  browser.kill();
-  // Chrome helper processes can release profile files slightly after the parent.
-  try { await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
-  catch { console.warn(`Temporary browser profile remains: ${profile}`); }
-}
-
+});

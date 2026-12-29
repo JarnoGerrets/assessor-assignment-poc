@@ -1,6 +1,6 @@
 # Frontend foundation — POC-03
 
-Implements [issue #15](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/15) against the [HTTP contract](http-api.md) merged in PR #48. Assets live under `src/AssessorAssignment.Api/wwwroot`, using HTML, CSS and native JavaScript modules. There is no npm installation, frontend framework or build step.
+Implements [issue #15](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/15) against the [HTTP contract](http-api.md) merged in PR #48. Assets live under `src/AssessorAssignment.Api/wwwroot`, using HTML, CSS and native JavaScript modules. The production frontend has no npm dependencies, frontend framework or build step.
 
 ## Live screens
 
@@ -61,7 +61,7 @@ An old `#toewijzingen` bookmark opens S02. On initial load, reload and hash chan
 
 The frontend browser suite exercises keyboard navigation, legacy URLs, reload, history, filters, S03–S08, dialog cancellation, errors and late responses. The assignment suite checks the rendered S04 summary path against `participantsIconPath`. The live presence suite checks independent colleagues, session changes, departures, API reads and SignalR registration. The combined check with [#102](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/102) covered ordinary and targeted entry, clearing the transfer filter, S06 return and restoration of the S02 search, selection, focus and scroll position.
 
-To repeat the combined check, start the preview on a checkout containing both changes and run `node tools/validate_frontend_browser.mjs --transfer-issues`. This option requires the targeted route from #102.
+The frontend suite runs the combined navigation and transfer check by default, both locally and in CI.
 
 Reviewed at 1366×768, 1536×864 and 1920×1080 with the existing sidebar and no empty menu slot. Representative captures include [Dashboard](images/frontend-example.png), [S02](images/navigation-s02.png), [S03](images/navigation-s03.png), [S04](images/navigation-s04.png), [S06](images/navigation-s06.png) and [Beoordelaars](images/navigation-assessors.png).
 
@@ -122,15 +122,16 @@ dotnet test AssessorAssignment.sln --configuration Release --no-build
 
 Node 24 runs the dependency-free frontend tests; CI runs these alongside the solution tests. They exercise all five context headers, discovery's header exception, missing context, HTTP errors without fallback, canonical example discovery, unsupported examples, cancellation and late successes/errors after switching or navigating.
 
-With the preview running **without** `--api-url`, run the browser checks:
+Install the [pinned browser test tools](browser-tests.md) and run `python tools/run_browser_tests.py` from the repository root for the full check. To run individual suites, start the preview **without** `--api-url` in another terminal.
 
 ```powershell
 node tools/validate_frontend_browser.mjs
 node tools/validate_assignment_browser.mjs
 node tools/validate_results_browser.mjs
+node tools/validate_transfer_browser.mjs
 ```
 
-The browser scripts use installed Chrome/Edge headlessly through the native DevTools protocol, without npm packages. Set `CHROME_PATH` if needed and `FRONTEND_URL` for another preview origin. The frontend suite checks all three destinations using Enter, Tab/focus outlines, five native-selector choices, example indicator, original images, desktop overflow, default HTTP errors without fixture requests, loading/error/retry, empty user discovery, dialog/selection/data cleanup, navigation during discovery, stale responses and the actual outgoing business-request header. Screenshots are saved to ignored `.artifacts/frontend/`. Controlled loaders and delayed transports validate the lifecycle without introducing business functionality into the production UI.
+All four scripts use the shared Playwright Core launcher and pinned headless Chromium. The frontend suite checks all three destinations using Enter, Tab and visible focus, five native-selector choices, the example indicator, original images, desktop overflow, default HTTP errors without fixture requests, loading and retry, empty user discovery, dialog and selection cleanup, navigation during discovery, stale responses and the outgoing business-request header. The [browser test guide](browser-tests.md) covers Chromium installation, CI and failure diagnostics.
 
 Validation on 19 December 2026: all six frontend tests, all browser checks and all 108 existing .NET tests passed (0 failed/skipped); 62 JSON files/54 exchanges passed contract validation; the Release solution build succeeded with the existing xUnit2031 warning in `DatasetIntegrityTests.cs`. An isolated local proxy check also verified canonical fixture serving, module MIME type, default HTTP errors, path isolation and upstream header/query/status/error preservation. Screenshots include `example-dashboard.png`, `example-fifth-user.png`, `example-desktop-1024.png`, `http-unavailable.png`, `loading.png` and `page-error.png`.
 
@@ -248,7 +249,7 @@ Only confirmation sends a single [assignment command](http-api.md). The server c
 | Live qualification change requiring review | [S04](images/poc22-live-review.png) |
 | Live 300-row proposal and one temporary conflict | [S04](images/poc22-live-300.png) and [S08](images/poc22-live-299.png) |
 
-Run the three preview suites above and the [live suite](phase-4.md#reproduction). The latter uses actual Chromium, the central API, SignalR, MariaDB and the assessor service. The standard fixture only has 29 enrolled students. The large case therefore supplies distinct student records via a controlled HTTP source, with broker delivery disabled for that case. The separate source mutation tests use the isolated Service Bus emulator.
+Run the four preview suites above and the [live suite](phase-4.md#reproduction). The latter uses actual Chromium, the central API, SignalR, MariaDB and the assessor service. The standard fixture only has 29 enrolled students. The large case therefore supplies distinct student records via a controlled HTTP source, with broker delivery disabled for that case. The separate source mutation tests use the isolated Service Bus emulator.
 
 The 300-row test measures requests after the roster is ready. It counts browser traffic, requests to the controlled student server and assessor API endpoint logs separately. The table excludes initial navigation, hub traffic, recovery and subsequent refreshes.
 
@@ -301,6 +302,7 @@ Run the frontend and Release commands above. Run `./tools/Validate-HttpContract.
 node tools/validate_frontend_browser.mjs
 node tools/validate_assignment_browser.mjs
 node tools/validate_results_browser.mjs
+node tools/validate_transfer_browser.mjs
 ```
 
 Validation on 21 December 2026 passed 26 Node tests and all three browser suites. The HTTP validator passed 62 JSON files, 54 exchanges and four typed contract tests. The Release build succeeded and the complete Release .NET suite passed 118 tests with zero failures or skips. The S04/S05/S07 browser suite covers both dialogs, current-assessor exclusion, candidate intersection, blank reasons, cancellation and focus, duplicate confirmation, stale active relationships and revisions, S08 mixed and failed-row recovery, correction from a details trigger, uncertain outcomes with a failed read, and domain switching during candidate and command requests.

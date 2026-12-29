@@ -40,6 +40,12 @@ body:has(dialog.assignment-dialog[open]) #page .session-presence{visibility:hidd
 .participant-meta-progress button{min-height:var(--assignment-control-height);padding:6px 12px;font-size:14px}
 .participant-source{width:100%}
 .participants .session-filters{margin:12px 0}
+.participants .session-field:has(#participant-search){flex-grow:1.55}
+.participant-issues{display:flex;align-items:center;gap:8px;min-height:43px;cursor:pointer;font-size:14px;font-weight:600}
+.participant-issues input{width:18px;height:18px;margin:0;accent-color:var(--purple)}
+.participant-transfer{display:flex;margin-top:3px;font-size:13px;overflow-wrap:normal}
+.participant-empty{padding-block:var(--assignment-gap)}
+.participant-empty h2{margin:0;font-size:20px}
 .participant-toolbar{display:flex;align-items:start;gap:14px;flex-wrap:wrap;margin:18px 0}
 .participant-selection{align-content:start;align-items:center;gap:4px 12px;margin:10px 0;min-block-size:calc(var(--assignment-control-height) + 24px)}
 .participant-selection p{margin:0}

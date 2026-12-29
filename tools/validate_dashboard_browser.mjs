@@ -415,6 +415,7 @@ export async function validateDashboard({ student, assessor, host, wait, open, o
     const delta = before => Object.fromEntries(Object.entries(measure()).map(([k, v]) => [k, v - before[k]]));
     const a = await open(false, false, true);
     await sleep(900);
+    assert.deepEqual(a.stats.reads, ['/api/users', '/api/dashboard']);
     const page = a.page;
     const headers = { 'X-Demo-User-Id': await page.inputValue('#user') };
     if (standard) {

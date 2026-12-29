@@ -1,6 +1,7 @@
 using AssessorAssignment.Contracts.Common;
 using Azure.Messaging.ServiceBus;
 using AssessorAssignment.Contracts.Sources;
+using AssessorAssignment.ServiceBus;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using SimulationData;
@@ -9,7 +10,7 @@ namespace SourceHosting;
 
 internal static class SourceApi
 {
-    public static WebApplication Build(string[] args, int port, Action<WebApplication, RouteGroupBuilder> map)
+    public static WebApplication Build(string[] args, int port, string eventTopic, Action<WebApplication, RouteGroupBuilder> map)
     {
         var builder = WebApplication.CreateBuilder(args);
         // Request URLs contain external participation and employee identifiers.
@@ -22,9 +23,9 @@ internal static class SourceApi
         builder.Services.ConfigureHttpJsonOptions(o => SourceHttp.Configure(o.SerializerOptions));
         builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 
-        var connection = builder.Configuration["SERVICE_BUS_CONNECTION_STRING"];
-        if (!string.IsNullOrWhiteSpace(connection))
-            builder.Services.AddSingleton(_ => new ServiceBusClient(connection));
+        var connection = ServiceBusConnection.Read(builder.Configuration, eventTopic);
+        if (connection is not null)
+            builder.Services.AddSingleton(_ => connection.CreateClient());
         var app = builder.Build();
         app.Use(async (context, next) =>
         {

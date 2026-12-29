@@ -12,7 +12,7 @@ public sealed class AssessorApi
     private readonly SourceRows<AssessorUpserted> staff = new(AssessorData.All);
     private readonly SourceRows<AssessorQualificationUpserted> relations = new(QualificationData.All);
 
-    private WebApplication Create(string[] args) => SourceApi.Build(args, 5182, (app, group) =>
+    private WebApplication Create(string[] args) => SourceApi.Build(args, 5182, "assessor-events", (app, group) =>
     {
         app.MapPost("/simulation/assessors/{id:guid}/name", (Guid id, NameChange change, HttpContext context) =>
             string.IsNullOrWhiteSpace(change.FirstName) ? Task.FromResult(Results.BadRequest()) :

@@ -9,6 +9,7 @@ COPY src/AssessorAssignment.Api/AssessorAssignment.Api.csproj src/AssessorAssign
 COPY src/AssessorAssignment.Contracts/AssessorAssignment.Contracts.csproj src/AssessorAssignment.Contracts/
 COPY src/AssessorAssignment.Domain/AssessorAssignment.Domain.csproj src/AssessorAssignment.Domain/
 COPY src/AssessorAssignment.Infrastructure/AssessorAssignment.Infrastructure.csproj src/AssessorAssignment.Infrastructure/
+COPY src/AssessorAssignment.ServiceBus/AssessorAssignment.ServiceBus.csproj src/AssessorAssignment.ServiceBus/
 RUN dotnet restore src/AssessorAssignment.Api/AssessorAssignment.Api.csproj --arch "$TARGETARCH" \
     --property:IncludeEfDesignTools=false
 COPY src/ ./src/

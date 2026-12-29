@@ -3,6 +3,7 @@ name: assessor-assignment-containers
 x-app: &app
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
+  stop_grace_period: 35s
 
 services:
   api:
@@ -13,12 +14,18 @@ services:
     environment:
       ASPNETCORE_URLS: ${API_LISTEN_URLS:-http://+:8080}
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_HTTPS_PORT:
+      AllowedHosts:
+      ReverseProxy__KnownProxies__0:
+      Database__RequireTls:
       ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection:-}
       Sources__Student__BaseAddress: ${Sources__Student__BaseAddress:-http://student-publisher:8080/}
       Sources__Student__TimeoutSeconds: ${Sources__Student__TimeoutSeconds:-10}
       Sources__Assessor__BaseAddress: ${Sources__Assessor__BaseAddress:-http://assessor-publisher:8080/}
       Sources__Assessor__TimeoutSeconds: ${Sources__Assessor__TimeoutSeconds:-10}
       SERVICE_BUS_CONNECTION_STRING: ${SERVICE_BUS_CONNECTION_STRING:-}
+      ServiceBus__FullyQualifiedNamespace:
+      ServiceBus__ManagedIdentityClientId: ${API_SERVICEBUS_CLIENT_ID:-${ServiceBus__ManagedIdentityClientId:-}}
       AssignmentFeedback__TimeoutSeconds: ${AssignmentFeedback__TimeoutSeconds:-60}
       Demo__TechnologyColleagues: ${Demo__TechnologyColleagues:-false}
       Demo__ReferenceDate:
@@ -29,6 +36,8 @@ services:
     environment:
       ASPNETCORE_URLS: ${STUDENT_LISTEN_URLS:-http://+:8080}
       SERVICE_BUS_CONNECTION_STRING: ${SERVICE_BUS_CONNECTION_STRING:-}
+      ServiceBus__FullyQualifiedNamespace:
+      ServiceBus__ManagedIdentityClientId: ${STUDENT_SERVICEBUS_CLIENT_ID:-${ServiceBus__ManagedIdentityClientId:-}}
 
   assessor-publisher:
     <<: *app
@@ -36,6 +45,8 @@ services:
     environment:
       ASPNETCORE_URLS: ${ASSESSOR_LISTEN_URLS:-http://+:8080}
       SERVICE_BUS_CONNECTION_STRING: ${SERVICE_BUS_CONNECTION_STRING:-}
+      ServiceBus__FullyQualifiedNamespace:
+      ServiceBus__ManagedIdentityClientId: ${ASSESSOR_SERVICEBUS_CLIENT_ID:-${ServiceBus__ManagedIdentityClientId:-}}
 
   assessment-consumer:
     <<: *app
@@ -44,6 +55,8 @@ services:
     environment:
       ASPNETCORE_URLS: ${CONSUMER_LISTEN_URLS:-http://+:8080}
       SERVICE_BUS_CONNECTION_STRING: ${SERVICE_BUS_CONNECTION_STRING:-}
+      ServiceBus__FullyQualifiedNamespace:
+      ServiceBus__ManagedIdentityClientId: ${CONSUMER_SERVICEBUS_CLIENT_ID:-${ServiceBus__ManagedIdentityClientId:-}}
 
   examples:
     <<: *app

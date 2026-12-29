@@ -6,10 +6,12 @@ ARG TARGETARCH
 WORKDIR /src
 COPY global.json ./
 COPY src/AssessorAssignment.Contracts/AssessorAssignment.Contracts.csproj src/AssessorAssignment.Contracts/
+COPY src/AssessorAssignment.ServiceBus/AssessorAssignment.ServiceBus.csproj src/AssessorAssignment.ServiceBus/
 COPY mocks/AssessmentConsumer/AssessmentConsumer.csproj mocks/AssessmentConsumer/
 RUN dotnet restore mocks/AssessmentConsumer/AssessmentConsumer.csproj -a "$TARGETARCH"
 
 COPY src/AssessorAssignment.Contracts/ src/AssessorAssignment.Contracts/
+COPY src/AssessorAssignment.ServiceBus/ src/AssessorAssignment.ServiceBus/
 COPY mocks/AssessmentConsumer/ mocks/AssessmentConsumer/
 RUN dotnet publish mocks/AssessmentConsumer/AssessmentConsumer.csproj -c Release -a "$TARGETARCH" \
     --no-restore --no-self-contained -p:UseAppHost=false -p:IsTransformWebConfigDisabled=true -o /publish

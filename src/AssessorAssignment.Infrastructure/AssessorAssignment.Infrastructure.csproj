@@ -3,12 +3,13 @@
   <ItemGroup>
     <ProjectReference Include="..\AssessorAssignment.Contracts\AssessorAssignment.Contracts.csproj" />
     <ProjectReference Include="..\AssessorAssignment.Domain\AssessorAssignment.Domain.csproj" />
+    <ProjectReference Include="..\AssessorAssignment.ServiceBus\AssessorAssignment.ServiceBus.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
     <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="10.0.16" />
+    <PackageReference Include="MySqlConnector" Version="3.1.0" />
   </ItemGroup>
 
   <PropertyGroup>

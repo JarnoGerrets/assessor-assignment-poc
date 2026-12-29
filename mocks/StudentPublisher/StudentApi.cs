@@ -13,7 +13,7 @@ public sealed class StudentApi
     private readonly SourceRows<StudentUpserted> profiles = new(StudentData.All);
     private readonly SourceRows<ParticipationUpserted> rows = new(ParticipationData.All);
 
-    private WebApplication Create(string[] args) => SourceApi.Build(args, 5181, (app, group) =>
+    private WebApplication Create(string[] args) => SourceApi.Build(args, 5181, "student-events", (app, group) =>
     {
         app.MapPost("/simulation/students/{id:guid}/name", (Guid id, NameChange change, HttpContext context) =>
             string.IsNullOrWhiteSpace(change.FirstName) ? Task.FromResult(Results.BadRequest()) :

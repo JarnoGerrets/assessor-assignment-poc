@@ -1,0 +1,11 @@
+services:
+  migrate:
+    image: ${API_IMAGE:-assessor-assignment/api:local}
+    profiles: [migration]
+    command: [migrate]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      Database__RequireTls:
+      ConnectionStrings__MigrationConnection:

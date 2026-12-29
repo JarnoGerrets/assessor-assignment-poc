@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="AssessorAssignment.Tests" />
     <ProjectReference Include="..\AssessorAssignment.Domain\AssessorAssignment.Domain.csproj" />
     <ProjectReference Include="..\AssessorAssignment.Infrastructure\AssessorAssignment.Infrastructure.csproj" />
   </ItemGroup>

@@ -1,5 +1,5 @@
-import { transferKind } from './assignment-status.js';
-import { failureLabels, transferLabels } from './results.js';
+import { transferKind, transferLabels } from './assignment-status.js';
+import { failureLabels } from './results.js';
 import { assignmentDialog, assignmentPerson, sameCandidates } from './assignment-dialog.js';
 
 export function resultMessage(result) {

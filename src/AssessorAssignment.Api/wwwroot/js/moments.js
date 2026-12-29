@@ -3,7 +3,6 @@ import { emptyState, errorState, lineIcon, loadingState } from './components.js'
 import { assignmentProgress, readinessLabels } from './assignment-status.js';
 import { demoDateLabel } from './demo-date.js';
 
-export { readinessLabels } from './assignment-status.js';
 const dateTime = new Intl.DateTimeFormat('nl-NL', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Amsterdam',
 });

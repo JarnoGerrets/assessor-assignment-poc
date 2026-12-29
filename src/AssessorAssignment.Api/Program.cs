@@ -1,3 +1,4 @@
+using AssessorAssignment.Api;
 using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Endpoints;
 using AssessorAssignment.Api.Live;
@@ -7,6 +8,7 @@ using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSingleton(new DemoCalendar(builder.Configuration));
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Database connection string is missing.");

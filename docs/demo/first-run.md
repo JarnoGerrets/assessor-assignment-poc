@@ -5,7 +5,7 @@ Start the three hosts with a fresh database as described in the [README](../../R
 1. Open [the application](http://localhost:5140/) with the default HTTP adapter. Select Demo Technology. In S02 open **ASM-001 Java Programming, 4 January 2027 at 10:00 Amsterdam time**. The December session is completed and does not allow new assignments.
 2. In S03 select only STU-0002. Choose **Toewijzen** and confirm Assessor 001 in S04. Check the local result and transfer in S08. Return to participants and repeat for STU-0003 with Assessor 002.
 3. For the negative check below, keep STU-0004 unassigned. Run the request once. In the recorded run it was sent between the two successful assignments.
-4. Switch to Demo Business and verify that the Technology session is absent. Request the same participant list directly as Business. Switch back to Technology, reload, and compare the two assignments with the records in MariaDB.
+4. Switch to Demo Business and verify that the Technology session is absent. Request the same participant list directly as Business. Open a Business session and press F5. Check that the selected user and session URL are unchanged. Switch back to Technology, reopen the original session, reload, and compare the two assignments with the records in MariaDB. See [demo identity per tab](../frontend.md#demo-identity-per-tab-poc-39).
 5. Record the IDs, restart the API using the same database in window 3. Wait for health, then reload without rerunning the publishers. Compare IDs within the run. A fresh database generates new assignment and event IDs.
 
 ## Negative checks
@@ -31,6 +31,8 @@ Invoke-RestMethod "$base/sessions/$session/participations" -Headers $business
 
 ## Expected and observed results
 
+The table records the earlier run at `6f6aaec`. Use [the current startup guide](../../README.md#start-from-powershell) for a new MariaDB run. Preserve existing work by using a disposable database.
+
 | Check | Expected | Observed |
 |---|---|---|
 | Initial session | 9 enrolled, no valid assignments | 0 of 9, notAssigned |
@@ -52,5 +54,8 @@ Both audit actions were Created. Both transfers remained pendingPublication. Out
 
 [FirstAssignmentTests](../../tests/AssessorAssignment.Tests/Api/FirstAssignmentTests.cs) exercises the API with both HTTP sources without a live broker or browser. Run it with `dotnet test AssessorAssignment.sln --filter FullyQualifiedName~FirstAssignmentTests`.
 
-**Pending** — Jarno's independent replay of D01, D02 and D05. Record the version, date, actual results and any differences before final sign-off.
+## Independent replay
 
+On 22 December 2026 Jarno independently repeated D01, D02 and D05 on `e9ff9a3` with SQLite, the local Service Bus emulator, the API and the frontend. The [PR #63 review](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/63#pullrequestreview-6467601665) and [issue #28](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/28) confirm 158 passing tests, 1,000 processed source messages, two different assessors, refusal of an unqualified choice without changes to the four checked tables, domain isolation and persistence across restart. The reviewer observed no differences within that scope.
+
+**Open on MariaDB.** Repeat the browser steps independently on the current architecture. Record the tested commit, actual IDs, counts, timestamps and any differences. The earlier SQLite run and automated database checks do not establish this result.

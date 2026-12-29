@@ -53,7 +53,8 @@ public static class ParticipationEndpoints
         return Results.Ok(new DetailsResponse(SessionResponse.From(roster.Session), details, asOf));
     }
 
-    private static async Task<IResult> GetParticipationsAsync(string sessionId, HttpContext context, ParticipationQueries participationQueries, TransferMapper transfers, CancellationToken cancellationToken)
+    private static async Task<IResult> GetParticipationsAsync(string sessionId, HttpContext context,
+        ParticipationQueries participationQueries, TransferMapper transfers, DemoCalendar calendar, CancellationToken cancellationToken)
     {
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
         var domainId = user.Domain.DomainId;
@@ -89,7 +90,7 @@ public static class ParticipationEndpoints
             SessionResponse.From(session),
             filteredItems,
             filteredItems.Count,
-            asOf);
+            asOf) { DemoReferenceDate = calendar.ReferenceDate };
 
         return Results.Ok(response);
     }

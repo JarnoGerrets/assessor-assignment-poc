@@ -1,5 +1,7 @@
 # Local Service Bus and isolated tests
 
+> Choose [live HTTP or full integration](../README.md#start-from-powershell) before starting hosts. The regular emulator uses ports 5672 and 5300. The isolated [D06 run](demo/exchange.md) uses 5673 and 5301. Keep their subscriptions and processes separate.
+
 Use Docker Desktop with Linux containers, the .NET 10 SDK and PowerShell. The [README](../README.md) includes prerequisites. Run `.\setup.ps1` from the repository root for the regular broker. It requests acceptance of the emulator and SQL Server terms when generating an ignored infrastructure/.env. It retains existing credentials. Check `Invoke-RestMethod http://localhost:5300/health`. The script sets the emulator connection in the invoking process only. Use the README commands in each new window.
 
 | Topic | Subscription | Responsibility |

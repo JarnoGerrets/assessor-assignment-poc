@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AssessorAssignment.Api.Access;
 using AssessorAssignment.Infrastructure.Queries.Models;
 
@@ -7,17 +8,21 @@ public sealed record DashboardResponse(DomainRef Domain, DateTimeOffset AsOf, st
     int? SessionCount, int? ActiveAssignmentCount, int? ValidAssignmentCount, int? MissingAssignmentCount,
     int? AttentionSessionCount, SessionResponse[] UpcomingSessions)
 {
-    internal static DashboardResponse From(DomainRef domain, DateTimeOffset asOf, DashboardSession[] rows)
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? DemoReferenceDate { get; init; }
+
+    internal static DashboardResponse From(DomainRef domain, DateTimeOffset asOf, DashboardSession[] rows, DemoCalendar calendar)
     {
         var complete = rows.All(r => r.Session.SourceInformation == "complete");
+        var referenceInstant = calendar.ReferenceInstant ?? asOf;
         var upcoming = rows.Select(r => r.Session)
             .Where(s => s.Status == "scheduled" && s.SourceInformation == "complete"
-                && (s.StartsAt ?? s.Deadline) > asOf)
+                && (s.StartsAt ?? s.Deadline) > referenceInstant)
             .OrderBy(s => s.StartsAt ?? s.Deadline).ThenBy(s => s.SessionId).Take(3).ToArray();
         return new(domain, asOf, complete ? "complete" : "incomplete", rows.Length,
             rows.Sum(r => r.Active), complete ? rows.Sum(r => r.Session.ValidAssignmentCount) : null,
             rows.All(r => r.Workload.HasValue) ? rows.Sum(r => r.Workload) : null,
-            rows.Count(r => r.Reasons.Length > 0), upcoming);
+            rows.Count(r => r.Reasons.Length > 0), upcoming) { DemoReferenceDate = calendar.ReferenceDate };
     }
 }
 

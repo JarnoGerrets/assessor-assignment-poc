@@ -17,6 +17,89 @@ public sealed class FirstAssignmentTests(SourceHosts hosts) : IClassFixture<Sour
     private static readonly Guid SessionId = Guid.Parse("a84bdec6-4d71-0327-872f-1dfbfdd0fe4e");
     private static readonly string Participants = $"/api/sessions/{SessionId}/participations";
 
+    private sealed class MarchClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2027, 3, 1, 12, 0, 0, TimeSpan.Zero);
+    }
+
+    [Fact]
+    public async Task Demo_calendar_is_repeatable_with_standard_sources_and_preserves_sessions_and_history()
+    {
+        await using var api = new TestApi(hosts) { Clock = new MarchClock() };
+        async Task<HttpClient> Start(string? date)
+        {
+            api.DemoReferenceDate = date;
+            var client = await api.RestartAsync();
+            SetUser(client, "Technology");
+            return client;
+        }
+        static (int?, int?, int?, int?) Totals(DashboardResponse dashboard) =>
+            (dashboard.SessionCount, dashboard.ActiveAssignmentCount, dashboard.MissingAssignmentCount, dashboard.AttentionSessionCount);
+
+        using var live = await Start(null);
+        var original = await GetAsync<DashboardResponse>(live, "/api/dashboard");
+        Assert.Equal(api.Clock.GetUtcNow(), original.AsOf);
+        Assert.Null(original.DemoReferenceDate);
+        Assert.DoesNotContain("demoReferenceDate", await live.GetStringAsync("/api/dashboard"));
+        Assert.Empty(original.UpcomingSessions);
+        Assert.Equal((6, 0, 85, 5), Totals(original));
+        var baseline = await GetAsync<SessionsResponse>(live, "/api/sessions");
+        var baselineRosters = new Dictionary<Guid, ParticipationsResponse>();
+        foreach (var session in baseline.Items)
+            baselineRosters.Add(session.SessionId, await GetAsync<ParticipationsResponse>(live,
+                $"/api/sessions/{session.SessionId}/participations"));
+
+        using var demo = await Start("2026-12-14");
+        var dashboard = await GetAsync<DashboardResponse>(demo, "/api/dashboard");
+        Assert.Equal(new DateOnly(2026, 12, 14), dashboard.DemoReferenceDate);
+        Assert.Equal(original.AsOf, dashboard.AsOf);
+        Assert.Equal(Totals(original), Totals(dashboard));
+        Assert.Equal(["Database Design", "Software Architecture", "Java Programming"],
+            dashboard.UpcomingSessions.Select(s => s.Assessment.Name));
+        Assert.Equal(DateTimeOffset.Parse("2026-12-15T09:00:00Z"), dashboard.UpcomingSessions[0].StartsAt);
+        Assert.Equal("submission", dashboard.UpcomingSessions[1].Type);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-16T09:00:00Z"), dashboard.UpcomingSessions[1].Deadline);
+        Assert.Equal(DateTimeOffset.Parse("2027-01-04T09:00:00Z"), dashboard.UpcomingSessions[2].StartsAt);
+        var overview = await GetAsync<SessionsResponse>(demo, "/api/sessions");
+        Assert.Equal(dashboard.DemoReferenceDate, overview.DemoReferenceDate);
+        Assert.Equal(baseline.Items, overview.Items);
+        foreach (var session in dashboard.UpcomingSessions)
+        {
+            Assert.Contains(session, overview.Items);
+            var roster = await GetAsync<ParticipationsResponse>(demo, $"/api/sessions/{session.SessionId}/participations");
+            Assert.Equal(dashboard.DemoReferenceDate, roster.DemoReferenceDate);
+            Assert.Equal(session, roster.Session);
+            Assert.Equal(baselineRosters[session.SessionId].Items.Select(p => (p.ParticipationId, p.IsResit, string.Join(",", p.AvailableActions))),
+                roster.Items.Select(p => (p.ParticipationId, p.IsResit, string.Join(",", p.AvailableActions))));
+            Assert.Equal(session.SessionId == SessionId ? 3 : 0, roster.Items.Count(p => p.IsResit));
+        }
+
+        using var repeated = await Start("2026-12-14");
+        Assert.Equal(dashboard.UpcomingSessions, (await GetAsync<DashboardResponse>(repeated, "/api/dashboard")).UpcomingSessions);
+        var assigned = Find(baselineRosters[SessionId], "STU-0002");
+        await AssignAsync(repeated, assigned, "EMP-0001");
+        var historyPath = $"/api/participations/{assigned.ParticipationId}/history";
+        var history = await repeated.GetStringAsync(historyPath);
+        var rosterAfterAssignment = await GetAsync<ParticipationsResponse>(repeated, Participants);
+
+        using var other = await Start("2027-01-11");
+        var shifted = await GetAsync<DashboardResponse>(other, "/api/dashboard");
+        Assert.Equal(["Database Design", "Software Architecture"], shifted.UpcomingSessions.Select(s => s.Assessment.Name));
+        Assert.Equal((6, 1, 84, 5), Totals(shifted));
+        Assert.Equal(history, await other.GetStringAsync(historyPath));
+        Assert.Equal(rosterAfterAssignment.Session, (await GetAsync<ParticipationsResponse>(other, Participants)).Session);
+
+        using var reset = await Start(null);
+        var restored = await GetAsync<DashboardResponse>(reset, "/api/dashboard");
+        Assert.Null(restored.DemoReferenceDate);
+        Assert.Equal(original.AsOf, restored.AsOf);
+        Assert.Empty(restored.UpcomingSessions);
+        Assert.Equal(Totals(shifted), Totals(restored));
+        Assert.Null((await GetAsync<SessionsResponse>(reset, "/api/sessions")).DemoReferenceDate);
+        Assert.Null((await GetAsync<ParticipationsResponse>(reset, Participants)).DemoReferenceDate);
+        Assert.Equal(history, await reset.GetStringAsync(historyPath));
+    }
+
     [Fact]
     public async Task FirstAssignment_WithoutImport_PersistsTwoAssignments()
     {

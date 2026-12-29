@@ -15,6 +15,9 @@ try {
   page.setDefaultTimeout(5000);
   page.on('pageerror', e => errors.push(e.message));
   const open = async feedback => {
+    // Start each independent fixture with an empty preference, including after about:blank.
+    if (page.url() === 'about:blank') await page.goto(origin + '/css/app.css');
+    await page.evaluate(() => sessionStorage.removeItem('assessorAssignment.demoUserId'));
     await page.goto(`${origin}/?adapter=examples&feedback=${feedback}#toetsmomenten/fb000000-0000-4000-8000-000000000002`);
     await page.waitForSelector('.participant-table tbody');
   };

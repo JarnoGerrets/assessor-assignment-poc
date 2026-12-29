@@ -761,7 +761,7 @@
         "X-Demo-User-Id": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
         "Idempotency-Key": "f3becd3b-6795-5e4f-b3cd-8f1933f34105"
       },
-      "requestFile": "transfer-retry-not-allowed-request.json",
+      "requestFile": "transfer-retry-request.json",
       "requestType": "RetryTransferRequest",
       "responseStatus": 409,
       "responseFile": "transfer-retry-not-allowed-response.json",

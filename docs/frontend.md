@@ -38,7 +38,32 @@ Replace the origin with the API's actual listening address. The proxy preserves 
 
 The reference was the supplied `Windesheim_demo_v2.html`, found locally in Downloads. The shell retains its purple/yellow palette, Segoe UI typography, 88px header, 232px sidebar, navigation icons, spacing, rounded content panels and upper-right user selection. `images/windesheim.png` and `images/campus.png` are the two original embedded PNGs extracted without modification. The full demo, its seed records, detailed screens and localStorage persistence are not included.
 
-Dashboard, Toetsmomenten, Toewijzingen and Beoordelaars are hash destinations with native links, browser history, one `aria-current="page"` indicator and visible keyboard focus. Navigation moves focus to the content and user switching keeps the native selector usable. A skip link and polite status announcement support keyboard/screen-reader use. The destinations show their title and active name/domain. Desktop is the target.
+The three main links are **Dashboard** (`#dashboard`, default S01), **Toetsmomenten** (`#toetsmomenten`, S02) and **Beoordelaars** (`#beoordelaars`), in that order. Tab moves through the native links with visible focus. Enter opens the destination and moves focus to the content. The active section has the only `aria-current="page"`. The header, document title and load announcement use the current screen title. A skip link and native user selector remain available.
+
+### Assignment navigation (POC-38)
+
+Open a session from S02 to reach **Toewijzingen** at `#toetsmomenten/{sessionId}`. Toetsmomenten stays active throughout the session.
+
+| Screen | Session context |
+|---|---|
+| S03 | Participants, current assignments and selection for the chosen session |
+| S04 | Assign individually or distribute a group. The group summary uses the shared participants icon and keeps existing assignments. |
+| S05 | Replace an assessor or correct a relationship |
+| S06 | Participation details, history and transfer recovery |
+| S07 | End one or more assignments |
+| S08 | Processing results and recovery for outstanding rows |
+
+Use the details return button to go back to participants. Use **Terug naar toetsmomenten** or the active **Toetsmomenten** link to return to S02 with the applied search and filters. Browser Back and Forward follow the session hashes. Changing users clears the session, filters and selections. Dialogs and results keep their own headings within the assignment screen.
+
+An old `#toewijzingen` bookmark opens S02. On initial load, reload and hash changes, `history.replaceState` rewrites that entry in place without a second navigation. Unknown pages still open Dashboard and malformed session IDs open S02. Initial user discovery preserves the requested session. Direct S01, S02 and S03 loads use the same bounded wait for live registration as Beoordelaars. HTTP proceeds immediately on connection failure or after 800 ms if registration is delayed, with the usual catch-up on reconnect.
+
+**Design check for [#93](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/93).** Both locally supplied copies of Functional Design v1.3 name Toewijzingen in the main menu (§6.2.1). Section 6.3 defines S03 within a selected session and directs the user there from S02. Both `Windesheim_demo.html` and `Windesheim_demo_v2.html` use a current exam ID. [#15](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/15) describes the earlier shell. [#21](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/21), [#23](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/23), the screen descriptions here and the [HTTP mapping](http-api.md) support session-based work. None requires a separate cross-session assignment overview. POC-38 changes the menu described in §6.2.1 while retaining S03. Include this difference in the final screen comparison under [#46](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/46). The source documents remain outside the repository.
+
+The frontend browser suite exercises keyboard navigation, legacy URLs, reload, history, filters, S03–S08, dialog cancellation, errors and late responses. The assignment suite checks the rendered S04 summary path against `participantsIconPath`. The live presence suite checks independent colleagues, session changes, departures, API reads and SignalR registration. The combined check with [#102](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/102) covered ordinary and targeted entry, clearing the transfer filter, S06 return and restoration of the S02 search, selection, focus and scroll position.
+
+To repeat the combined check, start the preview on a checkout containing both changes and run `node tools/validate_frontend_browser.mjs --transfer-issues`. This option requires the targeted route from #102.
+
+Reviewed at 1366×768, 1536×864 and 1920×1080 with the existing sidebar and no empty menu slot. Representative captures include [Dashboard](images/frontend-example.png), [S02](images/navigation-s02.png), [S03](images/navigation-s03.png), [S04](images/navigation-s04.png), [S06](images/navigation-s06.png) and [Beoordelaars](images/navigation-assessors.png).
 
 The dropdown simulates identity. Discovery's `domainId` is display metadata; it is never sent as authorization. Actual scope enforcement belongs to the backend. There is no login, account management or SSO.
 
@@ -78,11 +103,11 @@ node tools/validate_assignment_browser.mjs
 node tools/validate_results_browser.mjs
 ```
 
-The browser scripts use installed Chrome/Edge headlessly through the native DevTools protocol, without npm packages. Set `CHROME_PATH` if needed and `FRONTEND_URL` for another preview origin. The frontend suite checks all four destinations using Enter, Tab/focus outlines, five native-selector choices, example indicator, original images, desktop overflow, default HTTP errors without fixture requests, loading/error/retry, empty user discovery, dialog/selection/data cleanup, navigation during discovery, stale responses and the actual outgoing business-request header. Screenshots are saved to ignored `.artifacts/frontend/`. Controlled loaders and delayed transports validate the lifecycle without introducing business functionality into the production UI.
+The browser scripts use installed Chrome/Edge headlessly through the native DevTools protocol, without npm packages. Set `CHROME_PATH` if needed and `FRONTEND_URL` for another preview origin. The frontend suite checks all three destinations using Enter, Tab/focus outlines, five native-selector choices, example indicator, original images, desktop overflow, default HTTP errors without fixture requests, loading/error/retry, empty user discovery, dialog/selection/data cleanup, navigation during discovery, stale responses and the actual outgoing business-request header. Screenshots are saved to ignored `.artifacts/frontend/`. Controlled loaders and delayed transports validate the lifecycle without introducing business functionality into the production UI.
 
 Validation on 19 December 2026: all six frontend tests, all browser checks and all 108 existing .NET tests passed (0 failed/skipped); 62 JSON files/54 exchanges passed contract validation; the Release solution build succeeded with the existing xUnit2031 warning in `DatasetIntegrityTests.cs`. An isolated local proxy check also verified canonical fixture serving, module MIME type, default HTTP errors, path isolation and upstream header/query/status/error preservation. Screenshots include `example-dashboard.png`, `example-fifth-user.png`, `example-desktop-1024.png`, `http-unavailable.png`, `loading.png` and `page-error.png`.
 
-Two representative browser captures are checked in for review: [example-mode shell](images/frontend-example.png) and [HTTP-unavailable state](images/frontend-http-error.png). Additional captures remain in `.artifacts/frontend/` and can be regenerated with the browser command above.
+The [HTTP-unavailable state](images/frontend-http-error.png) also shows the current shell. Additional captures remain in `.artifacts/frontend/` and can be regenerated with the browser command above.
 
 ## Backend handoff
 
@@ -97,7 +122,7 @@ Implements [issue #21](https://github.com/JarnoGerrets/assessor-assignment-poc/i
 
 `js/moments.js` loads `GET /api/sessions` through `client.getSessions()`. `css/moments.css` styles the table, which shows the assessment code and name, type, domain, scheduled date and time or submission deadline, and assignment progress. These details distinguish moments that share an assessment. The chevron is a native link with a hit area across the row. Its accessible name includes the assessment, type, time and domain. SessionId is used internally in the route. Times and snapshot dates use Europe/Amsterdam.
 
-Use Toepassen or Enter in the search field to combine a trimmed, case-insensitive code/name search (`q`), `readiness` and the optional dashboard `selection` with AND. Wissen clears all three. Back from S03 preserves them. Switching users clears them. Filtering preserves the session counts. Loading replaces previous rows immediately. Failures show an error and retry while retaining the applied filters. Empty results, missing counts (`Voortgang onbekend`), missing time (`Tijdstip onbekend`), incomplete source information and unavailable example domains have separate presentations.
+Use Toepassen or Enter in the search field to combine a trimmed, case-insensitive code/name search (`q`), `readiness` and the optional dashboard `selection` with AND. Wissen clears all three. Back from S03 preserves them. Switching users clears them. Filtering preserves the session counts. **Nog toe te wijzen** selects scheduled sessions with known gaps, including submissions regardless of date. **Met aandachtspunten** shows each scheduled gap and all independent reasons under the assessment name. Completed and cancelled sessions appear here only for independent reasons. The unfiltered list retains their actual progress. The [example adapter](../src/AssessorAssignment.Api/wwwroot/js/example-assignments.js) derives both lists and card totals from the same in-memory overview. An unknown scheduled gap disables the workload link. An incomplete completed or cancelled session leaves that link available. Loading replaces previous rows immediately. Failures show an error and retry while retaining the applied filters. Empty results, missing counts (`Voortgang onbekend`), missing time (`Tijdstip onbekend`), incomplete source information and unavailable example domains have separate presentations.
 
 The filter keeps its server readiness values and existing labels. S02 and S03 use the same progress component to present valid assignments out of the known number of enrolled participants. A partially assigned session shows a labelled progress bar. Zero assignments use neutral text and full assignment uses green text with a checkmark. Empty sessions, unavailable source data and unknown progress each have a separate message.
 

@@ -51,7 +51,7 @@ export function concernsAssessors(change) {
 }
 
 export function connectLive({ userId, sessionId, dashboard = () => false, assessors = () => false, view = sessionId,
-  registered, read, report, delay, presencePage, signalR = globalThis.signalR }) {
+  registered, disconnected, read, report, delay, presencePage, signalR = globalThis.signalR }) {
   const events = new AbortController();
   const { signal } = events;
   let connected = false, warning = '', failure = '', broker = '';
@@ -61,6 +61,7 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     if (!signal.aborted) report([warning, failure, broker].filter(Boolean).join(' '));
   };
   const lost = () => {
+    disconnected?.();
     presence?.lost();
     generation++;
     connected = false;
@@ -175,6 +176,7 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
 export function preserveView(root, render) {
   const active = document.activeElement;
   const row = active.closest('tr');
+  const index = row?.sectionRowIndex;
   const scroller = root.querySelector('.session-scroll');
   const [x, y] = [window.scrollX, window.scrollY];
   const left = scroller?.scrollLeft;
@@ -185,10 +187,20 @@ export function preserveView(root, render) {
   }
   if (!active.isConnected) {
     const key = row?.dataset.participationId || row?.dataset.sessionId || row?.dataset.assessorId;
-    const target = key ? [...root.querySelectorAll('tr')].find(item =>
-      (item.dataset.participationId || item.dataset.sessionId || item.dataset.assessorId) === key)?.querySelector(active.tagName)
+    const replacement = key && [...root.querySelectorAll('tr')].find(item =>
+      (item.dataset.participationId || item.dataset.sessionId || item.dataset.assessorId) === key);
+    let target = key ? replacement?.querySelector(active.tagName)
       : active.id ? document.getElementById(active.id)
       : [...root.querySelectorAll('[data-action]')].find(button => button.dataset.action === active.dataset.action);
+    if (row?.dataset.participationId && (!target || target.disabled)) {
+      const rows = root.querySelectorAll('.participant-table tbody tr');
+      const next = rows[Math.min(index, rows.length - 1)];
+      target = next?.querySelector(`${active.tagName}:enabled`) ?? next?.querySelector('button') ?? root.querySelector('#participant-issues');
+    }
+    if (row?.dataset.sessionId && active.tagName === 'A') {
+      target = Array.from(replacement?.querySelectorAll('a') ?? []).find(link => link.dataset.reason === active.dataset.reason)
+        ?? replacement?.querySelector('.session-row-link') ?? document.querySelector('#session-search');
+    }
     target?.focus({ preventScroll: true });
   }
   window.scrollTo(x, y);

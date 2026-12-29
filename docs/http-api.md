@@ -139,9 +139,23 @@ The [eligibility service](../src/AssessorAssignment.Domain/Services/AssignmentEl
 
 Assessor overview is read-only: only certified assessors with at least one currently qualified assessment in the chosen domain appear. qualifiedAssessments contains unique assessment IDs/codes in that domain. activeAssignmentCount counts their active relationships in that domain, including a relationship that has become invalid for another assessment; it does not count ended history or other domains. Assessor eligibility is not exclusive domain ownership. No source-admin edit route is added.
 
-Dashboard: sessionCount counts scoped sessions; activeAssignmentCount counts all active scoped relationships; validAssignmentCount/missingAssignmentCount sum the complete session counts. attentionSessionCount counts each scoped session once if it has missing assignments, unavailable source data, an invalid active relationship, or a latest failed/unconfirmed transfer. Those categories may overlap and are not added as separate counts. noParticipants alone is not an attention condition. With incomplete data, any metric that cannot be computed reliably is null and sourceInformation=incomplete; do not publish a partial sum as a total. upcomingSessions can still include individually complete, scoped sessions. The examples use an explicitly fixed demo clock, not the machine's current date.
+### Dashboard and session selections
 
-The optional `selection` on `GET /api/sessions` combines with all existing filters using AND. Omit it for all sessions. Supply exactly one of `active` (at least one active relationship), `missing` (known missingAssignmentCount > 0) or `attention` (the same union as attentionSessionCount). Only `selection=attention` adds `attentionReasons: string[]` to each returned session. Codes are `missing`, `unavailable`, `invalid`, `failed` and `unconfirmed`. Multiple reasons can apply. Existing requests and dashboard session objects retain their original shape. See [S01](demo/dashboard.md) for examples and the scope of the transfer check.
+`sessionCount` covers the user's scoped sessions. `activeAssignmentCount` includes all active relationships in that scope, including invalid relationships. `validAssignmentCount` sums valid assignments across all statuses. Each **session** retains its actual progress and gap as defined under Readiness and validity.
+
+Only the **dashboard** `missingAssignmentCount` represents operational workload. It sums known gaps on sessions with **status** `scheduled`, including both scheduled tests and submissions. A withdrawn participation contributes nothing. An invalid relationship leaves a gap for an enrolled participant. Dates only restrict `upcomingSessions`, which uses the first three complete scheduled sessions strictly after `asOf`. The examples use a fixed clock.
+
+| Status | Contribution to workload | Reason for a known positive gap |
+|---|---|---|
+| `scheduled` | Session gap | `missing` |
+| `completed` | 0 | None. Actual progress stays visible in the regular list. |
+| `cancelled` | 0 | None |
+
+`attentionSessionCount` counts a session once for a scheduled gap or any combination of independent signals. All statuses can have incomplete source facts (`unavailable`), invalid active relationships (`invalid`), failed publication or processing (`failed`) and expired feedback waits (`unconfirmed`). Check transfers at the current participation revision including terminations. A completed session with a failed transfer leaves the attention list after successful recovery if no other reason remains, even if its progress is partial. An empty session by itself has no attention reason.
+
+Incomplete source information sets `sourceInformation=incomplete` and makes the aggregate valid count null. The dashboard workload is null only if a scheduled gap is unknown. A completed or cancelled session with incomplete facts still contributes zero to workload and one to attention through `unavailable`. Session and active counts stay known. A known empty scope returns zeroes. S01 disables drill-down for unknown metrics and offers retry.
+
+On `GET /api/sessions`, omit `selection` for the regular list or combine one value with all other filters using AND. `active` requires an active relationship, `missing` requires positive operational workload and `attention` uses the full union above. Only the attention selection adds `attentionReasons: string[]` with every applicable reason. Compare the [original dashboard](examples/dashboard-response.json) with [the first session completed](examples/dashboard-completed-response.json), [remaining work](examples/sessions-missing-response.json) and [the remaining attention row](examples/sessions-attention-response.json). See the [S01 walkthrough](demo/dashboard.md) for the live dataset.
 
 ## 5. Assignment commands and results
 
@@ -373,14 +387,14 @@ The supplied request states that the functional choices were reviewed against Fu
 | FO reference | Contract surfaces / linked implementation work |
 |---|---|
 | FO-AC01 | Participation identity, exact eligibility, single active relationship, atomic create/result; #17/#18/#19/#24/#26/#28 |
-| FO-AC02 | Sessions, participants, candidates, detail/history, dashboard/assessor reads and offline JSON; #21/#23/#24/#31/#42/#43/#44 |
+| FO-AC02 | Sessions, participants, candidates, detail/history, dashboard/assessor reads and offline JSON; #21/#23/#24/#31/#42/#43/#44. [Session navigation in #93](frontend.md#assignment-navigation-poc-38) uses the same reads. |
 | FO-AC03 | Immutable correction/replacement/termination, participation-specific resits and reasons; #29/#30/#41 |
 | FO-AC04 | One-row/multi-row commands, even-distribution preview boundary, partial results, authoritative refresh and outstanding-only recovery after interruption (OB-05); #33/#34/#35 |
 | FO-AC05 | Separate saved state/delivery and existing event correlation, source-derived data; #18/#20/#36/#38/#45 |
 | FO-AC06 | Revalidation, persisted revision/relationship duplicate protection, per-row atomicity after restart, protected successful rows; #19/#26/#29/#33/#38 |
 | FO-AC07 | Trusted demo-user mapping, scoped reads/writes/history/retry, identical not-found/redacted rows; #22/#24/#31/#42 |
 | FO-AC08 | Immutable ended relationships and separate actor/reason audit; #17/#29/#31/#32 |
-| FO-AC09 | Example/HTTP adapter, confirmation/conflicts, domain-switch isolation, result/delivery/UI states; #15/#21/#25/#27/#39/#43 |
+| FO-AC09 | Example/HTTP adapter, confirmation/conflicts, domain-switch isolation, result/delivery/UI states and legacy hash handling in the browser; #15/#21/#25/#27/#39/#43/#93 |
 | FO-AC10 | Scoped progress/counts, explicit selection and per-row processing, read-only assessor totals; #23/#24/#33/#34/#42/#46 |
 
 FO-AC11 is outside this PoC contract. No production integration, release workflow or account system is introduced.

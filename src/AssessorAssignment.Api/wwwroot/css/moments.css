@@ -23,6 +23,8 @@
 .session-row-link{display:inline-flex;align-items:center;color:var(--purple)}
 .session-row-link svg{width:18px;height:18px}
 .session-row-link::after{content:'';position:absolute;inset:0}
+/* Keep the specific action above the stretched link for the whole row. */
+.session-overview .transfer-link{position:relative;z-index:1;display:inline-block;line-height:24px;color:var(--purple);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .session-row-link:focus-visible{outline:none}
 .session-row-link:focus-visible::after{outline:3px solid #0065ad;outline-offset:-3px}
 @media(prefers-reduced-motion:no-preference){

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
 
 namespace AssessorAssignment.Tests.Api;
 
@@ -46,6 +47,7 @@ public sealed class HostingTests
     public async Task BrokerFailureAffectsReadinessWithoutChangingLivenessOrExposingDetails()
     {
         var builder = WebApplication.CreateBuilder([]);
+        builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
         builder.Services.AddHealthChecks().AddCheck("broker",
             () => HealthCheckResult.Unhealthy("PRIVATE_DETAILS"));

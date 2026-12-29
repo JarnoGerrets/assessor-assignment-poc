@@ -18,6 +18,8 @@ mkdirSync(output, { recursive: true });
 const database = (...args) => execFileSync(process.env.PYTHON || 'python',
   ['tools/test_database.py', ...args], { encoding: 'utf8', windowsHide: true }).trim();
 const schema = database('create');
+const issues = process.argv.includes('--transfer-issues');
+const testBus = issues && process.env.POC40_BUS_PORT ? bus.replace(':5673;', ':' + Number(process.env.POC40_BUS_PORT) + ';') : bus;
 const processes = new Set();
 const errors = [];
 const executablePath = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -32,7 +34,7 @@ function launch(project, args, messaging) {
       ConnectionStrings__DefaultConnection: project.endsWith('.Api')
         ? `Server=127.0.0.1;Port=${process.env.ASSIGNMENT_TEST_PORT || 3316};Database=${schema};User ID=assignment_test;Password=${process.env.ASSIGNMENT_TEST_PASSWORD}`
         : '',
-      DOTNET_ENVIRONMENT: 'Development', SERVICE_BUS_CONNECTION_STRING: messaging ? bus : '' } });
+      DOTNET_ENVIRONMENT: 'Development', SERVICE_BUS_CONNECTION_STRING: messaging ? testBus : '' } });
   processes.add(child);
   child.log = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', data => child.log += data);
@@ -70,9 +72,9 @@ let api, student, assessor;
 async function central(messaging, feedbackSeconds = 600) {
   if (api) await stop(api.child);
   api = await host('src/AssessorAssignment.Api', [
-    ...(process.env.LIVE_PRESENCE ? ['--Demo:TechnologyColleagues=true'] : []),
+    ...(process.env.LIVE_PRESENCE || issues ? ['--Demo:TechnologyColleagues=true'] : []),
     '--AssignmentFeedback:TimeoutSeconds=' + feedbackSeconds,
-    ...(process.env.LIVE_ASSESSORS || process.env.LIVE_PRESENCE
+    ...(process.env.LIVE_ASSESSORS || process.env.LIVE_PRESENCE || issues
       ? ['--Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command=Information'] : []),
     '--webroot=' + resolve('src/AssessorAssignment.Api/wwwroot'),
     '--Sources:Student:TimeoutSeconds=10', '--Sources:Assessor:TimeoutSeconds=10',
@@ -177,6 +179,12 @@ async function largeBatch(session, candidate, measureTransfers) {
     studentReads.push(req.url);
     res.setHeader('Content-Type', 'application/json');
     let body;
+    if (issues && req.url === root + '/sessions') {
+      const list = await (await fetch(original + req.url)).json();
+      list.find(s => s.sessionId === session.sessionId).enrolledParticipationIds = source.enrolledParticipationIds;
+      res.end(JSON.stringify(list));
+      return;
+    }
     if (process.env.LIVE_ASSESSORS && req.url === root + '/enrollments/lookup') {
       let input = '';
       for await (const chunk of req) input += chunk;
@@ -444,6 +452,16 @@ async function scopedChanges(session, items, candidate) {
 async function run() {
   student = await host('mocks/StudentPublisher', ['serve']);
   assessor = await host('mocks/AssessorPublisher', ['serve']);
+  if (issues) {
+    const { validateTransferIssues } = await import('./live_transfer_issues.mjs');
+    await central(true);
+    A = await open();
+    B = await open();
+    C = await open(true);
+    const consumer = await host('mocks/AssessmentConsumer', []);
+    return validateTransferIssues({ A, B, C, host, stop, consumer, call, command, create, row, wait, reset, largeBatch,
+      central, current: () => api, student, assessor, schema, database, mutate, output });
+  }
   if (process.argv.includes('--exchange')) {
     const { exchange } = await import('./live_exchange.mjs');
     await central(true, 4);

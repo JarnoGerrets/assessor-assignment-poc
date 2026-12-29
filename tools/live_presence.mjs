@@ -73,6 +73,63 @@ async function denied(page, business, sessionId) {
   assert.deepEqual(evidence, { foreign: false, unknown: false, changes: [] });
 }
 
+async function navigation(visitor, peer, id, otherId) {
+  const { page, stats } = visitor;
+  const joined = 'Bas en Demo Technology hebben dit toetsmoment ook geopend.';
+  const peerReads = peer.stats.reads.length;
+  const overview = ['/api/users', '/api/sessions'];
+  const roster = '/api/sessions/' + id + '/participations';
+  const active = async (target, screen) => {
+    await page.locator(screen).first().waitFor();
+    assert.deepEqual(await page.locator('[aria-current=page]').evaluateAll(links => links.map(a => a.dataset.page)), [target]);
+  };
+  const ready = stats.ready;
+  const visit = async hash => page.evaluate(hash => { location.hash = hash; }, hash);
+  await visit('toetsmomenten/' + otherId);
+  await expect(peer, bas);
+  await expect(visitor, '');
+  await page.goBack();
+  await expect(peer, joined);
+  await page.locator('[data-page=toetsmomenten]').press('Enter');
+  await active('toetsmomenten', list);
+  await expect(peer, bas);
+  await page.goBack();
+  await expect(peer, joined);
+  await page.goForward();
+  await expect(peer, bas);
+  await active('toetsmomenten', list);
+  await page.locator(list + '[href="#toetsmomenten/' + id + '"]').press('Enter');
+  await expect(peer, joined);
+  stats.reads.length = 0;
+  await visit('toewijzingen');
+  await active('toetsmomenten', list);
+  await expect(peer, bas);
+  assert.equal(new URL(page.url()).hash, '#toetsmomenten');
+  assert.deepEqual(stats.reads, ['/api/sessions']);
+  assert.equal(stats.ready, ready);
+  assert.equal(peer.stats.reads.length, peerReads);
+
+  // Force full document loads, including F5 while the old URL is in the address bar.
+  for (const hash of ['toewijzingen', 'toetsmomenten/' + id]) {
+    await page.evaluate(hash => history.replaceState(null, '', '#' + hash), hash);
+    stats.reads.length = 0;
+    const connections = stats.ready;
+    const joins = stats.presence.length;
+    await page.reload();
+    const legacy = hash === 'toewijzingen';
+    await active('toetsmomenten', legacy ? list : '.participants');
+    await expect(peer, legacy ? bas : joined);
+    await sleep(450); // include the live catch-up window
+    assert.equal(stats.ready, connections + 1);
+    assert.deepEqual(stats.reads, legacy ? overview : ['/api/users', roster]);
+    if (legacy) {
+      assert.equal(new URL(page.url()).hash, '#toetsmomenten');
+      assert.equal(stats.presence.length, joins);
+    }
+  }
+  console.log('PASS live history, session switch, legacy URL, direct S03, one Ready and one business GET per load, no peer reread');
+}
+
 export async function validatePresence({ A, open, current, restart, wait, call, row, openAssign, cancel,
   largeBatch, assessor, output }) {
   const sessions = (await call('sessions')).items;
@@ -114,6 +171,7 @@ export async function validatePresence({ A, open, current, restart, wait, call, 
   await captures(C.page, output, 'several');
   await C.page.reload();
   await expect(C, 'Bas en Jarno hebben dit toetsmoment ook geopend.');
+  await navigation(C, A, id, other.sessionId);
   for (const page of ['dashboard', 'beoordelaars']) {
     await C.page.click('[data-page="' + page + '"]');
     await expect(A, bas);

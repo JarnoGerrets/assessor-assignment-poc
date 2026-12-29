@@ -15,6 +15,12 @@ The equivalent environment variable is `Demo__TechnologyColleagues=true`. The sw
 3. In A start a group assignment, choose two assessors, adjust a quantity, expand the distribution and change an individual choice. Leave and return in B. Only the status changes in A. Now assign one of the proposed participants in B. The actual change removes the affected participant and requires review.
 4. Restart the central service on the same database. During loss of connectivity the app clears the names. The current view rejoins automatically. Closing a tab removes its registration once SignalR detects the disconnect. A hidden tab still counts.
 
+## Reload and independent tabs
+
+Use four tabs in one browser profile on the same origin. Select Demo Technology, Demo Business, Bas and Jarno respectively. Open the same Technology session in the first, third and fourth tabs and a Business session in the second. Reload each tab. The three colleagues should each see the other two names, and the Business tab should keep its own roster. Duplicate the Bas tab and switch the copy to Business. Bas remains selected in the original tab and is counted once.
+
+The tab remembers only `assessorAssignment.demoUserId` in `sessionStorage`. On reload the application checks the ID against the current directory before connecting. Reconnects use the active user. Restart the API without the colleagues option and reload the Bas and Jarno tabs. Both fall back to the first of the five available users and replace the old preference when storage is writable. See [storage and fallback behaviour](../frontend.md#demo-identity-per-tab-poc-39).
+
 ## What the status means
 
 It says who has a session open. It provides no information about activity or availability. It never reserves work. There are no activity timestamps, presence records in MariaDB, broker events, polls or changes to the assignment transactions.
@@ -56,9 +62,10 @@ npm.cmd install --prefix .artifacts/live-tools --ignore-scripts --no-audit --no-
 Invoke-RestMethod http://127.0.0.1:5301/health
 ```
 
-Once healthy, run [the Chromium scenario](../../tools/live_presence.mjs). It uses a fresh schema, the central API and both publishers. For the 300 rows it reuses the controlled student HTTP source from the regular live suite. The normal fixture has at most 29 enrolled participants. The test writes screenshots to `.artifacts/live`. Remove only the two disposable Compose projects after testing.
+Once healthy, run [the identity check](../../tools/live_identity.mjs) and [the presence scenario](../../tools/live_presence.mjs). Each uses a fresh schema, the central API and both publishers. The identity check records HTTP headers, socket IDs, presence joins, source and roster query counts, and time to visible content. It also exercises directory failures, blocked storage, delayed responses and an API restart with the optional users disabled. On a checkout including both #102 and #103, add `--navigation` to the identity command to test the legacy and targeted hashes. The 300-row presence scenario reuses the controlled student HTTP source from the regular live suite. The tests write screenshots to `.artifacts/live`. Remove only the two disposable Compose projects after testing.
 
 ```powershell
+node tools/validate_live_browser.mjs --identity
 $env:LIVE_PRESENCE = '1'
 node tools/validate_live_browser.mjs
 Remove-Item Env:LIVE_PRESENCE

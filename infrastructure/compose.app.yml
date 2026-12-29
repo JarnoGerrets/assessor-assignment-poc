@@ -1,0 +1,55 @@
+name: assessor-assignment-containers
+
+x-app: &app
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  api:
+    <<: *app
+    image: ${API_IMAGE:-assessor-assignment/api:local}
+    ports:
+      - "${API_BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8080}:8080"
+    environment:
+      ASPNETCORE_URLS: ${API_LISTEN_URLS:-http://+:8080}
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection:-}
+      Sources__Student__BaseAddress: ${Sources__Student__BaseAddress:-http://student-publisher:8080/}
+      Sources__Student__TimeoutSeconds: ${Sources__Student__TimeoutSeconds:-10}
+      Sources__Assessor__BaseAddress: ${Sources__Assessor__BaseAddress:-http://assessor-publisher:8080/}
+      Sources__Assessor__TimeoutSeconds: ${Sources__Assessor__TimeoutSeconds:-10}
+      SERVICE_BUS_CONNECTION_STRING: ${SERVICE_BUS_CONNECTION_STRING:-}
+      AssignmentFeedback__TimeoutSeconds: ${AssignmentFeedback__TimeoutSeconds:-60}
+      Demo__TechnologyColleagues: ${Demo__TechnologyColleagues:-false}
+      Demo__ReferenceDate:
+
+  student-publisher:
+    <<: *app
+    image: ${STUDENT_IMAGE:-assessor-assignment/student-publisher:local}
+    environment:
+      ASPNETCORE_URLS: ${STUDENT_LISTEN_URLS:-http://+:8080}
+      SERVICE_BUS_CONNECTION_STRING: ${SERVICE_BUS_CONNECTION_STRING:-}
+
+  assessor-publisher:
+    <<: *app
+    image: ${ASSESSOR_IMAGE:-assessor-assignment/assessor-publisher:local}
+    environment:
+      ASPNETCORE_URLS: ${ASSESSOR_LISTEN_URLS:-http://+:8080}
+      SERVICE_BUS_CONNECTION_STRING: ${SERVICE_BUS_CONNECTION_STRING:-}
+
+  assessment-consumer:
+    <<: *app
+    image: ${CONSUMER_IMAGE:-assessor-assignment/assessment-consumer:local}
+    profiles: [integration]
+    environment:
+      ASPNETCORE_URLS: ${CONSUMER_LISTEN_URLS:-http://+:8080}
+      SERVICE_BUS_CONNECTION_STRING: ${SERVICE_BUS_CONNECTION_STRING:-}
+
+  examples:
+    <<: *app
+    image: ${API_IMAGE:-assessor-assignment/api:local}
+    profiles: [examples]
+    ports:
+      - "${API_BIND_ADDRESS:-127.0.0.1}:${EXAMPLES_PORT:-8081}:8080"
+    environment:
+      Demo__ExampleOnly: "true"

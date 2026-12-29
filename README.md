@@ -201,6 +201,10 @@ See the [complete integration walkthrough](docs/demo/exchange.md).
 
 Set `$env:Demo__ReferenceDate = '2026-12-14'` in the API window before starting to see the standard dataset's December and January sessions on the dashboard at a later demo. See the [dashboard guide](docs/demo/dashboard.md#set-a-reference-date-for-a-live-demo) for the other configuration sources and how to restore live dates.
 
+## Container setup
+
+See the [container guide](docs/containers.md) to build the four application images, run the example frontend, or start the live chain with local or external infrastructure.
+
 ## Development setup
 
 The following instructions describe how to run the proof of concept locally on Windows.

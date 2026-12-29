@@ -28,16 +28,17 @@ When TLS is required and `SslMode` is omitted, the application selects `VerifyFu
 
 ## Run the migration
 
-Configure the Compose environment and select the release API image. Start the database and wait until it accepts connections. In PowerShell, use the same project and overlay configuration as the deployment.
+Configure the Compose environment and select the release API image. Start the database and wait until it accepts connections. In PowerShell, use the same project and overlay configuration as the deployment. The Compose wrapper keeps legacy development exports out of the selected migration profile.
 
 ```powershell
+$compose = 'infrastructure/Invoke-ContainerCompose.ps1'
 $deploy = @('-p', 'assessor-staging', '--env-file', '.artifacts/staging.env',
   '-f', 'infrastructure/compose.app.yml', '-f', 'infrastructure/compose.migration.yml')
-docker compose @deploy run --rm --no-deps migrate migration-status
+& $compose @deploy run --rm --no-deps migrate migration-status
 if ($LASTEXITCODE) { throw 'Schema inspection failed. Stop and investigate before migrating.' }
-docker compose @deploy run --rm --no-deps migrate
+& $compose @deploy run --rm --no-deps migrate
 if ($LASTEXITCODE) { throw 'Migration failed. Stop and follow the recovery procedure.' }
-docker compose @deploy run --rm --no-deps migrate migration-status
+& $compose @deploy run --rm --no-deps migrate migration-status
 ```
 
 Add the same MariaDB or custom mount overlays to `$deploy` when they are part of the target environment. On a host with a matching Release build, use `dotnet AssessorAssignment.Api.dll migration-status` and `dotnet AssessorAssignment.Api.dll migrate` with the equivalent environment. Keep the migration connection out of the web API container. The Developer API continues to migrate on startup using its existing development configuration.

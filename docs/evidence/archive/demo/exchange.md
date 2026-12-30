@@ -1,10 +1,12 @@
 # D06 · Assignment exchange on the local Service Bus
 
+> Historical record. See the [evidence index](../../README.md) for scope and reverification. [Baseline copy](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/demo/exchange.md).
+
 An employee saves an assignment once. The result screen separates the local decision from delivery to the assessment application. This walkthrough follows one student across two assessments, shows how to recover a missing reply, and verifies that a source change ends only the affected relationship.
 
 ## What to show
 
-Use Demo Technology, Assessor 001 (EMP-0001) and the [synthetic data](../../mocks/SimulationData). Keep the result in one window and **Details** for the same participation in a second window. The details window updates through SignalR without manual refresh.
+Use Demo Technology, Assessor 001 (EMP-0001) and the [synthetic data](../../../../mocks/SimulationData). Keep the result in one window and **Details** for the same participation in a second window. The details window updates through SignalR without manual refresh.
 
 | Step | Action | Expected outcome | Observed in both runs |
 |---|---|---|---|
@@ -16,7 +18,7 @@ Use Demo Technology, Assessor 001 (EMP-0001) and the [synthetic data](../../mock
 
 **Failure** gives evidence of rejection. **Silent** means the central API has no reply by the deadline. The consumer's actual state in C shows why creating a new assignment would be inappropriate. In both cases choose **Opnieuw aanbieden** after returning to Normal.
 
-[Confirmed result](../images/exchange/A.png) · [Confirmed details](../images/exchange/A-details.png) · [Rejection](../images/exchange/B.png) · [Recovered rejection](../images/exchange/B-recovered.png) · [Missing reply](../images/exchange/C.png) · [Recovered duplicate](../images/exchange/C-recovered.png) · [Withdrawal](../images/exchange/D.png) · [Qualification revoked](../images/exchange/E.png)
+[Confirmed result](../../screenshots/exchange/A.png) · [Confirmed details](../../screenshots/exchange/A-details.png) · [Rejection](../../screenshots/exchange/B.png) · [Recovered rejection](../../screenshots/exchange/B-recovered.png) · [Missing reply](../../screenshots/exchange/C.png) · [Recovered duplicate](../../screenshots/exchange/C-recovered.png) · [Withdrawal](../../screenshots/exchange/D.png) · [Qualification revoked](../../screenshots/exchange/E.png)
 
 ## Message flow
 
@@ -61,7 +63,7 @@ sequenceDiagram
 
 ## Acceptance and scope
 
-The [repository requirement matrix](../http-api.md) supplies the following links. The demonstration exercises the listed aspects of each requirement.
+The [repository requirement matrix](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/http-api.md) supplies the following links. The demonstration exercises the listed aspects of each requirement.
 
 | Requirement | Evidence |
 |---|---|
@@ -70,13 +72,13 @@ The [repository requirement matrix](../http-api.md) supplies the following links
 | FO-AC06 | B and C preserve identity on replay. D and E reread eligibility and preserve unaffected rows |
 | FO-AC08 | D and E preserve both ended records with separate audit entries, system actor, time, reason and source EventId |
 
-[First assignment](first-run.md) covers POC-16. The [publisher](../assignment-publisher.md), [consumer tests](../../tests/AssessorAssignment.Tests/Consumer/ConsumerStateTests.cs), [feedback](../assignment-feedback.md), [transfer UI](../transfer-feedback-ui.md) and [mutations](mutations.md) cover POC-24 through POC-28. [Source revalidation tests](../../tests/AssessorAssignment.Tests/Api/AssignmentTests.Events.cs) cover POC-29. [ExchangeTests](../../tests/AssessorAssignment.Tests/Messaging/ExchangeTests.cs) joins the persisted payload, consumer decision and feedback handler under controlled conditions in CI. The [browser scenario](../../tools/live_exchange.mjs) uses the real local broker, HTTP hosts, consumer and two independent Chromium contexts. It has no intercepted HTTP responses or injected events.
+[First assignment](first-run.md) covers POC-16. The [publisher](../assignment-publisher.md), [consumer tests](../../../../tests/AssessorAssignment.Tests/Consumer/ConsumerStateTests.cs), [feedback](../assignment-feedback.md), [transfer UI](../transfer-feedback-ui.md) and [mutations](mutations.md) cover POC-24 through POC-28. [Source revalidation tests](../../../../tests/AssessorAssignment.Tests/Api/AssignmentTests.Events.cs) cover POC-29. [ExchangeTests](../../../../tests/AssessorAssignment.Tests/Messaging/ExchangeTests.cs) joins the persisted payload, consumer decision and feedback handler under controlled conditions in CI. The [browser scenario](../../../../tools/live_exchange.mjs) uses the real local broker, HTTP hosts, consumer and two independent Chromium contexts. It has no intercepted HTTP responses or injected events.
 
 ## Reproduce both runs
 
 The measured application and test code is commit `a9a5e2f7a66dd072c5e90c1f0d7e5b0bee820ab8` from the branch based on main `28a884c`. Subsequent documentation includes the evidence. Run from the repository root in a fresh PowerShell session with Docker Desktop running Linux containers. The local run used .NET SDK 10.0.405, Python 3.13.9, Node 24.14.1, Playwright Core 1.58.2, Chromium 160.0.8195.44, Docker Engine 29.10.1, Compose 5.8.1 and MariaDB 11.4.10. Emulator and SQL Server 2022 image IDs started with `5a96d893b245` and `aa8b3d8c1fcf`. The Compose tags can change.
 
-Review the [Microsoft emulator prerequisites](../service-bus-setup.md#isolated-acceptance-run) before starting. Use unused project names, ports 3333, 5673 and 5301, an empty broker and no other consumers on these ports. Use installed Chrome or Edge, or set `CHROME_PATH`. Generate temporary passwords in the current shell. The broker helper uses only the emulator endpoint.
+Review the [Microsoft emulator prerequisites](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/service-bus-setup.md#isolated-acceptance-run) before starting. Use unused project names, ports 3333, 5673 and 5301, an empty broker and no other consumers on these ports. Use installed Chrome or Edge, or set `CHROME_PATH`. Generate temporary passwords in the current shell. The broker helper uses only the emulator endpoint.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -103,7 +105,7 @@ if ($LASTEXITCODE) { throw 'D06 failed' }
 Get-Content .artifacts/live/exchange-runs.json -Raw
 ```
 
-[The runner](../../tools/validate_exchange.py) checks for an empty broker before the first run and after each run with [BusProbe](../../tools/BusProbe.cs). It starts fresh hosts and creates and drops a separate schema on each pass. The second pass starts with revision zero, original source facts, no consumer activity and no local assignments. It checks equivalent outcomes and disjoint transaction IDs. Screenshots from the last pass are under `.artifacts/live/exchange-*.png`.
+[The runner](../../../../tools/validate_exchange.py) checks for an empty broker before the first run and after each run with [BusProbe](../../../../tools/BusProbe.cs). It starts fresh hosts and creates and drops a separate schema on each pass. The second pass starts with revision zero, original source facts, no consumer activity and no local assignments. It checks equivalent outcomes and disjoint transaction IDs. Screenshots from the last pass are under `.artifacts/live/exchange-*.png`.
 
 The harness passes `--AssignmentFeedback:TimeoutSeconds=4` through `central(true, 4)`, following [#88](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/88). It verifies that the unconfirmed timestamp is exactly 4,000 ms after the stored publication time. The existing browser limit is 20 seconds. The API default remains 60 seconds. Regular live tests keep their 600-second default and their separate eight-second case.
 

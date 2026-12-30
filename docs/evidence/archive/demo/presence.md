@@ -1,8 +1,10 @@
 # Colleagues with the same session open · POC-36
 
+> Historical record. See the [evidence index](../../README.md) for scope and reverification. [Baseline copy](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/demo/presence.md).
+
 ## Try it locally
 
-Use the [normal three PowerShell windows](../../README.md#start-from-powershell) with disposable data and the real API. In window 3, add one option to the API start command.
+Use the [normal three PowerShell windows](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/README.md#start-from-powershell) with disposable data and the real API. In window 3, add one option to the API start command.
 
 ```powershell
 dotnet run --project .\src\AssessorAssignment.Api --launch-profile http -- --Demo:TechnologyColleagues=true
@@ -19,7 +21,7 @@ The equivalent environment variable is `Demo__TechnologyColleagues=true`. The sw
 
 Use four tabs in one browser profile on the same origin. Select Demo Technology, Demo Business, Bas and Jarno respectively. Open the same Technology session in the first, third and fourth tabs and a Business session in the second. Reload each tab. The three colleagues should each see the other two names, and the Business tab should keep its own roster. Duplicate the Bas tab and switch the copy to Business. Bas remains selected in the original tab and is counted once.
 
-The tab remembers only `assessorAssignment.demoUserId` in `sessionStorage`. On reload the application checks the ID against the current directory before connecting. Reconnects use the active user. Restart the API without the colleagues option and reload the Bas and Jarno tabs. Both fall back to the first of the five available users and replace the old preference when storage is writable. See [storage and fallback behaviour](../frontend.md#demo-identity-per-tab-poc-39).
+The tab remembers only `assessorAssignment.demoUserId` in `sessionStorage`. On reload the application checks the ID against the current directory before connecting. Reconnects use the active user. Restart the API without the colleagues option and reload the Bas and Jarno tabs. Both fall back to the first of the five available users and replace the old preference when storage is writable. See [storage and fallback behaviour](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/frontend.md#demo-identity-per-tab-poc-39).
 
 ## What the status means
 
@@ -32,20 +34,20 @@ It says who has a session open. It provides no information about activity or ava
 | S04, S05 and S07 | Keep the current visit. A polite, atomic status in the dialog heading stays outside the scrolling form. The underlying label is hidden while the dialog is open. |
 | S08 | Leave on entry to the historical result. A transfer retry stays on S08. Opening a live assignment or change dialog from recovery rejoins for that edit. Returning to S03 or S06 restores presence. |
 
-[The client](../../src/AssessorAssignment.Api/wwwroot/js/presence.js) observes only top-level screen and dialog replacements because several views share the same URL. It changes the status text and visibility independently of `Changed`, filtering, focus and proposal reconciliation. It never schedules a business refresh. Existing reconnect and focus handling can still refresh business data.
+[The client](../../../../src/AssessorAssignment.Api/wwwroot/js/presence.js) observes only top-level screen and dialog replacements because several views share the same URL. It changes the status text and visibility independently of `Changed`, filtering, focus and proposal reconciliation. It never schedules a business refresh. Existing reconnect and focus handling can still refresh business data.
 
 ## Authority and ordering
 
-* The existing [AssignmentHub](../../src/AssessorAssignment.Api/Live/AssignmentHub.cs) resolves the demo UUID with the same directory and configuration as HTTP. A user switch disposes the old handler and connection. Invalid identities cannot register. A demo identity can be selected by anyone. Production would require authenticated identities and authorization.
+* The existing [AssignmentHub](../../../../src/AssessorAssignment.Api/Live/AssignmentHub.cs) resolves the demo UUID with the same directory and configuration as HTTP. A user switch disposes the old handler and connection. Invalid identities cannot register. A demo identity can be selected by anyone. Production would require authenticated identities and authorization.
 * `SetSession(sessionId, visit)` replaces the connection's previous visit. Before admitting a new session the server calls `GetSessionAsync` using its own domain and checks both identifiers. Unknown and forbidden sessions return the same negative result without a peer list. Leaving uses a null ID. Existing peers undergo no additional source checks.
-* [SessionPresence](../../src/AssessorAssignment.Api/Live/SessionPresence.cs) keeps one entry per connection in memory. A short lock protects changes and snapshot creation. Authorization and sends run outside the lock. A later navigation, leave or disconnect invalidates a delayed lookup. Visits and per-connection snapshot versions let the browser ignore late messages.
+* [SessionPresence](../../../../src/AssessorAssignment.Api/Live/SessionPresence.cs) keeps one entry per connection in memory. A short lock protects changes and snapshot creation. Authorization and sends run outside the lock. A later navigation, leave or disconnect invalidates a delayed lookup. Visits and per-connection snapshot versions let the browser ignore late messages.
 * Each authorized tab receives only the other employees’ display names for its domain and session. The registry deduplicates by user ID. The hub sends no peer IDs, counts, student or assessor details. Additional tabs of the same user receive their own snapshot. Only the first arrival and last departure of that user change the lists for others.
 * A lost connection clears stale names. The ordinary live warning and **Aanwezigheid tijdelijk onbekend** leave work available. After `Ready` the browser requests the current visit again. SignalR keepalive and timeouts govern removal. A network partition can leave a name visible to peers until disconnect detection.
 * This PoC assumes one central API instance. Restarting it clears the registry. Multiple replicas would need a shared view of connection ownership and disconnects.
 
 ## Reproduce the live check
 
-Use .NET 10, Python 3, Node 24, Chrome or Edge and Docker Desktop. Follow the [emulator prerequisites](../service-bus-setup.md#isolated-acceptance-run) including Microsoft terms. Reserve ports 3336, 5673 and 5301 and unused Compose project names. Start a fresh PowerShell session in the repository root.
+Use .NET 10, Python 3, Node 24, Chrome or Edge and Docker Desktop. Follow the [emulator prerequisites](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/service-bus-setup.md#isolated-acceptance-run) including Microsoft terms. Reserve ports 3336, 5673 and 5301 and unused Compose project names. Start a fresh PowerShell session in the repository root.
 
 ```powershell
 $env:COMPOSE_PROJECT_NAME = 'poc36-db'
@@ -62,7 +64,7 @@ npm.cmd ci --prefix tools --ignore-scripts --no-audit --no-fund
 Invoke-RestMethod http://127.0.0.1:5301/health
 ```
 
-Once healthy, run [the identity check](../../tools/live_identity.mjs) and [the presence scenario](../../tools/live_presence.mjs). Each uses a fresh schema, the central API and both publishers. The identity check records HTTP headers, socket IDs, presence joins, source and roster query counts, and time to visible content. It also exercises directory failures, blocked storage, delayed responses and an API restart with the optional users disabled. On a checkout including both #102 and #103, add `--navigation` to the identity command to test the legacy and targeted hashes. The 300-row presence scenario reuses the controlled student HTTP source from the regular live suite. The tests write screenshots to `.artifacts/live`. Remove only the two disposable Compose projects after testing.
+Once healthy, run [the identity check](../../../../tools/live_identity.mjs) and [the presence scenario](../../../../tools/live_presence.mjs). Each uses a fresh schema, the central API and both publishers. The identity check records HTTP headers, socket IDs, presence joins, source and roster query counts, and time to visible content. It also exercises directory failures, blocked storage, delayed responses and an API restart with the optional users disabled. On a checkout including both #102 and #103, add `--navigation` to the identity command to test the legacy and targeted hashes. The 300-row presence scenario reuses the controlled student HTTP source from the regular live suite. The tests write screenshots to `.artifacts/live`. Remove only the two disposable Compose projects after testing.
 
 ```powershell
 node tools/validate_live_browser.mjs --identity
@@ -87,11 +89,11 @@ During another visit we left the dashboard and assessor overview open in two oth
 
 | Screen | 1366 × 768 | 1536 × 864 | 1920 × 1080 |
 |---|---|---|---|
-| S03 alone | [1366](../images/presence/alone-1366.png) | [1536](../images/presence/alone-1536.png) | [1920](../images/presence/alone-1920.png) |
-| S03 one colleague | [1366](../images/presence/one-1366.png) | [1536](../images/presence/one-1536.png) | [1920](../images/presence/one-1920.png) |
-| S03 two colleagues | [1366](../images/presence/several-1366.png) | [1536](../images/presence/several-1536.png) | [1920](../images/presence/several-1920.png) |
-| S04 individual | [1366](../images/presence/individual-1366.png) | [1536](../images/presence/individual-1536.png) | [1920](../images/presence/individual-1920.png) |
-| S04 group | [1366](../images/presence/group-1366.png) | [1536](../images/presence/group-1536.png) | [1920](../images/presence/group-1920.png) |
-| S05 replacement | [1366](../images/presence/replace-1366.png) | [1536](../images/presence/replace-1536.png) | [1920](../images/presence/replace-1920.png) |
-| S06 details | [1366](../images/presence/details-1366.png) | [1536](../images/presence/details-1536.png) | [1920](../images/presence/details-1920.png) |
-| S07 termination | [1366](../images/presence/terminate-1366.png) | [1536](../images/presence/terminate-1536.png) | [1920](../images/presence/terminate-1920.png) |
+| S03 alone | [1366](../../screenshots/presence/alone-1366.png) | [1536](../../screenshots/presence/alone-1536.png) | [1920](../../screenshots/presence/alone-1920.png) |
+| S03 one colleague | [1366](../../screenshots/presence/one-1366.png) | [1536](../../screenshots/presence/one-1536.png) | [1920](../../screenshots/presence/one-1920.png) |
+| S03 two colleagues | [1366](../../screenshots/presence/several-1366.png) | [1536](../../screenshots/presence/several-1536.png) | [1920](../../screenshots/presence/several-1920.png) |
+| S04 individual | [1366](../../screenshots/presence/individual-1366.png) | [1536](../../screenshots/presence/individual-1536.png) | [1920](../../screenshots/presence/individual-1920.png) |
+| S04 group | [1366](../../screenshots/presence/group-1366.png) | [1536](../../screenshots/presence/group-1536.png) | [1920](../../screenshots/presence/group-1920.png) |
+| S05 replacement | [1366](../../screenshots/presence/replace-1366.png) | [1536](../../screenshots/presence/replace-1536.png) | [1920](../../screenshots/presence/replace-1920.png) |
+| S06 details | [1366](../../screenshots/presence/details-1366.png) | [1536](../../screenshots/presence/details-1536.png) | [1920](../../screenshots/presence/details-1920.png) |
+| S07 termination | [1366](../../screenshots/presence/terminate-1366.png) | [1536](../../screenshots/presence/terminate-1536.png) | [1920](../../screenshots/presence/terminate-1920.png) |

@@ -1,5 +1,7 @@
 # Chromium preview tests
 
+> Historical record. See the [evidence index](../README.md) for scope and reverification. [Baseline copy](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/browser-tests.md).
+
 Run from the repository root with Node 24.x, npm and Python 3.12 or 3.13. Only the test tools need npm. The example preview needs no database, broker or running API. The [live tests](phase-4.md#reproduction) share the locked Playwright Core import but have their own service setup and browser selection.
 
 ## Clean checkout
@@ -24,7 +26,7 @@ The lockfile pins `playwright-core` 1.58.2. Both installers select full Chromium
 
 ### Exact Linux reference
 
-The [workflow](../.github/workflows/ci.yml) pins the Playwright Noble image by digest. It supplies Ubuntu 24.04, Node 24.13.0, npm 11.6.2, Python 3.12.3, libraries, fonts and `/ms-playwright/chromium-1208/chrome-linux64/chrome`. Reproduce a committed revision in an empty Linux container with Docker and Bash. The container below discards its files on exit.
+The [workflow](../../../.github/workflows/ci.yml) pins the Playwright Noble image by digest. It supplies Ubuntu 24.04, Node 24.13.0, npm 11.6.2, Python 3.12.3, libraries, fonts and `/ms-playwright/chromium-1208/chrome-linux64/chrome`. Reproduce a committed revision in an empty Linux container with Docker and Bash. The container below discards its files on exit.
 
 ```bash
 set -o pipefail

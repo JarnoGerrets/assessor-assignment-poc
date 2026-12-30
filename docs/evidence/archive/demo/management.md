@@ -1,5 +1,7 @@
 # Assignment management and partial bulk processing (POC-23)
 
+> Historical record. See the [evidence index](../../README.md) for scope and reverification. [Baseline copy](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/demo/management.md).
+
 ## Purpose
 
 This walkthrough verifies individual assignment management and partial bulk
@@ -18,9 +20,9 @@ Related implementation and documentation:
 
 - [Issue #35](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/35)
 - [Pull request #100](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/100)
-- [Management integration tests](../../tests/AssessorAssignment.Tests/Api/AssignmentTests.Management.cs)
-- [HTTP API contracts](../http-api.md)
-- [Frontend behaviour](../frontend.md)
+- [Management integration tests](../../../../tests/AssessorAssignment.Tests/Api/AssignmentTests.Management.cs)
+- [HTTP API contracts](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/http-api.md)
+- [Frontend behaviour](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/frontend.md)
 - [First assignment walkthrough](first-run.md)
 - [Source mutations](mutations.md)
 - [Assignment exchange and feedback](exchange.md)
@@ -100,7 +102,7 @@ DatasetIntegrityTests.cs.
 
 ### Prerequisites
 
-Use the [repository startup instructions](../../README.md) to start the
+Use the [repository startup instructions](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/README.md) to start the
 development environment.
 
 The following components must be available.

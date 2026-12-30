@@ -1,10 +1,12 @@
 # Targeted mutations (POC-28)
 
-Use only the synthetic [SimulationData](../../mocks/SimulationData). These loopback POSTs change the running sources and send the existing [v1 events](../message-contracts.md). The central listeners reread the current HTTP facts before ending active relationships. Keep the sources running until processing completes.
+> Historical record. See the [evidence index](../../README.md) for scope and reverification. [Baseline copy](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/demo/mutations.md).
+
+Use only the synthetic [SimulationData](../../../../mocks/SimulationData). These loopback POSTs change the running sources and send the existing [v1 events](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/message-contracts.md). The central listeners reread the current HTTP facts before ending active relationships. Keep the sources running until processing completes.
 
 ## Start a clean run
 
-Use PowerShell at the repository root with .NET 10, Python 3.11+ and Docker Desktop. Reserve ports 3328, 5673, 5301, 5181, 5182, 5163 and 5140. Check `docker compose ls -a` first. Use unused project names and empty subscriptions. Only proceed after accepting the Microsoft terms for the [isolated emulator](../service-bus-setup.md#isolated-acceptance-run). Keep other listeners off this broker.
+Use PowerShell at the repository root with .NET 10, Python 3.11+ and Docker Desktop. Reserve ports 3328, 5673, 5301, 5181, 5182, 5163 and 5140. Check `docker compose ls -a` first. Use unused project names and empty subscriptions. Only proceed after accepting the Microsoft terms for the [isolated emulator](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/service-bus-setup.md#isolated-acceptance-run). Keep other listeners off this broker.
 
 In window 1 build once and start the existing disposable services. Keep this window for the API and cleanup. Environment variables last for this shell only.
 
@@ -20,7 +22,7 @@ docker compose -p poc26-feedback-bus -f infrastructure/docker-compose.student-te
 Invoke-RestMethod http://127.0.0.1:5301/health
 ```
 
-For automated verification run these commands **before** starting interactive hosts. The optional restart flag stops and restarts only the dedicated `poc26-feedback-bus` emulator. Omit it to skip the outage. The [mutation test](../../tools/validate_mutations.py) peeks at both source subscriptions before starting the API for each action. The real listener processes the inspected message. The [event suite](../../tools/validate_events.py) includes the no-argument replay of exactly 900 student and 100 assessor events.
+For automated verification run these commands **before** starting interactive hosts. The optional restart flag stops and restarts only the dedicated `poc26-feedback-bus` emulator. Omit it to skip the outage. The [mutation test](../../../../tools/validate_mutations.py) peeks at both source subscriptions before starting the API for each action. The real listener processes the inspected message. The [event suite](../../../../tools/validate_events.py) includes the no-argument replay of exactly 900 student and 100 assessor events.
 
 ```powershell
 python -u tools/validate_mutations.py --restart-test-broker

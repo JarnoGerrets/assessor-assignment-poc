@@ -1,8 +1,10 @@
 # Transfer feedback in S03, S06 and S08
 
+> Historical record. See the [evidence index](../README.md) for scope and reverification. [Baseline copy](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/transfer-feedback-ui.md).
+
 After leaving S08, follow **Dashboard → Aandachtspunten** and open the underlined transfer reason for a session. S03 filters the current roster to affected participations, including failed terminations. See the [POC-40 walkthrough, measurements and screenshots](demo/transfer-issues.md).
 
-[POC-27](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/39) uses the [existing HTTP contract](http-api.md#6-external-processing-and-controlled-recovery). The frontend branch starts at main `640f0e2`. Full HTTP operation requires [#79](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/79), including #80. Before that integration main can register assignments and show pending states. It lacks the feedback listener and transfer recovery routes.
+[POC-27](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/39) uses the [existing HTTP contract](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/http-api.md#6-external-processing-and-controlled-recovery). The frontend branch starts at main `640f0e2`. Full HTTP operation requires [#79](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/79), including #80. Before that integration main can register assignments and show pending states. It lacks the feedback listener and transfer recovery routes.
 
 ## Interactive demo
 
@@ -25,9 +27,9 @@ Run `python tools/preview_frontend.py` and open [DEMO-BULK with mixed outcomes](
 | failed / externalProcessingFailed | Verwerking mislukt | Local registration is safe. Review the rejection |
 | unconfirmed | Bevestiging uitgebleven | Processing may already have succeeded |
 
-[Transfer state](../src/AssessorAssignment.Api/wwwroot/js/transfer.js) uses server timestamps and `retryAllowed`. S06 keeps the current assignment and shows the latest status in Amsterdam time, including after termination. Feedback leaves open history, audit and controls in place. S08 binds only processed rows to the returned participation ID, revision and original event ID. The local summary, confirmed assessor choices and local recovery actions remain tied to the command. A newer revision displays **Inmiddels gewijzigd**. A missing or mismatched event cannot confirm the original or enable recovery.
+[Transfer state](../../../src/AssessorAssignment.Api/wwwroot/js/transfer.js) uses server timestamps and `retryAllowed`. S06 keeps the current assignment and shows the latest status in Amsterdam time, including after termination. Feedback leaves open history, audit and controls in place. S08 binds only processed rows to the returned participation ID, revision and original event ID. The local summary, confirmed assessor choices and local recovery actions remain tied to the command. A newer revision displays **Inmiddels gewijzigd**. A missing or mismatched event cannot confirm the original or enable recovery.
 
-[Both screens](../src/AssessorAssignment.Api/wwwroot/js/transfer-view.js) use the existing native confirmation dialog. A review can shrink as data changes. New failures require fresh selection. Up to four workers each check the scoped transfer immediately before POST. Every POST uses the original revision and event ID, the active demo user and a fresh UUID key. The server serializes competing requests. A conflict or uncertain answer triggers a read. No manual POST is automatically replayed. Each outcome stays on its own row. Aborting navigation stops pending client work. A request already committed on the server can still complete.
+[Both screens](../../../src/AssessorAssignment.Api/wwwroot/js/transfer-view.js) use the existing native confirmation dialog. A review can shrink as data changes. New failures require fresh selection. Up to four workers each check the scoped transfer immediately before POST. Every POST uses the original revision and event ID, the active demo user and a fresh UUID key. The server serializes competing requests. A conflict or uncertain answer triggers a read. No manual POST is automatically replayed. Each outcome stays on its own row. Aborting navigation stops pending client work. A request already committed on the server can still complete.
 
 The existing SignalR connection filters session changes. Each refresh uses one roster GET. The screen updates changed cells and external counts in place. For 100 or more processed rows the client groups notifications for 2.6 seconds, just beyond the server's 2.4-second dispatch window. A single catch-up read covers feedback received before S08 opened. An earlier live read cancels it. Reconnection and tab visibility trigger reconciliation. Superseded reads and prior screen lifetimes are aborted. There is no recurring browser poll or persistent source cache.
 
@@ -60,7 +62,7 @@ Counts start after initial navigation, before opening S04, and include 3.2 secon
 
 ## Reproduction
 
-Follow the [frontend checks](frontend.md#validation) and [isolated live test setup](phase-4.md) for the existing Playwright installation, Chrome, test database and dedicated emulator. Use separate disposable schemas. Run the suites sequentially. For a separate #79 source tree, copy the POC-27 wwwroot into that **temporary tree** before building so the .NET static asset manifest resolves the new modules. The test verifies the loaded version.
+Follow the [frontend checks](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/frontend.md#validation) and [isolated live test setup](phase-4.md) for the existing Playwright installation, Chrome, test database and dedicated emulator. Use separate disposable schemas. Run the suites sequentially. For a separate #79 source tree, copy the POC-27 wwwroot into that **temporary tree** before building so the .NET static asset manifest resolves the new modules. The test verifies the loaded version.
 
 ```powershell
 # Preview running on the default port
@@ -75,13 +77,13 @@ $env:LIVE_TRANSFERS = '1'
 node tools/validate_live_browser.mjs
 ```
 
-Omit `LIVE_ROOT` once the integrated API is built in this checkout. Unset `LIVE_TRANSFERS` to run the original suite. The [live scenarios](../tools/live_transfers.mjs) report observed requests and durations.
+Omit `LIVE_ROOT` once the integrated API is built in this checkout. Unset `LIVE_TRANSFERS` to run the original suite. The [live scenarios](../../../tools/live_transfers.mjs) report observed requests and durations.
 
 ## Screenshots
 
 | Screen | Evidence |
 |---|---|
-| S06 | [Pending](images/poc27-s06-pending-1366.png) · [Awaiting](images/poc27-s06-waiting-1536.png) · [Automatic retry](images/poc27-s06-publication-1366.png) · [Rejection](images/poc27-s06-failure-1366.png) |
-| S06 recovery | [Confirmation](images/poc27-s06-confirm-1366.png) · [Confirmed with history](images/poc27-s06-retried-1536.png) · [Terminated and unconfirmed](images/poc27-ended.png) |
-| S08 | [Individual](images/poc27-s08-single-1366.png) · [Mixed group](images/poc27-s08-mixed-1920.png) · [Group confirmation](images/poc27-s08-review-1366.png) · [After recovery](images/poc27-s08-retried-1536.png) |
-| S08 live API | [300 confirmed](images/poc27-bulk.png) · [Superseded](images/poc27-superseded.png) · [Partial recovery](images/poc27-partial.png) |
+| S06 | [Pending](../screenshots/poc27-s06-pending-1366.png) · [Awaiting](../screenshots/poc27-s06-waiting-1536.png) · [Automatic retry](../screenshots/poc27-s06-publication-1366.png) · [Rejection](../screenshots/poc27-s06-failure-1366.png) |
+| S06 recovery | [Confirmation](../screenshots/poc27-s06-confirm-1366.png) · [Confirmed with history](../screenshots/poc27-s06-retried-1536.png) · [Terminated and unconfirmed](../screenshots/poc27-ended.png) |
+| S08 | [Individual](../screenshots/poc27-s08-single-1366.png) · [Mixed group](../screenshots/poc27-s08-mixed-1920.png) · [Group confirmation](../screenshots/poc27-s08-review-1366.png) · [After recovery](../screenshots/poc27-s08-retried-1536.png) |
+| S08 live API | [300 confirmed](../screenshots/poc27-bulk.png) · [Superseded](../screenshots/poc27-superseded.png) · [Partial recovery](../screenshots/poc27-partial.png) |

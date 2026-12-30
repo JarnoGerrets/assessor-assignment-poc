@@ -1,5 +1,7 @@
 # Finding a failed transfer after leaving S08
 
+> Historical record. See the [evidence index](../../README.md) for scope and reverification. [Baseline copy](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/demo/transfer-issues.md).
+
 [POC-40](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/95) connects dashboard attention reasons to the current participations. A locally valid assignment can still be waiting for external processing. **Toegewezen** describes the local relationship, **Geldig** its validity and **Verwerking mislukt** the consumer's response. Successful rows need no extra label.
 
 ## Try it in the browser
@@ -36,7 +38,7 @@ dotnet build -c Release
 node tools/validate_live_browser.mjs --transfer-issues
 ```
 
-[The test](../../tools/live_transfer_issues.mjs) creates and drops a disposable schema. Use a separate Compose project name and free ports if the demo projects already exist. For a second isolated emulator, set `POC40_BUS_PORT` to its mapped AMQP port. To compare the ordinary list, point `POC40_BASELINE` to an extracted copy of main's `src/AssessorAssignment.Api/wwwroot`. Playwright then serves those JS and CSS files in a separate tab against the same API. Screenshots go to `.artifacts/live` and `.artifacts/frontend`.
+[The test](../../../../tools/live_transfer_issues.mjs) creates and drops a disposable schema. Use a separate Compose project name and free ports if the demo projects already exist. For a second isolated emulator, set `POC40_BUS_PORT` to its mapped AMQP port. To compare the ordinary list, point `POC40_BASELINE` to an extracted copy of main's `src/AssessorAssignment.Api/wwwroot`. Playwright then serves those JS and CSS files in a separate tab against the same API. Screenshots go to `.artifacts/live` and `.artifacts/frontend`.
 
 ## Observations on 28 December 2026
 
@@ -69,7 +71,7 @@ Chromium captured 1366×768, 1536×864 and 1920×1080. The label sits below the 
 
 | Screen | Example |
 |---|---|
-| S02 | [Multiple attention reasons](../images/poc40-s02-issues-1366.png) |
-| S03 | [Ordinary rows and failures](../images/poc40-s03-original-1920.png) · [One of 300](../images/poc40-one-1366.png) |
-| S03 filters | [Three problem types](../images/poc40-mixed-1366.png) · [Combined filters](../images/poc40-s03-combined-1536.png) |
-| S03 and S06 | [Withdrawal](../images/poc40-ended-1366.png) · [Recovery](../images/poc40-details-1536.png) · [Resolved](../images/poc40-resolved-1366.png) |
+| S02 | [Multiple attention reasons](../../screenshots/poc40-s02-issues-1366.png) |
+| S03 | [Ordinary rows and failures](../../screenshots/poc40-s03-original-1920.png) · [One of 300](../../screenshots/poc40-one-1366.png) |
+| S03 filters | [Three problem types](../../screenshots/poc40-mixed-1366.png) · [Combined filters](../../screenshots/poc40-s03-combined-1536.png) |
+| S03 and S06 | [Withdrawal](../../screenshots/poc40-ended-1366.png) · [Recovery](../../screenshots/poc40-details-1536.png) · [Resolved](../../screenshots/poc40-resolved-1366.png) |

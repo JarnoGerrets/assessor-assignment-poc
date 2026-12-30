@@ -1,5 +1,7 @@
 # Beoordelaars · POC-32
 
+> Historical record. See the [evidence index](../../README.md) for scope and reverification. [Baseline copy](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/demo/assessors.md).
+
 ## Demo
 
 1. Open `/#beoordelaars` in the central API as Demo Technology. Choose **ASM-001 – Java Programming** under **Bevoegd voor** and select **Actieve toewijzingen** to put the lowest count first. Select the heading again to reverse the order. The arrow and `aria-sort` indicate the current direction.
@@ -7,13 +9,13 @@
 3. Tab to a list of codes and press Enter or Space to show every code and name. Each count covers all active relationships within the selected domain, including any still active on another assessment. A zero is shown explicitly. These totals carry no capacity or workload judgement.
 4. In another browser, assign or replace a participant on a Technology roster. Watch the change without reloading. Use [the source simulation](mutations.md) for profile, certification and qualification changes. Only the source can change those facts.
 
-[Keyboard focus and qualifications at 1366 × 768](../images/assessors-1366.png) · [Combined filters at 1536 × 864](../images/assessors-1536.png) · [Expanded row at 1920 × 1080](../images/assessors-1920.png) · [No matches](../images/assessors-empty.png)
+[Keyboard focus and qualifications at 1366 × 768](../../screenshots/assessors-1366.png) · [Combined filters at 1536 × 864](../../screenshots/assessors-1536.png) · [Expanded row at 1920 × 1080](../../screenshots/assessors-1920.png) · [No matches](../../screenshots/assessors-empty.png)
 
 For a local preview run `python tools/preview_frontend.py` and open [example mode](http://127.0.0.1:8765/?adapter=examples#beoordelaars). Alex Example has HTTP-PORT and HTTP-SYS in Technology and HTTP-BUS in Business. Assign someone in DEMO-BULK, then return to Beoordelaars in the same tab. The simulation derives counts from the active assignment of each scoped participation, including replacements, corrections and endings. Reloading resets it.
 
 ## Data and live updates
 
-The [overview endpoint](../http-api.md) from [PR #85](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/85) scopes the request by `X-Demo-User-Id`. Only certified assessors with a current qualification appear. The adapter sends one `GET /api/assessors` with optional trimmed `q`. Sorting and qualification filtering reuse the response, which contains all matches without pagination. An incomplete list, duplicate identifiers or duplicate codes within a row produce a retryable error. A domain change cancels requests and clears the view before rendering new data.
+The [overview endpoint](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/http-api.md) from [PR #85](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/85) scopes the request by `X-Demo-User-Id`. Only certified assessors with a current qualification appear. The adapter sends one `GET /api/assessors` with optional trimmed `q`. Sorting and qualification filtering reuse the response, which contains all matches without pagination. An incomplete list, duplicate identifiers or duplicate codes within a row produce a retryable error. A domain change cancels requests and clears the view before rendering new data.
 
 The existing connection and queue handle reconnects, tab visibility, backoff and batched changes. On direct entry the first read waits for domain registration for up to 800 ms. A later Ready repairs a possible gap. Assignment batches trigger one scoped hint per affected domain per dispatcher flush. A mixed roster/source batch can also carry `assessors: true`. A staff-only update without affected sessions uses `kind: "assessors"`. The other views ignore it. Ordinary student-only and publication hints with session IDs skip the assessor list.
 
@@ -21,7 +23,7 @@ Profile changes use scoped assessment links. For qualification changes without m
 
 ## Reproduce the checks
 
-Use .NET 10, Python 3, Node 24, Chrome or Edge and Docker Desktop. Select unused project names, reserve local ports 3332, 5673 and 5301 and use empty subscriptions. Follow the [emulator prerequisites](../service-bus-setup.md#isolated-acceptance-run) including Microsoft terms. Run in a fresh PowerShell session at the repository root.
+Use .NET 10, Python 3, Node 24, Chrome or Edge and Docker Desktop. Select unused project names, reserve local ports 3332, 5673 and 5301 and use empty subscriptions. Follow the [emulator prerequisites](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/service-bus-setup.md#isolated-acceptance-run) including Microsoft terms. Run in a fresh PowerShell session at the repository root.
 
 ```powershell
 $env:COMPOSE_PROJECT_NAME = 'poc32-db'
@@ -38,7 +40,7 @@ npm.cmd ci --prefix tools --ignore-scripts --no-audit --no-fund
 Invoke-RestMethod http://127.0.0.1:5301/health
 ```
 
-Once healthy, run the [three-context scenario](../../tools/live_assessors.mjs). It uses a disposable schema and writes screenshots under `.artifacts/live`. After the run remove only these disposable projects.
+Once healthy, run the [three-context scenario](../../../../tools/live_assessors.mjs). It uses a disposable schema and writes screenshots under `.artifacts/live`. After the run remove only these disposable projects.
 
 ```powershell
 $env:LIVE_ASSESSORS = '1'

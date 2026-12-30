@@ -1,5 +1,7 @@
 # Issue #20 validation — 2026-12-18
 
+> Historical record. See the [evidence index](../README.md) for scope and reverification. [Baseline copy](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/assessor-listener-integration.md).
+
 Historical import test only. See [phase 3](phase-3.md) for current evidence.
 
 Result: **PASS**. Implemented on `feature/poc-08-assessor-listener`, based on

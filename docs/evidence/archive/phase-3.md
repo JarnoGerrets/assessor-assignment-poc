@@ -1,8 +1,10 @@
 # Phase 3 – source changes and the assignment database
 
-> Historical migration and broker evidence. The current [MariaDB schema](phase-5.md) also stores feedback receipts. Use the [startup guide](../README.md#start-from-powershell) for new runs.
+> Historical record. See the [evidence index](../README.md) for scope and reverification. [Baseline copy](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/phase-3.md).
 
-[Issue #72](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/72) completes [#69](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/69) and [#71](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/71) within [PR #70](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/70). See the [diagram and PowerShell startup](../README.md), [targeted mock commands](demo/mutations.md) and [broker test](service-bus-setup.md).
+> Historical migration and broker evidence. The current [MariaDB schema](phase-5.md) also stores feedback receipts. Use the [startup guide](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/README.md#start-from-powershell) for new runs.
+
+[Issue #72](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/72) completes [#69](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/69) and [#71](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/71) within [PR #70](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/70). See the [diagram and PowerShell startup](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/README.md), [targeted mock commands](demo/mutations.md) and [broker test](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/service-bus-setup.md).
 
 ## Ownership before and after
 
@@ -12,11 +14,11 @@
 | Source updates replaced local profiles and statuses. Dependency recovery required full envelopes and ordering positions. | Events identify possible impact. Current HTTP facts determine the decision. There is no import, scheduled synchronization, response cache or local fallback. |
 | Assignment relationships referenced projected assessors and participations. | GUIDs survive without source rows. Each successful manual or automatic change commits history, revision, audit and one outbound state together. |
 
-StudentPublisher owns domains, students, assessments, sessions and enrolment. AssessorPublisher owns staff, certification and qualification. [The HTTP clients](source-apis.md) reject incomplete, mismatched and out-of-scope responses. User requests derive the domain from the central demo directory. Session and roster progress are calculated on read. [Phase 2](phase-2.md) describes the bulk request budgets. No user request or open browser is needed to run the optional listeners.
+StudentPublisher owns domains, students, assessments, sessions and enrolment. AssessorPublisher owns staff, certification and qualification. [The HTTP clients](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/source-apis.md) reject incomplete, mismatched and out-of-scope responses. User requests derive the domain from the central demo directory. Session and roster progress are calculated on read. [Phase 2](phase-2.md) describes the bulk request budgets. No user request or open browser is needed to run the optional listeners.
 
 ## Incoming messages
 
-The topic-specific listeners share one ServiceBusClient. SourceListener checks schema readiness, uses a scoped context per delivery and sets one concurrent callback per topic with no prefetch or auto-completion. StudentMessageHandler and AssessorMessageHandler validate the version 1 contract via SourceEventReader. SourceMessageHandler separates settlement from [AssignmentRevalidation](../src/AssessorAssignment.Infrastructure/Assignments/AssignmentRevalidation.cs).
+The topic-specific listeners share one ServiceBusClient. SourceListener checks schema readiness, uses a scoped context per delivery and sets one concurrent callback per topic with no prefetch or auto-completion. StudentMessageHandler and AssessorMessageHandler validate the version 1 contract via SourceEventReader. SourceMessageHandler separates settlement from [AssignmentRevalidation](../../../src/AssessorAssignment.Infrastructure/Assignments/AssignmentRevalidation.cs).
 
 | Upserted contract | Work after validation |
 |---|---|
@@ -103,7 +105,7 @@ python tools/validate_phase2.py
 python tools/preview_frontend.py
 ```
 
-With the preview running, in another shell run the following. Use an installed Chromium browser as described in the [frontend guide](frontend.md). Follow [isolated acceptance](service-bus-setup.md) for the broker run.
+With the preview running, in another shell run the following. Use an installed Chromium browser as described in the [frontend guide](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/frontend.md). Follow [isolated acceptance](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/service-bus-setup.md) for the broker run.
 
 ```powershell
 node tools/validate_frontend_browser.mjs

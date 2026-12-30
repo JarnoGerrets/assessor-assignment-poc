@@ -1,8 +1,10 @@
 # S01 dashboard
 
+> Historical record. See the [evidence index](../../README.md) for scope and reverification. [Baseline copy](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/demo/dashboard.md).
+
 ## Set a reference date for a live demo
 
-Start the sources and configure the central API as described in the [README](../../README.md). From the repository root, start the API with a fixed date in `yyyy-MM-dd` format.
+Start the sources and configure the central API as described in the [README](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/README.md). From the repository root, start the API with a fixed date in `yyyy-MM-dd` format.
 
 ```powershell
 $env:Demo__ReferenceDate = '2026-12-14'
@@ -58,16 +60,16 @@ The six views were captured at 1366 × 768, 1536 × 864 and 1920 × 1080. The sa
 
 | Screen | Capture |
 |---|---|
-| S01 live date | [1366 × 768](../images/poc43-live-1366.png) |
-| S01 demo date and three rows | [1536 × 864](../images/poc43-demo-1536.png) |
-| S01 empty future list | [1920 × 1080](../images/poc43-empty-1920.png) |
-| S02 overview | [1920 × 1080](../images/poc43-s02-1920.png) |
-| S03 scheduled test | [1366 × 768](../images/poc43-s03-toets-1366.png) |
-| S03 submission | [1536 × 864](../images/poc43-s03-inlevering-1536.png) |
+| S01 live date | [1366 × 768](../../screenshots/poc43-live-1366.png) |
+| S01 demo date and three rows | [1536 × 864](../../screenshots/poc43-demo-1536.png) |
+| S01 empty future list | [1920 × 1080](../../screenshots/poc43-empty-1920.png) |
+| S02 overview | [1920 × 1080](../../screenshots/poc43-s02-1920.png) |
+| S03 scheduled test | [1366 × 768](../../screenshots/poc43-s03-toets-1366.png) |
+| S03 submission | [1536 × 864](../../screenshots/poc43-s03-inlevering-1536.png) |
 
 ## Try the screen
 
-1. Start the [live application](../../README.md) and open the root URL as Demo Technology. Alternatively run `python tools/preview_frontend.py` from the repository root and visit [the example adapter](http://127.0.0.1:8765/?adapter=examples). The latter shows **Demodatum** from the scenario clock. Its initial Technology totals are 4, 5, 29 and 3. They include the existing DEMO-BULK group. The [contract example](../examples/dashboard-response.json) describes a separate post-bulk snapshot.
+1. Start the [live application](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/README.md) and open the root URL as Demo Technology. Alternatively run `python tools/preview_frontend.py` from the repository root and visit [the example adapter](http://127.0.0.1:8765/?adapter=examples). The latter shows **Demodatum** from the scenario clock. Its initial Technology totals are 4, 5, 29 and 3. They include the existing DEMO-BULK group. The [contract example](../../../examples/dashboard-response.json) describes a separate post-bulk snapshot.
 2. Follow **Nog toe te wijzen**. With the original Technology sources and an empty database, check the four cards in order (6 / 0 / 85 / 5). S02 lists five scheduled sessions with 85 open participations in total. Combine **Selectie** with a code or name and assignment status, open a row and use Back. **Wissen** removes all three filters. Changing user clears them too.
 3. Assign one enrolled participant without an assignment in S03. Return to Dashboard. For the standard dataset active rises to 1 and missing falls to 84. Terminate it and check the reverse. Example commands change the same in-memory state as S02/S03. A reload resets that simulation. Only Technology and Business have example data.
 4. Open **Aandachtspunten** for the separate reasons per session. In the standard dataset, verify five distinct scheduled sessions. Use **Wissen** to see all six, including the completed first ASM-001. Its progress remains 0 of 29 and new assignments are blocked. A fully assigned session may still have a transfer problem. **Volledig toegewezen** only describes the assignments. It grants no release permission.
@@ -75,7 +77,7 @@ The six views were captured at 1366 × 768, 1536 × 864 and 1920 × 1080. The sa
 
 ## What the cards count
 
-The server resolves `X-Demo-User-Id` to a domain. `GET /api/dashboard` accepts no query parameters. The [HTTP contract](../http-api.md) preserves progress for every status. Workload uses the session status. Only the forthcoming list also tests the date.
+The server resolves `X-Demo-User-Id` to a domain. `GET /api/dashboard` accepts no query parameters. The [HTTP contract](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/http-api.md) preserves progress for every status. Workload uses the session status. Only the forthcoming list also tests the date.
 
 | Card | Unit and calculation | S02 query |
 |---|---|---|
@@ -84,15 +86,15 @@ The server resolves `X-Demo-User-Id` to a domain. `GET /api/dashboard` accepts n
 | Nog toe te wijzen | `missingAssignmentCount` sums enrolled participations minus valid assignments for sessions with status `scheduled`, including submissions. An invalid assignment leaves a gap. Withdrawals contribute zero | `selection=missing` |
 | Aandachtspunten | `attentionSessionCount` counts distinct sessions with one or more reasons below | `selection=attention` |
 
-`validAssignmentCount` counts active relationships for enrolled participations with a certified assessor qualified for that exact assessment. Cards two and three count individual records. Each matching session appears just once in S02. The dashboard and filtered lists share [DashboardSession](../../src/AssessorAssignment.Api/Responses/DashboardResponse.cs).
+`validAssignmentCount` counts active relationships for enrolled participations with a certified assessor qualified for that exact assessment. Cards two and three count individual records. Each matching session appears just once in S02. The dashboard and filtered lists share [DashboardSession](../../../../src/AssessorAssignment.Api/Responses/DashboardResponse.cs).
 
-Only the attention selection includes `attentionReasons`. A known gap gives `missing` only on a scheduled session. Gaps on completed and cancelled sessions affect neither the workload nor the attention count. All statuses can independently flag incomplete facts (`unavailable`), invalid active relationships (`invalid`), failed publication or processing (`failed`) and expired feedback waits (`unconfirmed`). An empty session alone contributes nothing. [TransferObservation](../../src/AssessorAssignment.Infrastructure/Queries/Models/TransferObservation.cs) supplies the status calculation for both S01 and TransferMapper. Only the outbox record matching the current participation revision qualifies, including a termination. Older failures, pending publication and feedback still within the waiting period do not count. A confirmation clears the transfer reason. The session disappears from the attention list as soon as its last reason clears. A domain with only completed sessions and no independent problems shows zero workload and zero attention, even with partial progress.
+Only the attention selection includes `attentionReasons`. A known gap gives `missing` only on a scheduled session. Gaps on completed and cancelled sessions affect neither the workload nor the attention count. All statuses can independently flag incomplete facts (`unavailable`), invalid active relationships (`invalid`), failed publication or processing (`failed`) and expired feedback waits (`unconfirmed`). An empty session alone contributes nothing. [TransferObservation](../../../../src/AssessorAssignment.Infrastructure/Queries/Models/TransferObservation.cs) supplies the status calculation for both S01 and TransferMapper. Only the outbox record matching the current participation revision qualifies, including a termination. Older failures, pending publication and feedback still within the waiting period do not count. A confirmation clears the transfer reason. The session disappears from the attention list as soon as its last reason clears. A domain with only completed sessions and no independent problems shows zero workload and zero attention, even with partial progress.
 
 An incomplete session makes the aggregate valid count null. Only incomplete scheduled sessions make workload unknown. A completed or cancelled session cannot contribute work even when its progress is unknown. Its `unavailable` reason still counts once. Known totals remain visible. **Niet beschikbaar** prevents a misleading drill-down from an unknown total. A complete empty domain returns zeroes. A failed required HTTP call takes the existing source error path (502, 503 or 504). The screen distinguishes a source error from a central API failure, hides diagnostics and offers retry.
 
 ## Reading and refreshing
 
-- [SessionQueries](../../src/AssessorAssignment.Infrastructure/Queries/SessionQueries.cs) reads scoped sessions with enrolled participation IDs in one Student call. Two projected MariaDB SELECTs share a transaction for a nonempty dashboard. They read active ID pairs and potential current transfer problems, excluding payloads and error text. HTTP calls run outside that transaction. The GET performs no writes or reassessments.
+- [SessionQueries](../../../../src/AssessorAssignment.Infrastructure/Queries/SessionQueries.cs) reads scoped sessions with enrolled participation IDs in one Student call. Two projected MariaDB SELECTs share a transaction for a nonempty dashboard. They read active ID pairs and potential current transfer problems, excluding payloads and error text. HTTP calls run outside that transaction. The GET performs no writes or reassessments.
 - A single optional scoped Student `session-links/lookup` resolves outstanding keys outside the enrolled lists. This covers withdrawals and failed terminations. Only links to the user's sessions contribute. One Assessor `qualifications/lookup` covers distinct incumbent/assessment pairs when needed. No profiles, source cache, new source routes or schema changes are required.
 - Server UTC `asOf` controls feedback expiry. The future list takes at most three complete sessions with status `scheduled` strictly after the demo day's start when configured, or after `asOf` in live mode. Order is by `startsAt` for scheduled tests or `deadline` for submissions, then by SessionId. The UI displays the original dates and times in Dutch. In live mode a one-shot timer reads again at the first expiry. Long waits are split locally.
 - S01 uses the [existing domain group](../phase-4.md). Session, participation and assignment changes invalidate S01. Roster-only changes have no effect. Eligibility changes affecting incumbents already produce relevant reassessment or assignment hints. Feedback, deadline and recovery hints include the participation even after termination. No extra hub connection is needed.
@@ -121,7 +123,7 @@ node tools/validate_live_browser.mjs --dashboard-standard
 node tools/validate_live_browser.mjs --dashboard
 ```
 
-The standard run uses the existing `tools/BusProbe.cs` through the .NET SDK. The [scenario](../../tools/validate_dashboard_browser.mjs) starts the hosts, creates a disposable schema and writes screenshots under `.artifacts/dashboard`. To remove only the two disposable projects and their volumes after testing, run the following in the same shell.
+The standard run uses the existing `tools/BusProbe.cs` through the .NET SDK. The [scenario](../../../../tools/validate_dashboard_browser.mjs) starts the hosts, creates a disposable schema and writes screenshots under `.artifacts/dashboard`. To remove only the two disposable projects and their volumes after testing, run the following in the same shell.
 
 ```powershell
 docker compose -p poc31-bus -f infrastructure/docker-compose.student-test.yml down -v
@@ -159,17 +161,17 @@ The standard run also checked withdrawal, re-enrolment, tab return, replacement 
 
 | Screen | Capture |
 |---|---|
-| S01 standard | [1366 × 768](../images/poc37-standard-1366.png) |
-| Five planned sessions including submissions | [1366 × 768](../images/poc37-missing-1366.png) |
-| Five scheduled attention rows | [1920 × 1080](../images/poc37-attention-1920.png) |
-| Two reasons on a single scheduled session | [1536 × 864](../images/poc37-multiple-1536.png) |
-| All six sessions including the completed first ASM-001 | [1920 × 1080](../images/poc37-all-1920.png) |
-| Completed session with a failed transfer | [1536 × 864](../images/poc37-completed-failure-1536.png) |
-| Unknown workload and retry | [1366 × 768](../images/poc37-unknown-1366.png) |
-| Incomplete session in S02 | [1920 × 1080](../images/poc37-unavailable-1920.png) |
-| After bulk and recovery | [1366 × 768](../images/s01-dashboard-1366.png) · [1536 × 864](../images/s01-dashboard-1536.png) · [1920 × 1080](../images/s01-dashboard-1920.png) |
+| S01 standard | [1366 × 768](../../screenshots/poc37-standard-1366.png) |
+| Five planned sessions including submissions | [1366 × 768](../../screenshots/poc37-missing-1366.png) |
+| Five scheduled attention rows | [1920 × 1080](../../screenshots/poc37-attention-1920.png) |
+| Two reasons on a single scheduled session | [1536 × 864](../../screenshots/poc37-multiple-1536.png) |
+| All six sessions including the completed first ASM-001 | [1920 × 1080](../../screenshots/poc37-all-1920.png) |
+| Completed session with a failed transfer | [1536 × 864](../../screenshots/poc37-completed-failure-1536.png) |
+| Unknown workload and retry | [1366 × 768](../../screenshots/poc37-unknown-1366.png) |
+| Incomplete session in S02 | [1920 × 1080](../../screenshots/poc37-unavailable-1920.png) |
+| After bulk and recovery | [1366 × 768](../../screenshots/s01-dashboard-1366.png) · [1536 × 864](../../screenshots/s01-dashboard-1536.png) · [1920 × 1080](../../screenshots/s01-dashboard-1920.png) |
 
-![Technology with 85 open participations and five attention rows](../images/poc37-standard-1366.png)
+![Technology with 85 open participations and five attention rows](../../screenshots/poc37-standard-1366.png)
 
 Checked all nine views at each resolution. The warning, retry button and upcoming rows fit the dashboard. S02 displays multiple reasons on separate lines without horizontal overflow. Scroll vertically for the lower rows at shorter heights. Keyboard checks cover card order, focus, Enter, Back and reset.
 

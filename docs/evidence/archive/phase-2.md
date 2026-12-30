@@ -1,10 +1,12 @@
 # Phase 2 — live source reads and local assignment transactions
 
-> Historical SQLite procedure. Use the [current MariaDB instructions](../README.md#start-from-powershell) on main. The commands below refer to the recorded revision.
+> Historical record. See the [evidence index](../README.md) for scope and reverification. [Baseline copy](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/phase-2.md).
 
-[Issue #71](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/71) · [PR #70](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/70) · [Source contracts and configuration](source-apis.md)
+> Historical SQLite procedure. Use the [current MariaDB instructions](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/README.md#start-from-powershell) on main. The commands below refer to the recorded revision.
 
-This is a historical report at [716e991](https://github.com/JarnoGerrets/assessor-assignment-poc/tree/716e991). For the current schema, event handling and commands see [phase 3](phase-3.md) and the [README](../README.md).
+[Issue #71](https://github.com/JarnoGerrets/assessor-assignment-poc/issues/71) · [PR #70](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/70) · [Source contracts and configuration](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/source-apis.md)
+
+This is a historical report at [716e991](https://github.com/JarnoGerrets/assessor-assignment-poc/tree/716e991). For the current schema, event handling and commands see [phase 3](phase-3.md) and the [README](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/README.md).
 
 ## Start without an import
 
@@ -61,7 +63,7 @@ The central application counts valid assignments only for enrolled rows with bot
 
 The former endpoint-wide database snapshot filter is gone. Local reads that require multiple statements take short snapshots outside all network waits. Source facts are reused only within the request. SQLite and the two independent HTTP services have no shared snapshot or distributed commit. Source changes can occur between source calls or after validation, including during a long batch. Subsequent reads use the latest facts. A new write always validates again.
 
-See [central HTTP changes](http-api.md#phase-2-implementation) for error codes. Source exceptions never forward response bodies. Cancellation propagates. At this commit the listeners still populated their own tables. Without a broker, reads and writes work and the outbox stays pending. The test does not claim delivery, external processing or feedback.
+See [central HTTP changes](https://github.com/JarnoGerrets/assessor-assignment-poc/blob/20fb6d2369aa18de3f083f29d12e77a2ec39fac5/docs/http-api.md#phase-2-implementation) for error codes. Source exceptions never forward response bodies. Cancellation propagates. At this commit the listeners still populated their own tables. Without a broker, reads and writes work and the outbox stays pending. The test does not claim delivery, external processing or feedback.
 
 ## Database migration
 
@@ -69,7 +71,7 @@ See [central HTTP changes](http-api.md#phase-2-implementation) for error codes. 
 
 Back up any database before upgrading and stop other writers. SQLite copies and swaps the three tables and recreates their indexes, with FK enforcement temporarily suspended for the swap. This is a multi-step rebuild. Downgrade requires every referenced local participation and assessor to exist. The migration enables FK checks before copying back. An unmatched ID rejects the downgrade with SQLite 787 before the swap, even when the connection started with FK enforcement off. Keep the upgraded database or restore a compatible backup. Never seed placeholder rows.
 
-[Persistence tests](../tests/AssessorAssignment.Tests/Infrastructure/AssignmentPersistenceTests.cs) use disposable files. All three migrations applied to a fresh file with no pending model changes. The InitialCreate case preserved seven source rows and one active assignment. The SourceEventInbox case preserved eight source rows, two assignments (one ended), two audits, one revision at 2 and two outbox messages (one published). Whole-row comparisons included IDs, timestamps, offsets and payloads. Both upgrades retained the five application indexes, reduced FK count from 11 to 7, passed integrity and FK checks and supported downgrade with matching IDs. Duplicate active rows were rejected. No prior migration was changed.
+[Persistence tests](../../../tests/AssessorAssignment.Tests/Infrastructure/AssignmentPersistenceTests.cs) use disposable files. All three migrations applied to a fresh file with no pending model changes. The InitialCreate case preserved seven source rows and one active assignment. The SourceEventInbox case preserved eight source rows, two assignments (one ended), two audits, one revision at 2 and two outbox messages (one published). Whole-row comparisons included IDs, timestamps, offsets and payloads. Both upgrades retained the five application indexes, reduced FK count from 11 to 7, passed integrity and FK checks and supported downgrade with matching IDs. Duplicate active rows were rejected. No prior migration was changed.
 
 ## Reproducible validation
 
@@ -83,7 +85,7 @@ node --test tests/frontend/*.test.mjs
 python tools/validate_phase2.py
 ```
 
-The [process test](../tools/validate_phase2.py) uses standard Python 3, dynamic loopback ports, three real Kestrel processes, a temporary working directory and a temporary migrated database. It starts neither publisher in event mode. It checks every table, the exact outbound shape, profile markers, revision chains and integrity. The central process is stopped and restarted on the same file. The saved rows compared equal after restart. A foreign user received 404 for all three scoped probes.
+The [process test](../../../tools/validate_phase2.py) uses standard Python 3, dynamic loopback ports, three real Kestrel processes, a temporary working directory and a temporary migrated database. It starts neither publisher in event mode. It checks every table, the exact outbound shape, profile markers, revision chains and integrity. The central process is stopped and restarted on the same file. The saved rows compared equal after restart. A foreign user received 404 for all three scoped probes.
 
 The live fixture contained 29 enrolled participants and one withdrawal in the selected session. The mixed batch of 300 distinct IDs included 270 unknown IDs. It returned 27 processed, 1 unchanged and 272 failed (270 unknown, one stale and one withdrawn) in two source requests. A targeted retry succeeded and its duplicate was skipped. The final state was **29/29 valid**, 29 active and seven historical assignments. The 39 audit entries comprised 32 creations, three replacements, one correction and three terminations.
 

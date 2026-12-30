@@ -114,8 +114,11 @@ function serialize(data) {
 
 function detailFacts({ assessment, type, startsAt, deadline, status }, row) {
   if (!row) return null;
-  const { transfer, availableActions, ...facts } = row;
-  return serialize([assessment, type, startsAt, deadline, status, facts, availableActions?.filter(action => action !== 'retryTransfer')]);
+  // Display names and numbers can change without invalidating the current transfer.
+  const { transfer, availableActions, student, activeAssignment, ...facts } = row;
+  const active = activeAssignment && { ...activeAssignment, assessor: activeAssignment.assessor?.assessorId };
+  return serialize([assessment, type, startsAt, deadline, status, facts, !!student, student?.studentId,
+    active, availableActions?.filter(action => action !== 'retryTransfer')]);
 }
 
 export async function loadDetails(options) {
@@ -154,7 +157,8 @@ function renderDetails(options, detail, previous, history) {
   };
   screen.append(back, backError);
 
-  const { session, participation } = detail ?? {};
+  const { session } = detail ?? {};
+  let participation = detail?.participation;
   if (session?.sessionId !== sessionId || session.domain?.domainId !== scope.user?.domain?.domainId ||
       participation?.sessionId !== sessionId || participation.participationId !== participationId) {
     const heading = node('h2', 'Deelname');
@@ -163,13 +167,18 @@ function renderDetails(options, detail, previous, history) {
     return screen;
   }
 
-  const { student, activeAssignment: active } = participation;
+  const active = participation.activeAssignment;
   let lastTransfer = serialize(participation.transfer);
   const attempts = new Map([[participationId, participation.isResit]]);
   const transfers = transferView({ screen, rows: [participation], attempts, session, client, scope, focusFallback: back, onRoster(next, { refreshHistory } = {}) {
     if (!screen.isConnected) return;
     const updated = next.items.find(row => row.participationId === participationId);
     if (detailFacts(session, participation) === detailFacts(next.session, updated)) {
+      if (serialize(participation.student) !== serialize(updated.student) ||
+          serialize(participation.activeAssignment?.assessor) !== serialize(updated.activeAssignment?.assessor)) {
+        participation = updated;
+        renderProfile();
+      }
       // Former assessors aren't in the roster. A profile hint or catch-up must read their names too.
       const transfer = serialize(updated.transfer);
       if (refreshHistory ?? transfer === lastTransfer) readHistory();
@@ -185,12 +194,13 @@ function renderDetails(options, detail, previous, history) {
   const identity = node('div', undefined, 'details-identity');
   const person = node('div');
   const assessment = node('div');
-  const title = node('h2', student?.displayName ?? 'Studentgegevens ontbreken');
+  const title = node('h2');
   title.id = 'participation-title';
   title.tabIndex = -1;
   title.dataset.action = 'title';
-  const subtitle = student ? [student.studentNumber, attemptLabel(participation.isResit)] : [];
-  const studentMeta = node('p', subtitle.filter(Boolean).join(' · '), 'hint details-student-meta');
+  const studentMeta = node('p', undefined, 'hint details-student-meta');
+  const subtitle = document.createTextNode('');
+  studentMeta.append(subtitle);
   studentMeta.append(enrollmentStatus(participation.enrollmentStatus));
   person.append(title, studentMeta);
   assessment.append(node('p', `${session.assessment?.code ?? 'Toetscode onbekend'} – ${session.assessment?.name ?? 'Naam onbekend'}`, 'details-assessment'),
@@ -200,8 +210,15 @@ function renderDetails(options, detail, previous, history) {
 
   const current = node('section', undefined, 'panel details-current');
   const facts = node('dl', undefined, 'assignment-facts details-facts');
-  const assessor = active ? active.assessor?.displayName ?? 'Beoordelaar onbekend' : 'Geen beoordelaar toegewezen';
-  facts.append(detailFact('Huidige beoordelaar', node('strong', assessor, 'details-assessor')),
+  const assessor = node('strong', undefined, 'details-assessor');
+  function renderProfile() {
+    const { student, activeAssignment } = participation;
+    title.textContent = student?.displayName ?? 'Studentgegevens ontbreken';
+    subtitle.data = student ? [student.studentNumber, attemptLabel(participation.isResit)].filter(Boolean).join(' · ') : '';
+    assessor.textContent = activeAssignment ? activeAssignment.assessor?.displayName ?? 'Beoordelaar onbekend' : 'Geen beoordelaar toegewezen';
+  }
+  renderProfile();
+  facts.append(detailFact('Huidige beoordelaar', assessor),
     detailFact('Toegewezen sinds', active ? timestamp(active.startedAt) : 'Niet van toepassing'),
     detailFact('Geldigheid', validityStatus(participation.assignmentValidity)),
     detailFact('Externe overdracht', transfers.cell(participation)));

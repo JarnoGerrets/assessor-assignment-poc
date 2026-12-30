@@ -13,7 +13,7 @@ export function trackTransfer(row) {
   const { participationId, transfer } = row;
   const revision = row.currentRevision ?? row.revision;
   const item = { participationId, revision, eventId: transfer?.eventId, student: row.student,
-    selected: false, outcome: '', kind: 'unavailable' };
+    redacted: !row.student, selected: false, outcome: '', kind: 'unavailable' };
   observe(item, transfer);
   return item;
 }
@@ -35,6 +35,8 @@ export function observeRoster(items, roster) {
   const byId = new Map(roster.items.map(row => [row.participationId, row]));
   for (const item of items) {
     const row = byId.get(item.participationId);
+    // Retry labels describe a current choice. Never reveal a previously redacted result.
+    if (!item.redacted) item.student = row?.student;
     observe(item, row?.transfer, row?.revision);
   }
 }

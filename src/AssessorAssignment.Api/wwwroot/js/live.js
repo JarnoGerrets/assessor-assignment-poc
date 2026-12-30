@@ -89,6 +89,10 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     requested.roster ||= !historyOnly;
     queue.request(minInterval);
   }
+  function retryRead(target) {
+    if (failures < 3)
+      readRetry = setTimeout(() => { if (currentView(target)) request(); }, backoff(failures++));
+  }
   const queue = refreshQueue(async () => {
     const target = requested;
     if (!currentView(target)) return;
@@ -98,24 +102,25 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     // History has its own error UI. It cannot satisfy a failed roster read,
     // consume its back-off timer or clear its warning.
     if (!options.historyOnly) clearTimeout(readRetry);
-    try {
-      const applied = await read(request, options);
-      if (options.historyOnly || applied === false) return;
-    }
+    let applied;
+    try { applied = await read(request, options); }
     catch (error) {
       if (current === generation && currentView(target)) throw error;
       return;
     }
-    if (current !== generation || !currentView(target) || signal.aborted) return;
+    if (options.historyOnly || current !== generation || !currentView(target) || signal.aborted) return;
+    if (applied === false) {
+      // A write in progress or an interrupted read is not a successful retry.
+      if (failures) retryRead(target);
+      return;
+    }
     failures = 0;
     failure = '';
     if (connected) warning = '';
     display();
   }, error => {
     // A reconnected API may precede its sources. Retry transient failures only, never poll.
-    const target = requested;
-    if (failures < 3 && (!error.status || error.status >= 500))
-      readRetry = setTimeout(() => { if (currentView(target)) request(); }, backoff(failures++));
+    if (!error.status || error.status >= 500) retryRead(requested);
     // The assessor page replaces the table with its own accessible error and retry.
     failure = assessors() ? '' : [502, 503, 504].includes(error.status)
       ? 'Brongegevens tijdelijk niet beschikbaar. De getoonde gegevens kunnen verouderd zijn.'

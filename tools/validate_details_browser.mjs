@@ -69,6 +69,7 @@ function fixtures({ users, roster, history, success, failure }) {
     }
     if (path.endsWith('/transfer')) return json(first.transfer);
     if (path.endsWith('/transfer/retry') && options.method === 'POST') {
+      test.retries = (test.retries ?? 0) + 1;
       const retry = Promise.withResolvers();
       test.finishRetry = retry.resolve;
       await retry.promise;
@@ -132,6 +133,80 @@ await runPreview('details', async ({ page, origin, mark }) => {
   const warning = page.locator('#live-warning');
   const title = page.locator('#participation-title');
   const requests = () => page.evaluate(() => test.listReads);
+  await open('F3');
+  await details();
+  await page.locator('.details-history summary').press('Enter');
+  const baseline = { audit: await audit.innerText(), current: await page.locator('.details-assessor').innerText() };
+  // The last qualification was revoked. A later name-only event has no candidate sessions.
+  await refresh('roster');
+  const beforeRename = await requests();
+  const beforeHistory = await reads();
+  await page.evaluate(() => test.rename('Ex-beoordelaar na intrekking'));
+  await refresh('assessors');
+  assert.equal(await reads(), beforeHistory + 1);
+  assert.equal(await requests(), beforeRename);
+  assert.match(await assignments.innerText(), /Ex-beoordelaar na intrekking/);
+  assert.equal(await audit.innerText(), baseline.audit);
+  assert.equal(await page.locator('.details-assessor').innerText(), baseline.current);
+  console.log('PASS F3 separate profile hint refreshes history only after revocation');
+
+  const retryAction = page.locator('.participation-details [data-action=retryTransfer]');
+  const offer = page.locator('dialog [type=submit]');
+  async function reviewRetry(name) {
+    await open('F6-' + name);
+    await details();
+    await page.evaluate(() => test.transferFailed());
+    await refresh('source');
+    await retryAction.press('Enter');
+    await page.keyboard.press('Tab');
+    await focused(offer);
+  }
+  await reviewRetry('profile');
+  await page.evaluate(() => { test.first.student.displayName = 'Gewijzigde student'; });
+  await refresh();
+  const summary = page.locator('dialog .transfer-review');
+  console.log('F6 profile', await summary.innerText(), await offer.isEnabled(),
+    await page.evaluate(() => document.activeElement.tagName));
+  assert.match(await summary.innerText(), /Gewijzigde student/);
+  assert.equal(await title.innerText(), 'Gewijzigde student');
+  assert.ok(await offer.isEnabled());
+  await focused(offer);
+  await page.keyboard.press('Escape');
+  await focused(retryAction);
+  await retryAction.press('Enter');
+  await offer.press('Enter');
+  await focused(back);
+  assert.equal(await page.evaluate(() => test.retries), 1);
+  await page.evaluate(() => test.finishRetry());
+  await focused(back);
+  assert.equal(await page.evaluate(() => test.retries), 1);
+  await reviewRetry('double-key');
+  await offer.press('Enter');
+  await focused(back);
+  await page.keyboard.press('Enter');
+  await rows.first().waitFor();
+  await focused(rows.first().locator('button'));
+  await page.evaluate(() => test.finishRetry());
+  assert.equal(await page.evaluate(() => test.retries), 1);
+  for (const change of ['revision', 'event', 'confirmed', 'retryAllowed']) {
+    await reviewRetry(change);
+    await page.evaluate(change => {
+      if (change === 'revision') test.first.revision++;
+      if (change === 'event') test.first.transfer.eventId = crypto.randomUUID();
+      if (change === 'confirmed') test.transferConfirmed();
+      if (change === 'retryAllowed') test.first.transfer.retryAllowed = false;
+    }, change);
+    await refresh();
+    assert.ok(await offer.isDisabled());
+    assert.match(await page.locator('dialog .assignment-dialog-status').innerText(), /Geen herstelbare/);
+    await focused(page.getByRole('button', { name: 'Annuleren' }));
+    await page.keyboard.press('Escape');
+    await offer.waitFor({ state: 'detached' });
+    await focused(back);
+    assert.equal(await page.evaluate(() => test.retries ?? 0), 0);
+  }
+  console.log('PASS F6 profile and focus, revision, event, confirmed and ineligible transfers');
+
   for (const order of ['roster-first', 'history-first', 'in-flight']) {
     await open('F2-' + order);
     await details();

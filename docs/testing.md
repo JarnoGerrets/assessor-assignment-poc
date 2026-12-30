@@ -53,9 +53,9 @@ Record the revision, environment, source transport, sizes, concurrency and
 multiple observations. The historical medians are local measurements.
 
 For focused regressions, use the same test database and Release build with
-`dotnet test -c Release --no-build --filter 'FullyQualifiedName~CandidateParity_|FullyQualifiedName~Retry_post_|FullyQualifiedName~Elapsed_window_|FullyQualifiedName~Former_assessor_|FullyQualifiedName~Unlinked_assessor_'`.
+`dotnet test -c Release --no-build --filter 'FullyQualifiedName~CandidateParity_|FullyQualifiedName~Replace_SameAssessor_|FullyQualifiedName~Retry_post_|FullyQualifiedName~Elapsed_window_|FullyQualifiedName~Former_assessor_|FullyQualifiedName~Unlinked_assessor_'`.
 Candidate checks compare ordered individual and group responses for assign,
-replace and correct. They also exercise the independent write guard. History
+replace and correct. The separate same-assessor test exercises the write guard. History
 checks separate revocation from a later rename and verify domain visibility.
 Each retry POST case starts from fresh state at one tick before, exactly at
 or one tick after the feedback deadline. Only the first must return 409.

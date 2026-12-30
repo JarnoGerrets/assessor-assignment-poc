@@ -36,12 +36,27 @@ test('name or number search combines with qualification and numeric sort', async
   assert.equal((await client.getAssessors('EMP-002')).items[0].displayName, 'Blair Example');
   assert.equal((await client.getAssessors('unmatched')).totalCount, 0);
   const { items } = await client.getAssessors('emp-');
-  const id = items.find(p => p.employeeNumber === 'DEMO-EMP-1').qualifiedAssessments[0].assessmentId;
-  const counts = asc => visibleAssessors(items, id, 'activeAssignmentCount', asc).map(p => p.activeAssignmentCount);
+  const { code } = items.find(p => p.employeeNumber === 'DEMO-EMP-1').qualifiedAssessments[0];
+  const counts = asc => visibleAssessors(items, code.toLowerCase(), 'activeAssignmentCount', asc)
+    .map(p => p.activeAssignmentCount);
   assert.deepEqual(counts(true), [0, 0, 1, 4]);
   assert.deepEqual(counts(false), [4, 1, 0, 0]);
   assert.equal(visibleAssessors(items, '', 'employeeNumber', true)[0].employeeNumber, 'DEMO-EMP-1');
   assert.equal(visibleAssessors(items, '', 'displayName', false)[0].displayName.startsWith('Dani'), true);
+});
+
+test('one assessment code includes Alex and Bas across distinct IDs, code casing and input order', () => {
+  // The API has already collapsed Alex's qualifications for A and B to A.
+  const [alex, bas, cleo] = [['Alex', 'A', 'ICT-001'], ['Bas', 'B', 'ict-001'], ['Cleo', 'C', 'ICT-002']]
+    .map(([displayName, assessmentId, code]) => ({
+      assessorId: displayName, employeeNumber: 'EMP-' + displayName, displayName,
+      isCertified: true, activeAssignmentCount: 0,
+      qualifiedAssessments: [{ assessmentId, code, name: 'Software Engineering' }],
+    }));
+  for (const items of [[alex, bas, cleo], [cleo, bas, alex]]) {
+    assert.ok(validOverview({ items, totalCount: items.length, asOf: '2026-12-14T00:00:00Z' }));
+    assert.deepEqual(visibleAssessors(items, 'ict-001', 'displayName', true).map(p => p.displayName), ['Alex', 'Bas']);
+  }
 });
 
 test('current relations follow single assignment, replacement, correction, termination and group commands', async () => {

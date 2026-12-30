@@ -109,7 +109,8 @@ export async function validateAssessors({ A, B, C, api, session, rows, reads, as
   await page.press(search, 'Enter');
   assert.equal(new URL((await searched).url()).searchParams.get('q'), 'EMP-00');
   await overview(page).first().waitFor();
-  await page.selectOption(filter, session.assessment.assessmentId);
+  const assessmentCode = session.assessment.code.toLowerCase();
+  await page.selectOption(filter, assessmentCode);
   await page.click(sort);
   await page.focus(search);
   await page.evaluate(() => {
@@ -138,7 +139,7 @@ export async function validateAssessors({ A, B, C, api, session, rows, reads, as
   assert.ok(A.stats.reads.length < 10 && A.stats.reads.every(path => path === '/api/assessors'));
   assert.equal(C.stats.reads.length + C.stats.changes.length, 0);
   assert.equal(await page.inputValue(search), 'EMP-00');
-  assert.equal(await page.inputValue(filter), session.assessment.assessmentId);
+  assert.equal(await page.inputValue(filter), assessmentCode);
   assert.equal(await page.getAttribute('.assessors th[aria-sort]', 'aria-sort'), 'ascending');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'assessor-search');
   const db = JSON.parse(execFileSync(process.env.PYTHON || 'python',
@@ -203,13 +204,14 @@ async function checkRecovery({ page, stats }, data, wait, output) {
   await page.screenshot({ path: join(output, 'assessors-empty.png') });
   await page.click('.assessors [type=reset]');
   await overview(page).first().waitFor();
-  await page.selectOption('#assessor-assessment', data.items[0].qualifiedAssessments[0].assessmentId);
+  const assessmentCode = data.items[0].qualifiedAssessments[0].code.toLowerCase();
+  await page.selectOption('#assessor-assessment', assessmentCode);
   await page.fill('#assessor-search', data.items[2].employeeNumber);
   await page.press('#assessor-search', 'Enter');
   await page.getByText(/Geen overeenkomst met de gekozen toets/).waitFor();
   await page.click('.assessors [type=reset]');
   await overview(page).first().waitFor();
-  await page.selectOption('#assessor-assessment', data.items[0].qualifiedAssessments[0].assessmentId);
+  await page.selectOption('#assessor-assessment', assessmentCode);
   await page.fill('#assessor-search', 'EMP-00');
   await page.click('.assessors th:last-child button');
 

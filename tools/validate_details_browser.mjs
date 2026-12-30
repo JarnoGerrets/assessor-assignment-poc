@@ -31,7 +31,7 @@ function fixtures({ users, roster, history, success, failure }) {
     return { status: 200, ok: true, text: async () => body };
   };
   const test = window.test = {
-    start: discovery.resolve, first, second, roster, history, reads: 0, posts: [],
+    start: discovery.resolve, first, second, roster, history, reads: 0, posts: [], listReads: 0, unavailable: 0,
     rename(name) { history.assignments[0].assessor.displayName = name; },
     transferFailed() {
       Object.assign(first.transfer, { status: 'failed', retryAllowed: true });
@@ -53,6 +53,11 @@ function fixtures({ users, roster, history, success, failure }) {
       return json(users);
     }
     if (path === `/api/sessions/${roster.session.sessionId}/participations`) {
+      test.listReads++;
+      if (test.unavailable > 0) {
+        test.unavailable--;
+        return { ...json({ message: 'Tijdelijk niet beschikbaar' }), status: 503, ok: false };
+      }
       const snapshot = json(roster);
       if (test.holdRoster) {
         const pending = test.holdRoster;
@@ -124,6 +129,74 @@ await runPreview('details', async ({ page, origin, mark }) => {
   }
   const position = () => page.evaluate(() => [scrollY, ...Array.from(document.querySelectorAll('details[open] .session-scroll'), el => el.scrollLeft)]);
   await page.setViewportSize({ width: 520, height: 400 });
+  const warning = page.locator('#live-warning');
+  const title = page.locator('#participation-title');
+  const requests = () => page.evaluate(() => test.listReads);
+  for (const order of ['roster-first', 'history-first', 'in-flight']) {
+    await open('F2-' + order);
+    await details();
+    const before = await requests();
+    if (order === 'history-first') await refresh('assessors');
+    await page.evaluate(() => {
+      test.first.student.displayName = 'Nieuwe studentnaam';
+      test.unavailable = 1;
+    });
+    await refresh();
+    assert.match(await warning.innerText(), /Brongegevens/);
+    if (order !== 'history-first') {
+      await page.clock.runFor(250);
+      if (order === 'in-flight') await page.evaluate(() => test.delay());
+      await refresh('assessors');
+    }
+    const pendingWarning = await warning.innerText();
+    await page.clock.runFor(5000);
+    if (order === 'in-flight') await page.evaluate(() => test.release());
+    const actual = { reads: await requests() - before, pendingWarning, name: await title.innerText() };
+    console.log('F2 simulated', order, actual);
+    assert.equal(actual.reads, 2);
+    assert.match(pendingWarning, /Brongegevens/);
+    assert.equal(actual.name, 'Nieuwe studentnaam');
+    assert.ok(await warning.isHidden());
+  }
+
+  await open('F2-backoff');
+  await details();
+  const start = await requests();
+  await page.evaluate(() => { test.unavailable = 4; });
+  await refresh();
+  for (const [index, wait] of [1000, 2000, 5000].entries()) {
+    await refresh('assessors');
+    // Both the original read and the retry have a 160 ms coalescing delay.
+    await page.clock.runFor(wait - 400);
+    assert.equal(await requests() - start, index + 1);
+    await page.clock.runFor(310);
+    assert.equal(await requests() - start, index + 2);
+  }
+  await refresh('assessors');
+  await page.clock.runFor(60000);
+  assert.equal(await requests() - start, 4);
+  assert.match(await warning.innerText(), /Brongegevens/);
+  await refresh('reconnect');
+  assert.equal(await requests() - start, 5);
+  assert.ok(await warning.isHidden());
+  console.log('PASS F2 three bounded retries, no polling, reconnect');
+
+  for (const kind of ['source', 'reconnect', 'route']) {
+    await open('F2-' + kind);
+    await details();
+    const before = await requests();
+    await page.evaluate(() => { test.unavailable = 1; });
+    await refresh();
+    if (kind === 'route') {
+      await page.evaluate(() => { location.hash = '#toetsmomenten/invalid'; });
+      await page.waitForFunction(() => !document.querySelector('.participation-details'));
+    } else await refresh(kind);
+    await page.clock.runFor(6000);
+    assert.equal(await requests() - before, kind === 'route' ? 1 : 2);
+    assert.ok(await warning.isHidden());
+  }
+  console.log('PASS F2 successful full read and navigation cancel pending retries');
+
   await open('R08');
   await details();
   await page.keyboard.press('Shift+Tab');

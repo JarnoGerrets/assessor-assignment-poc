@@ -71,11 +71,17 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
   let requested;
   const currentView = target => target && target.view === view() && target.session === sessionId()
     && target.dashboard === dashboard();
+  function resetView() {
+    queue.reset();
+    clearTimeout(readRetry);
+    requested = undefined;
+    failures = 0;
+    failure = '';
+    display();
+  }
   function request(minInterval = 0, refreshHistory = true, historyOnly = false) {
     if (!currentView(requested)) {
-      queue.reset();
-      clearTimeout(readRetry);
-      failures = 0;
+      resetView();
       requested = { view: view(), session: sessionId(), dashboard: dashboard(), refreshHistory: false, roster: false };
     }
     // A transfer hint must not overwrite a queued profile change or reconnect.
@@ -86,16 +92,21 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
   const queue = refreshQueue(async () => {
     const target = requested;
     if (!currentView(target)) return;
-    clearTimeout(readRetry);
     const current = generation;
     const options = { refreshHistory: target.refreshHistory, historyOnly: !target.roster };
     target.refreshHistory = target.roster = false;
-    try { await read(request, options); }
+    // History has its own error UI. It cannot satisfy a failed roster read,
+    // consume its back-off timer or clear its warning.
+    if (!options.historyOnly) clearTimeout(readRetry);
+    try {
+      const applied = await read(request, options);
+      if (options.historyOnly || applied === false) return;
+    }
     catch (error) {
       if (current === generation && currentView(target)) throw error;
       return;
     }
-    if (current !== generation || !currentView(target)) return;
+    if (current !== generation || !currentView(target) || signal.aborted) return;
     failures = 0;
     failure = '';
     if (connected) warning = '';
@@ -175,6 +186,7 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
 
   return {
     request,
+    resetView,
     dispose() {
       events.abort();
       clearTimeout(retry);

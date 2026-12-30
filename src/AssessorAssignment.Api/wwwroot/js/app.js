@@ -67,6 +67,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       const timeout = setTimeout(release, 800);
       signal.addEventListener('abort', release, { once: true });
     }) : null;
+    if (!newConnection) live?.resetView();
     loading = refresh(registration);
     if (!newConnection) return;
     currentUser = context.user;
@@ -103,14 +104,14 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
         scope.assertCurrent();
         const screen = page.lastElementChild;
         const dialog = document.querySelector('dialog[open]');
-        if (dialog?.dataset.submitted) return;
+        if (dialog?.dataset.submitted) return false;
         if (options.historyOnly) {
           screen?.refreshHistory?.();
           return;
         }
         if (screen?.refreshLive) {
           if (context.page === 'beoordelaars') await screen.refreshLive(retry);
-          else await screen.refreshLive(options);
+          else return screen.refreshLive(options);
         } else if (dialog?.refreshLive) {
           // Recovery from S08. Never rewrite historical row results.
           const pending = client.getParticipations(context.sessionId);

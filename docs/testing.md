@@ -52,6 +52,16 @@ with `dotnet test -c Release --no-build --filter 'FullyQualifiedName~PlanningPea
 Record the revision, environment, source transport, sizes, concurrency and
 multiple observations. The historical medians are local measurements.
 
+For focused regressions, use the same test database and Release build with
+`dotnet test -c Release --no-build --filter 'FullyQualifiedName~CandidateParity_|FullyQualifiedName~Retry_post_|FullyQualifiedName~Elapsed_window_|FullyQualifiedName~Former_assessor_|FullyQualifiedName~Unlinked_assessor_'`.
+Candidate checks compare ordered individual and group responses for assign,
+replace and correct. They also exercise the independent write guard. History
+checks separate revocation from a later rename and verify domain visibility.
+Each retry POST case starts from fresh state at one tick before, exactly at
+or one tick after the feedback deadline. Only the first must return 409.
+The notifier test advances a controlled timer. Its wall-clock timeout only
+guards against a stalled test.
+
 ### HTTP fixtures and frontend modules
 
 The PowerShell validator runs both the Python fixture consistency checks and
@@ -97,6 +107,23 @@ suite's `test.log` and available screenshots. The controls deliberately run
 some failing child checks. Use the runner's overall result. For CI failures,
 download the browser diagnostics promptly. The workflow retains them for
 seven days.
+
+### Confirmation, recovery and live navigation
+
+The assignment suite uses real key presses on search fields, checkboxes,
+radio buttons, text areas and confirmation buttons. It counts writes and
+compares the submitted IDs with the complete selection after filtering.
+The transfer suite checks the first attempt and resit in both Details and
+Results, including reversed responses and withheld identities.
+
+For focused checks, start the preview and set `FRONTEND_URL` as described
+below. Run `node tools/validate_details_browser.mjs` and
+`node tools/validate_memory_browser.mjs --behavior`. The latter also runs
+`validate_navigation_browser.mjs`. These checks use Chromium with a controlled
+clock and simulated HTTP responses and SignalR messages. They hold roster
+and candidate reads, combine HTTP 503 with profile and transfer changes,
+and verify warnings, focus, selection and redaction during navigation.
+The live broker checks below cover actual message delivery separately.
 
 ### Navigation and retained screens
 

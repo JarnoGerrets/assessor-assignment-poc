@@ -113,7 +113,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
         (active === check && check.hidden))) {
       (active === notice && !tools.hidden && !retry.disabled ? retry : focusFallback)?.focus();
     }
-    review?.();
+    review?.update();
     if (!group) return;
     const counts = new Map();
     for (const { kind } of items) counts.set(kind, (counts.get(kind) ?? 0) + 1);
@@ -132,6 +132,9 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     if (busy || signal.aborted || document.querySelector('dialog[open]')) return;
     const original = selection();
     if (!original.length) return;
+    // Native close events are queued. Retire a closed dialog synchronously
+    // before another review can own the same controls and live updates.
+    review?.release();
     // Never reinstate a removed row in this confirmation, even after a second failure.
     let remaining = original;
     for (const item of original) item.selected = true;
@@ -145,7 +148,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     const names = original.map(() => element('li'));
     list.append(...names);
     fields.append(list);
-    review = () => {
+    function updateReview() {
       remaining = remaining.filter(item => item.allowed && item.selected);
       const total = remaining.length;
       const included = new Set(remaining);
@@ -157,15 +160,18 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
       confirm.disabled = !total;
       status.textContent = (total < original.length ? 'De selectie is gewijzigd. ' : '') +
         (total ? `${total} ${total === 1 ? 'overdracht' : 'overdrachten'} geselecteerd.` : 'Geen herstelbare overdrachten meer.');
-    };
-    review();
+    }
+    review = { update: updateReview, release };
+    updateReview();
     cancel.onclick = () => dialog.close();
     const invalidate = () => {
       remaining = [];
-      review?.();
+      updateReview();
     };
     signal.addEventListener('abort', invalidate, { once: true });
-    dialog.onclose = () => {
+    dialog.onclose = release;
+    function release() {
+      dialog.onclose = null;
       signal.removeEventListener('abort', invalidate);
       review = null;
       dialog.remove();
@@ -174,7 +180,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
         const target = screen.isConnected && !tools.hidden && !retry.disabled ? retry : back;
         (busy && screen.isConnected ? notice : target)?.focus();
       }
-    };
+    }
     onConfirm(() => {
       if (busy || !dialog.open || signal.aborted) return;
       const chosen = remaining;

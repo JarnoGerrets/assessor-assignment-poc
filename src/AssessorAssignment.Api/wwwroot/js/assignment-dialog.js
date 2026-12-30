@@ -36,7 +36,10 @@ export function assignmentDialog({ title, titleId, session, confirmText, destruc
     heading.append(name, meta);
   } else heading.append(name, assessment, time);
 
-  const form = node('form');
+  // Keep the submit button outside the input form. Enter on a checkbox or radio
+  // can otherwise activate the default submit button just like a deliberate click.
+  const form = node('form', '', 'assignment-dialog-inputs');
+  form.onsubmit = event => event.preventDefault();
   const content = node('div', '', 'assignment-dialog-body');
   const fields = node('div', '', 'assignment-dialog-fields');
   const status = node('p', '', 'assignment-dialog-status');
@@ -63,16 +66,22 @@ export function assignmentDialog({ title, titleId, session, confirmText, destruc
     time.textContent = sessionTime(current);
   };
   dialog.updateSession(session);
-  const actions = node('div', '', 'assignment-dialog-actions');
+  const actions = node('form', '', 'assignment-dialog-actions');
   const cancel = node('button', 'Annuleren');
   cancel.type = 'button';
   const confirm = node('button', confirmText, destructive ? 'primary destructive' : 'primary');
   confirm.type = 'submit';
   confirm.disabled = true;
   actions.append(cancel, confirm);
-  form.append(content, actions);
-  dialog.append(heading, form);
-  return { dialog, form, content, fields, status, cancel, confirm, conflict, accept, reviewed: () => review.hidden || accept.checked };
+  form.append(content);
+  dialog.append(heading, form, actions);
+  const onConfirm = handler => {
+    actions.onsubmit = event => {
+      event.preventDefault();
+      if (event.submitter === confirm && dialog.open && !confirm.disabled && form.reportValidity()) handler();
+    };
+  };
+  return { dialog, onConfirm, content, fields, status, cancel, confirm, conflict, accept, reviewed: () => review.hidden || accept.checked };
 }
 
 export function assignmentPerson(participation) {

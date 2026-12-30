@@ -101,10 +101,15 @@ async function behavior({ page, origin, mark }) {
       users.totalCount = users.items.push(colleague);
       return Response.json(users);
     } });
-    window.reads = [];
+    window.calls = [];
     window.app = startApp({ adapter: { ...examples, async request(path, options) {
-      window.reads.push(path);
+      window.calls.push(path);
       const data = await examples.request(path, options);
+      if (path.endsWith('/participations') && window.renamed) {
+        const fresh = structuredClone(data);
+        fresh.items[0].student.displayName = window.renamed;
+        return fresh;
+      }
       if (path === window.hold) {
         window.hold = null;
         // Simulate a transport delivering a late success despite cancellation.
@@ -138,7 +143,7 @@ async function behavior({ page, origin, mark }) {
   const id = await list.first().getAttribute('data-participation-id');
   const detail = `/api/participations/${id}`;
   const roster = `/api/sessions/${demo}/participations`;
-  await page.evaluate(() => { window.reads.length = 0; });
+  await page.evaluate(() => { window.calls.length = 0; });
   for (let round = 1; round <= 20; round++) {
     mark(`Keyboard round ${round}`);
     await list.first().locator('button').press('Enter');
@@ -153,7 +158,7 @@ async function behavior({ page, origin, mark }) {
     assert.ok(await issues.isChecked());
     assert.ok(await list.first().locator('input').isChecked());
     assert.match(await count.textContent(), /2 geselecteerd .* 1 buiten/);
-    assert.deepEqual(await page.evaluate(() => window.reads.splice(0)), [detail, detail + '/history', roster]);
+    assert.deepEqual(await page.evaluate(() => window.calls.splice(0)), [detail, detail + '/history', roster]);
   }
   await page.locator('.session-filters button[type="reset"]').click();
   assert.equal(await list.count(), 300);
@@ -161,6 +166,20 @@ async function behavior({ page, origin, mark }) {
   await list.first().locator('input').press('Space');
   assert.equal(await count.textContent(), '1 geselecteerd');
   console.log('PASS 20 keyboard returns, all filters, visible and hidden selection, focus and one read per action');
+
+  mark('One confirmation for the previously hidden selection');
+  const last = await list.last().getAttribute('data-participation-id');
+  await page.locator('[data-action="assign"]').press('Enter');
+  await page.locator('#assignment-assessor').selectOption({ index: 1 });
+  await page.locator('.assignment-dialog-actions .primary').press('Enter');
+  await page.locator('.processing-results.result-success').waitFor();
+  await back.press('Enter');
+  await list.first().waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls.splice(0)),
+    [`/api/participations/${last}/candidates`, '/api/assignments', roster]);
+  assert.equal(await list.locator('input:checked').count(), 0);
+  assert.match(await list.last().textContent(), /Toegewezen/);
+  console.log('PASS one assignment command and cleared selection after result return');
 
   const delay = path => page.evaluate(path => { window.hold = path; }, path);
   const release = async () => {
@@ -177,7 +196,17 @@ async function behavior({ page, origin, mark }) {
   await back.waitFor();
   await release();
   assert.equal(await page.evaluate(() => window.refresh), 'AbortError');
+  mark('A change while returning to the list must supersede a stale snapshot');
+  await delay(roster);
   await back.click();
+  await page.waitForFunction(() => !!window.release);
+  await page.evaluate(async () => {
+    window.renamed = 'Nieuwe naam tijdens terugkeer';
+    await document.querySelector('.participation-details').refreshLive();
+    window.release();
+  });
+  assert.match(await list.first().textContent(), /Nieuwe naam tijdens terugkeer/);
+  await page.evaluate(() => { delete window.renamed; });
   mark('Late history after leaving details within the same route');
   await delay(detail + '/history');
   await list.first().locator('button').click();

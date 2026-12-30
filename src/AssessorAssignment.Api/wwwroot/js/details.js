@@ -1,5 +1,5 @@
 import { transferView } from './transfer-view.js';
-import { changeAvailability, openParticipationChange } from './change.js';
+import { changeAvailability, missingStudentProfile, openParticipationChange } from './change.js';
 import { backButton, detailFact, disclosure, errorState } from './components.js';
 import { sessionTime } from './moments.js';
 import { enrollmentStatus, statusLabel, validityStatus } from './assignment-status.js';
@@ -58,20 +58,63 @@ function renderHistory(history) {
     auditActions[entry.action] ?? 'Onbekende actie', entry.actor.displayName, timestamp(entry.occurredAt), entry.reason ?? '—',
   ])) : node('p', 'Er zijn nog geen wijzigingen vastgelegd.', 'hint'));
 
+  for (const [key, section] of [['history', assignments], ['audit', audit]]) {
+    section.summary.dataset.action = key;
+    const table = section.content.querySelector('.session-scroll');
+    if (table) table.dataset.action = key + 'Table';
+  }
   return [assignments.details, audit.details];
 }
 
-function historyContent(history, participation, onRetry) {
+function validateHistory(history, participation) {
   const { participationId, revision } = participation;
   if (history?.participationId === participationId && history.revision !== revision) {
-    return [errorState(new Error('De toewijzing is intussen gewijzigd. Laad de gegevens opnieuw.'), onRetry)];
+    throw new Error('De toewijzing is intussen gewijzigd. Laad de gegevens opnieuw.');
   }
   if (history?.participationId === participationId && Array.isArray(history.assignments) && Array.isArray(history.audit) &&
-      history.assignments.every(row => row?.participationId === participationId)) {
+      history.assignments.every(row => row?.participationId === participationId && row.assignmentId && row.assessor)) {
     const assignmentIds = new Set(history.assignments.map(row => row.assignmentId));
-    if (history.audit.every(entry => assignmentIds.has(entry?.assignmentId))) return renderHistory(history);
+    if (history.audit.every(entry => entry?.actor && assignmentIds.has(entry.assignmentId))) return;
   }
-  return [errorState(new Error('De toewijzingshistorie en het wijzigingsoverzicht zijn niet beschikbaar.'), onRetry)];
+  throw new Error('De toewijzingshistorie en het wijzigingsoverzicht zijn niet beschikbaar.');
+}
+
+// Keep only values across renders. Focus outside the details (e.g. in a dialog) stays put.
+function captureView(screen) {
+  const active = document.activeElement;
+  return {
+    action: screen.contains(active) ? active.dataset.action ?? 'back' : null,
+    x: window.scrollX, y: window.scrollY, height: screen.offsetHeight,
+    sections: [...screen.querySelectorAll('details')].map(section => ({
+      open: section.open, left: section.querySelector('.session-scroll')?.scrollLeft ?? 0,
+    })),
+  };
+}
+
+function restoreView(screen, view) {
+  screen.querySelectorAll('details').forEach((section, index) => {
+    const state = view.sections[index];
+    if (!state) return;
+    section.open = state.open;
+    const scroll = section.querySelector('.session-scroll');
+    if (scroll) scroll.scrollLeft = state.left;
+  });
+  if (view.action) {
+    const target = screen.querySelector(`[data-action="${view.action}"]`);
+    const available = target && !target.disabled && !target.closest('[hidden]');
+    (available ? target : screen.querySelector('.back-button')).focus({ preventScroll: true });
+  }
+  window.scrollTo(view.x, view.y);
+}
+
+function serialize(data) {
+  return JSON.stringify(data, (_, value) => typeof value === 'bigint' ? value.toString() : value);
+}
+
+function detailFacts({ assessment, type, startsAt, deadline, status }, row) {
+  if (!row) return null;
+  const { transfer, availableActions, ...facts } = row;
+  return serialize([assessment, type, startsAt, deadline, status, facts, availableActions?.filter(action => action !== 'retryTransfer')]);
 }
 
 export async function loadDetails(options) {
@@ -86,12 +129,13 @@ export async function loadDetails(options) {
   return renderDetails(options, detail);
 }
 
-function renderDetails(options, detail, expanded = []) {
+function renderDetails(options, detail, previous, history) {
   const { client, context, sessionId, participationId, onBack, onRetry, onResult } = options;
   const scope = context.capture();
   const screen = node('section', undefined, 'participation-details');
   screen.setAttribute('aria-labelledby', 'participation-title');
   const back = backButton('Terug naar deelnemers');
+  back.dataset.action = 'back';
   const backError = node('p', undefined, 'error');
   backError.setAttribute('role', 'alert');
   backError.hidden = true;
@@ -119,25 +163,31 @@ function renderDetails(options, detail, expanded = []) {
   }
 
   const { student, activeAssignment: active } = participation;
-  const transfers = transferView({ screen, rows: [participation], session, client, scope, onRoster(next) {
+  let lastTransfer = serialize(participation.transfer);
+  const transfers = transferView({ screen, rows: [participation], session, client, scope, focusFallback: back, onRoster(next, { refreshHistory } = {}) {
     if (!screen.isConnected) return;
     const updated = next.items.find(row => row.participationId === participationId);
-    // Keep the focused control, disclosures and dialog when only feedback changes.
-    const facts = ({ assessment, type, startsAt, deadline, status }, row) =>
-      JSON.stringify([assessment, type, startsAt, deadline, status, row], (key, value) =>
-        key === 'transfer' ? undefined : key === 'availableActions' ? value.filter(action => action !== 'retryTransfer') :
-          typeof value === 'bigint' ? value.toString() : value);
-    if (facts(session, participation) === facts(next.session, updated)) return;
-    const open = [...screen.querySelectorAll('details')].map(section => section.open);
-    const replacement = renderDetails(options, { session: next.session, participation: updated }, open);
-    options.onReplace(screen, replacement);
+    if (detailFacts(session, participation) === detailFacts(next.session, updated)) {
+      // Former assessors aren't in the roster. A profile hint or catch-up must read their names too.
+      const transfer = serialize(updated.transfer);
+      if (refreshHistory ?? transfer === lastTransfer) readHistory();
+      lastTransfer = transfer;
+      return;
+    }
+    const view = captureView(screen);
+    if (!history && previous) view.sections = previous.sections;
+    const replacement = renderDetails(options, { session: next.session, participation: updated }, view,
+      updated?.student && updated.revision === participation.revision ? history : null);
+    if (options.onReplace(screen, replacement)) restoreView(replacement, view);
   } });
   const identity = node('div', undefined, 'details-identity');
   const person = node('div');
   const assessment = node('div');
   const title = node('h2', student?.displayName ?? 'Studentgegevens ontbreken');
   title.id = 'participation-title';
-  const subtitle = [student?.studentNumber, participation.isResit ? 'Herkansing' : 'Eerste poging'];
+  title.tabIndex = -1;
+  title.dataset.action = 'title';
+  const subtitle = student ? [student.studentNumber, participation.isResit ? 'Herkansing' : 'Eerste poging'] : [];
   const studentMeta = node('p', subtitle.filter(Boolean).join(' · '), 'hint details-student-meta');
   studentMeta.append(enrollmentStatus(participation.enrollmentStatus));
   person.append(title, studentMeta);
@@ -157,9 +207,14 @@ function renderDetails(options, detail, expanded = []) {
 
   const controls = node('div', undefined, 'participant-actions details-actions');
   for (const [kind, label] of Object.entries(actions)) {
-    if (changeAvailability([participation], kind)) continue;
+    const reason = changeAvailability([participation], kind);
+    if (reason) {
+      if (reason === missingStudentProfile) controls.append(node('p', reason, 'hint'));
+      continue;
+    }
     const button = node('button', label);
     button.type = 'button';
+    button.dataset.action = kind;
     button.onclick = () => {
       scope.assertCurrent();
       openParticipationChange({ client, context, session, participation, kind, onResult, trigger: button });
@@ -172,18 +227,48 @@ function renderDetails(options, detail, expanded = []) {
   current.append(footer);
   screen.append(current);
 
-  const pending = node('p', 'Toewijzingshistorie en wijzigingsoverzicht laden…', 'hint');
-  pending.setAttribute('role', 'status');
-  screen.append(pending);
-  client.getParticipationHistory(participationId, { signal: transfers.signal })
-    .then(history => {
-      scope.assertCurrent();
-      const sections = historyContent(history, participation, onRetry);
-      sections.forEach((section, index) => { if (expanded[index]) section.open = true; });
-      pending.replaceWith(...sections);
-    })
-    .catch(() => {
-      if (!scope.signal.aborted) pending.replaceWith(...historyContent(null, participation, onRetry));
-    });
+  let message, request;
+  if (history) screen.append(...renderHistory(history));
+  else {
+    message = node('p', 'Toewijzingshistorie en wijzigingsoverzicht laden…', 'hint');
+    message.setAttribute('role', 'status');
+    // Reserve room while a new revision loads. The user can still scroll or move focus.
+    if (previous?.sections.length) {
+      screen.style.minHeight = previous.height + 'px';
+      if (['history', 'historyTable', 'audit', 'auditTable'].includes(previous.action)) {
+        message.tabIndex = -1;
+        message.dataset.action = previous.action;
+      }
+    }
+    screen.append(message);
+  }
+  async function readHistory() {
+    request?.abort();
+    request = new AbortController();
+    const signal = AbortSignal.any([transfers.signal, request.signal]);
+    const response = await client.getParticipationHistory(participationId, { signal }).catch(() => null);
+    if (signal.aborted) return;
+    if (history && !message && serialize(history) === serialize(response)) return;
+    const view = captureView(screen);
+    message?.remove();
+    message = null;
+    screen.style.minHeight = '';
+    try {
+      validateHistory(response, participation);
+      const sections = renderHistory(response);
+      if (!history && previous) view.sections = previous.sections;
+      history = response;
+      screen.querySelectorAll('details').forEach(section => section.remove());
+      screen.append(...sections);
+    } catch (error) {
+      // A stale or failed read must never overwrite the last validated history for this revision.
+      message = errorState(error, onRetry);
+      message.querySelector('button').dataset.action = 'retryHistory';
+      screen.append(message);
+    }
+    if (screen.isConnected) restoreView(screen, view);
+  }
+  screen.refreshHistory = readHistory;
+  readHistory();
   return screen;
 }

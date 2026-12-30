@@ -71,15 +71,16 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
   let requested;
   const currentView = target => target && target.view === view() && target.session === sessionId()
     && target.dashboard === dashboard();
-  function request(minInterval = 0, refreshHistory = true) {
+  function request(minInterval = 0, refreshHistory = true, historyOnly = false) {
     if (!currentView(requested)) {
       queue.reset();
       clearTimeout(readRetry);
       failures = 0;
-      requested = { view: view(), session: sessionId(), dashboard: dashboard(), refreshHistory: false };
+      requested = { view: view(), session: sessionId(), dashboard: dashboard(), refreshHistory: false, roster: false };
     }
     // A transfer hint must not overwrite a queued profile change or reconnect.
     requested.refreshHistory ||= refreshHistory;
+    requested.roster ||= !historyOnly;
     queue.request(minInterval);
   }
   const queue = refreshQueue(async () => {
@@ -87,9 +88,9 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     if (!currentView(target)) return;
     clearTimeout(readRetry);
     const current = generation;
-    const refreshHistory = target.refreshHistory;
-    target.refreshHistory = false;
-    try { await read(request, { refreshHistory }); }
+    const options = { refreshHistory: target.refreshHistory, historyOnly: !target.roster };
+    target.refreshHistory = target.roster = false;
+    try { await read(request, options); }
     catch (error) {
       if (current === generation && currentView(target)) throw error;
       return;
@@ -122,8 +123,10 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
   const changed = change => {
     if (signal.aborted) return;
     // Closed sessions have no candidate links. Their histories still show current profile names.
-    const historical = change.kind === 'assessors' && !change.sessionIds?.length && details();
-    if (!historical && !(assessors() ? concernsAssessors(change) : concernsSession(change, sessionId()))) return;
+    if (!(assessors() ? concernsAssessors(change) : concernsSession(change, sessionId()))) {
+      if (details() && (change.kind === 'assessors' || change.assessors === true)) request(0, true, true);
+      return;
+    }
     const profiles = change.kind === 'roster' || change.assessors === true || !change.sessionIds?.length;
     request(dashboard() ? 3000 : 0, profiles);
   };

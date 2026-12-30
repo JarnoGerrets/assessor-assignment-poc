@@ -104,6 +104,10 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
         const screen = page.lastElementChild;
         const dialog = document.querySelector('dialog[open]');
         if (dialog?.dataset.submitted) return;
+        if (options.historyOnly) {
+          screen?.refreshHistory?.();
+          return;
+        }
         if (screen?.refreshLive) {
           if (context.page === 'beoordelaars') await screen.refreshLive(retry);
           else await screen.refreshLive(options);

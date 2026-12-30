@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runPreview } from './browser_preview.mjs';
+import { installLiveFixture } from './browser_live_fixture.mjs';
 
 const example = async name => JSON.parse(await readFile(new URL(`../docs/examples/${name}-response.json`, import.meta.url)));
 const users = await example('users');
@@ -21,28 +22,6 @@ function fixtures({ users, dashboard, roster, business }) {
     hidden(value) {
       Object.defineProperty(document, 'hidden', { value, configurable: true });
       document.dispatchEvent(new Event('visibilitychange'));
-    },
-  };
-  window.signalR = {
-    LogLevel: {},
-    HubConnectionBuilder: class {
-      state = 'Disconnected';
-      withUrl() { return this; }
-      withAutomaticReconnect() { return this; }
-      configureLogging() { return this; }
-      build() { return this; }
-      on(name, handler) { this[name] = handler; }
-      off(name) { delete this[name]; }
-      onreconnecting() {}
-      onclose() {}
-      invoke() { return true; }
-      start() {
-        this.state = 'Connected';
-        test.previous = test.change;
-        test.change = this.Changed;
-        this.Ready(true);
-      }
-      stop() {}
     },
   };
   const fetch = window.fetch;
@@ -74,10 +53,8 @@ function fixtures({ users, dashboard, roster, business }) {
 }
 
 await runPreview('refresh', async ({ page, origin, mark }) => {
-  await page.route('**/vendor/**/signalr.min.js', route => route.fulfill({ contentType: 'text/javascript', body: '' }));
+  await installLiveFixture(page);
   await page.addInitScript(fixtures, { users, dashboard, roster, business });
-  await page.clock.install({ time: new Date('2026-01-01T10:00:00Z') });
-  await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
   const tick = ms => page.clock.runFor(ms);
   const retry = () => page.getByRole('button', { name: 'Opnieuw proberen' }).press('Enter');
   const count = () => page.locator('#metric-activeAssignmentCount .metric-value').textContent();

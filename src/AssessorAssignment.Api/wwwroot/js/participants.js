@@ -101,11 +101,12 @@ export function reconcileSelection(previous, current, selected) {
   return removed;
 }
 
-export async function loadParticipants({ client, context, signal, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
+export async function loadParticipants({ client, context, signal, requestRefresh, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
   // One owner for this route, including the return from details and results.
   // Only session facts and filter values cross roster renders.
   let currentScreen;
   let navigation = 0;
+  let returning;
   const state = { filters: initialFilters };
   const sessionId = context.sessionId;
   const scope = { ...context.capture(), client, context, onResult: async (result, message, command, participationId) => {
@@ -185,6 +186,11 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     currentScreen = screen;
   }
   function replaceDetails(previous, replacement) {
+    if (returning?.screen === previous) {
+      returning.invalidated = true;
+      replacement.dispose?.();
+      return false;
+    }
     if (scope.signal.aborted || currentScreen !== previous || !previous.isConnected) {
       replacement.dispose?.();
       return false;
@@ -199,11 +205,31 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     focus.focus();
     return screen;
   }
-  async function returnToParticipants(ids, focusId, pendingCommand) {
+  async function returnFromDetails(id) {
+    const screen = currentScreen;
+    const refresh = screen.refreshLive;
+    const pending = returning = { screen, invalidated: false };
+    // Keep the back button and its error target alive until the list is current.
+    screen.refreshLive = () => { pending.invalidated = true; };
+    try { return await returnToParticipants(undefined, id, undefined, pending); }
+    finally {
+      if (returning === pending) returning = null;
+      screen.refreshLive = refresh;
+      if (pending.invalidated && !signal.aborted) requestRefresh?.();
+    }
+  }
+  async function returnToParticipants(ids, focusId, pendingCommand, pending) {
     const request = navigation;
-    const response = await client.getParticipations(sessionId, {}, { signal });
+    let response = await client.getParticipations(sessionId, {}, { signal });
     scope.assertCurrent();
     if (request !== navigation) return;
+    // At most one catch-up before navigating. The live queue handles later changes.
+    if (pending?.invalidated) {
+      pending.invalidated = false;
+      response = await client.getParticipations(sessionId, {}, { signal });
+      scope.assertCurrent();
+      if (request !== navigation) return;
+    }
     validate(response);
     const fresh = renderParticipants({ scope, state, response, sessionId, exampleTools, validate, showDetails,
       initialSelection: ids, interrupted: pendingCommand });
@@ -225,7 +251,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     try {
       screen = await loadDetails({ client, context, sessionId, participationId, rosterDetails,
         onReplace: replaceDetails,
-        onBack: () => returnToParticipants(undefined, participationId),
+        onBack: () => returnFromDetails(participationId),
         onRetry: () => showDetails(participationId),
         onResult: (result, message, command) => scope.onResult(result, message, command, participationId),
       });

@@ -13,7 +13,7 @@ function button(text, action) {
 }
 
 // Each screen owns its selection and requests, including transitions within one hash route.
-export function transferView({ screen, rows, session, client, scope, group, onRoster, attempts }) {
+export function transferView({ screen, rows, session, client, scope, group, onRoster, attempts, focusFallback }) {
   const identity = item => studentLabel(item.student, attempts?.get(item.participationId));
   const entries = new Map(rows.map(row => [row, trackTransfer(row)]));
   const items = [...entries.values()];
@@ -21,6 +21,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
   const signal = AbortSignal.any([scope.signal, controller.signal]);
   screen.dispose = () => controller.abort();
   let reading, initialRead, busy = false, review, summaryKey;
+  let historyRequested = false;
   const panel = element('div', null, 'transfer-panel');
   const summary = element('div', null, 'transfer-summary');
   summary.setAttribute('role', 'status');
@@ -33,6 +34,8 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
   count.setAttribute('aria-live', 'polite');
   const retry = button('Opnieuw aanbieden', confirmRetry);
   const check = button('Status controleren', () => refresh().catch(showFailure));
+  retry.dataset.action = 'retryTransfer';
+  check.dataset.action = 'checkTransfer';
   if (group) tools.append(select, clear, count);
   tools.append(retry);
   if (group && items.length) panel.append(summary);
@@ -93,6 +96,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
 
   const selection = () => items.filter(item => item.allowed && (!group || item.selected));
   function update() {
+    const active = document.activeElement;
     const available = items.filter(item => item.allowed).length;
     const selected = selection().length;
     tools.hidden = !available || !client || busy;
@@ -101,6 +105,9 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     clear.disabled = retry.disabled = !selected;
     check.hidden = !client || busy || !items.some(item => item.kind === 'unavailable');
     panel.hidden = !summary.parentNode && tools.hidden && check.hidden && !notice.textContent;
+    if ((active === retry && (tools.hidden || retry.disabled)) || (active === check && check.hidden)) {
+      focusFallback?.focus({ preventScroll: true });
+    }
     review?.();
     if (!group) return;
     const counts = new Map();
@@ -200,6 +207,9 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
   }
 
   async function refresh(options) {
+    // A retry or a newer roster read can interrupt this one. Keep the profile
+    // hint until a roster actually reaches the details screen.
+    if (options?.refreshHistory) historyRequested = true;
     if (busy || signal.aborted) return;
     clearTimeout(initialRead);
     reading?.abort();
@@ -225,10 +235,14 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     const dialog = document.querySelector('dialog[open]');
     if (dialog?.dataset.submitted) return;
     if (!check.hidden) notice.textContent = '';
-    observeRoster(items, roster);
-    items.forEach(draw);
-    update();
-    onRoster?.(roster, options);
+    // Let a replacement capture focus before transfer controls can disappear.
+    onRoster?.(roster, historyRequested ? { ...options, refreshHistory: true } : options);
+    historyRequested = false;
+    if (!signal.aborted) {
+      observeRoster(items, roster);
+      items.forEach(draw);
+      update();
+    }
     if (dialog?.open) await dialog.refreshLive?.(roster);
   }
 

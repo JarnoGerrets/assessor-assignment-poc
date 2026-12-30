@@ -216,8 +216,10 @@ export function openAssignmentChange({ client, context, session, participations,
     scope.signal.removeEventListener('abort', close);
     dialog.remove();
     if (!completed && !scope.signal.aborted) {
-      const current = [...document.querySelectorAll('.participant-actions button')].find(button => button.textContent === trigger?.textContent);
-      (trigger?.isConnected ? trigger : current)?.focus();
+      const current = trigger?.isConnected ? trigger : [...document.querySelectorAll('.participant-actions button')]
+        .find(button => button.dataset.action === trigger?.dataset.action);
+      const fallback = document.querySelector('.participation-details .back-button, .participants .clear-selection');
+      (current && !current.disabled ? current : fallback)?.focus();
     }
   }
   dialog.addEventListener('keydown', event => {
@@ -270,7 +272,9 @@ export function openAssignmentChange({ client, context, session, participations,
       const after = current.get(id);
       const item = list.children[index];
       const invalid = !after || !!changeAvailability([after], action);
-      if ((checked.has(id) || (!all && !invalid)) && (invalid || before.revision !== after.revision ||
+      if (terminating && excluded.has(id) && !before.student && !invalid) {
+        affected.push('Het studentprofiel is weer beschikbaar. Controleer de selectie.');
+      } else if ((checked.has(id) || (!all && !invalid) || (before.student && !after?.student)) && (invalid || before.revision !== after.revision ||
           before.activeAssignment?.assignmentId !== after.activeAssignment?.assignmentId)) {
         const name = after?.student?.displayName ?? 'Deelnemer';
         affected.push(terminating && after?.activeAssignment && !after.student ? missingStudentProfile :
@@ -288,7 +292,7 @@ export function openAssignmentChange({ client, context, session, participations,
         input.checked = checked.has(id);
         input.disabled = invalid;
       }
-      if (after) rows[index] = after;
+      rows[index] = after ?? { participationId: id };
       item.querySelector('.assignment-person').replaceWith(assignmentPerson(after ?? {}));
     }
     if (affected.length) conflict(affected.length === 1 ? affected[0] :

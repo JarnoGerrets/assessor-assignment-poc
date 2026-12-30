@@ -82,7 +82,7 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
   function request(minInterval = 0, refreshHistory = true, historyOnly = false) {
     if (!currentView(requested)) {
       resetView();
-      requested = { view: view(), session: sessionId(), dashboard: dashboard(), refreshHistory: false, roster: false };
+      requested = { view: view(), session: sessionId(), dashboard: dashboard(), refreshHistory: false, roster: false, retry: false };
     }
     // A transfer hint must not overwrite a queued profile change or reconnect.
     requested.refreshHistory ||= refreshHistory;
@@ -90,13 +90,18 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     queue.request(minInterval);
   }
   function retryRead(target) {
-    if (failures < 3)
-      readRetry = setTimeout(() => { if (currentView(target)) request(); }, backoff(failures++));
+    if (failures >= 3) return;
+    readRetry = setTimeout(() => {
+      if (target !== requested || !currentView(target)) return;
+      target.retry = true;
+      queue.request();
+    }, backoff(failures++));
   }
   // A successful navigation can satisfy the same retry as a live read.
   // Leave the queue intact for hints that arrived while navigation was pending.
   function rosterApplied() {
     clearTimeout(readRetry);
+    if (requested) requested.retry = false;
     failures = 0;
     failure = '';
     if (connected) warning = '';
@@ -104,19 +109,19 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
   }
   const queue = refreshQueue(async () => {
     const target = requested;
-    if (!currentView(target)) return;
+    if (!currentView(target) || !(target.roster || target.refreshHistory || target.retry)) return;
     const current = generation;
     const options = {
-      refreshHistory: target.refreshHistory, historyOnly: !target.roster,
+      refreshHistory: target.refreshHistory || target.retry, historyOnly: !target.roster && !target.retry,
       // A catch-up started inside this read covers hints already queued for
       // the same view. Anything arriving after it starts still gets a turn.
       consumePending() {
         if (signal.aborted || current !== generation || target !== requested || !currentView(target)) return;
-        target.refreshHistory = target.roster = false;
+        target.refreshHistory = target.roster = target.retry = false;
         queue.reset();
       },
     };
-    target.refreshHistory = target.roster = false;
+    target.refreshHistory = target.roster = target.retry = false;
     // History has its own error UI. It cannot satisfy a failed roster read,
     // consume its back-off timer or clear its warning.
     if (!options.historyOnly) clearTimeout(readRetry);

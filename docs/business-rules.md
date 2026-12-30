@@ -34,7 +34,7 @@ The user can change an individual choice or adjust assessor quantities if the re
 
 ## Bulk outcomes and recovery
 
-The server validates request syntax and completes the scoped source lookups before writing. A malformed request, two distinct visible assessment sessions in the same request, or a request-level source failure prevents any row from committing. A valid batch can contain a mix of results, returned in the original order with counts by outcome.
+The server validates request syntax and completes the scoped source lookups before writing. Two distinct visible sessions in one request give HTTP 400 (`invalidRequest`). If the source returns conflicting assessment IDs or statuses for a single session, the API returns HTTP 502 (`inconsistentSourceData`). Both checks precede the first row transaction for assignment, replacement, correction and termination. A missing participation is a row failure. A valid batch can contain a mix of results, returned in the original order with counts by outcome.
 
 | Row status | Meaning |
 | --- | --- |
@@ -93,6 +93,6 @@ The dashboard drill-down reuses the active, missing and attention projections in
 
 ## Assessor overview
 
-`Beoordelaars` shows certified assessor profiles with at least one linked assessment in the current domain. It groups qualifications under each assessor, deduplicates assessment codes case-insensitively and sorts profiles by display name, then ID. Search matches employee number or display name case-insensitively.
+`Beoordelaars` shows certified assessor profiles with at least one linked assessment in the current domain. It groups qualifications under each assessor, deduplicates assessment codes case-insensitively and sorts profiles by display name, then ID. Search matches employee number or display name case-insensitively. The overview filter groups all assessments sharing a code, ignoring case. Candidate lists and write validation always check qualification for the specific assessment ID.
 
 An assessor's workload is the number of active local assignment rows whose participation is still resolvable in the domain's scoped enrollment lookup. It counts relationships, including ones whose current qualification is no longer valid, and excludes ended assignments. The enrollment lookup also returns identifiable withdrawn participations, so a still-active relationship can remain in this total pending termination. This domain-wide count differs from the starting workload of a group proposal, which covers the active relationships in that one session. See the [assessor overview tests](../tests/AssessorAssignment.Tests/Api/AssignmentTests.Assessors.cs).

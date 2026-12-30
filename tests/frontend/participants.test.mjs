@@ -136,7 +136,7 @@ test('participant loader rejects late response after session or user transition 
     context.selections.add(baseline.items[0].participationId);
     if (transition === 'session') context.navigate('toetsmomenten', '40e7d2c5-df73-5082-8e9f-b37c012b1707');
     else context.switchUser(users[1]);
-    assert.equal(context.selections.size, 0); assert.equal(context.data, null);
+    assert.equal(context.selections.size, 0);
     resolve(baseline);
     await assert.rejects(pending, error => error.name === 'AbortError');
   }

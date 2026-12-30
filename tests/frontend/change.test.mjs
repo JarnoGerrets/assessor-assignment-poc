@@ -292,6 +292,18 @@ test('example candidate and write eligibility use the exact assessment and do no
   assert.equal((await client.getParticipations(sessionId)).session.validAssignmentCount, 1);
 });
 
+test('a missing student blocks the whole termination selection, even with a stale action hint', () => {
+  const { participation } = preserved;
+  const blocked = { ...participation, participationId: 'missing', enrollmentStatus: 'withdrawn',
+    student: null, availableActions: ['terminate'] };
+  const selection = createParticipantSelection([participation, blocked]);
+  for (const row of [participation, blocked]) selection.toggle(row.participationId, true);
+  assert.deepEqual(selection.rows(), [participation, blocked]);
+  assert.match(actionAvailability(selection.rows(), 'terminate'), /studentprofiel.*opnieuw/);
+  blocked.student = participation.student;
+  assert.equal(actionAvailability(selection.rows(), 'terminate'), '');
+});
+
 test('termination of an active withdrawn participant follows the action hint; correction can be offered independently', () => {
   const { participation } = preserved;
   const withdrawn = { ...participation, enrollmentStatus: 'withdrawn', availableActions: ['terminate'] };

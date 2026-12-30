@@ -69,6 +69,7 @@ function individualResult(row, command, resultTransfer) {
 }
 
 function rowReason(row) {
+  if (row.errorCode === 'missingSourceData') return failureLabels.missingSourceData + ' Laad de pagina opnieuw.';
   if (!row.student) return 'De deelname is niet beschikbaar.';
   if (row.status === 'unchanged') return 'De bestaande toewijzing is behouden.';
   if (row.status === 'processed') return '';

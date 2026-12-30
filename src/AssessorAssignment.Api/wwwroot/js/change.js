@@ -11,6 +11,8 @@ const changeTypes = {
   correct: ['Correctie', 'De oorspronkelijke toewijzing was onjuist.'],
 };
 
+export const missingStudentProfile = 'Beëindigen kan niet zolang het studentprofiel ontbreekt. Laad de pagina opnieuw om de gegevens te controleren.';
+
 export function changeAvailability(rows, kind) {
   if (kind === 'change') {
     const reasons = Object.keys(changeTypes).map(type => changeAvailability(rows, type));
@@ -19,6 +21,7 @@ export function changeAvailability(rows, kind) {
   }
   if (!Object.hasOwn(labels, kind)) return 'Onbekende actie.';
   if (!rows.length) return 'Selecteer eerst deelnemers.';
+  if (kind === 'terminate' && rows.some(row => row.activeAssignment && !row.student)) return missingStudentProfile;
   if (rows.some(row => !row.activeAssignment?.assignmentId)) return 'Kies voor wijzigen of beëindigen deelnemers met een beoordelaar.';
   if (kind !== 'terminate' && rows.some(row => row.enrollmentStatus !== 'enrolled')) return 'Vervangen of corrigeren kan alleen bij ingetekende studenten.';
   if (rows.some(row => !row.availableActions?.includes(kind))) {
@@ -269,8 +272,9 @@ export function openAssignmentChange({ client, context, session, participations,
       const invalid = !after || !!changeAvailability([after], action);
       if ((checked.has(id) || (!all && !invalid)) && (invalid || before.revision !== after.revision ||
           before.activeAssignment?.assignmentId !== after.activeAssignment?.assignmentId)) {
-        affected.push((before.student?.displayName || 'Deelnemer') +
-          (invalid ? ' valt buiten deze actie' : ' heeft een gewijzigde toewijzing'));
+        const name = after?.student?.displayName ?? 'Deelnemer';
+        affected.push(terminating && after?.activeAssignment && !after.student ? missingStudentProfile :
+          name + (invalid ? ' valt buiten deze actie.' : ' heeft een gewijzigde toewijzing.'));
       }
       if (invalid) {
         checked.delete(id);
@@ -284,12 +288,10 @@ export function openAssignmentChange({ client, context, session, participations,
         input.checked = checked.has(id);
         input.disabled = invalid;
       }
-      if (after) {
-        rows[index] = after;
-        item.querySelector('.assignment-person').replaceWith(assignmentPerson(after));
-      }
+      if (after) rows[index] = after;
+      item.querySelector('.assignment-person').replaceWith(assignmentPerson(after ?? {}));
     }
-    if (affected.length) conflict(affected.length === 1 ? affected[0] + '.' :
+    if (affected.length) conflict(affected.length === 1 ? affected[0] :
       affected.length + ' deelnames zijn gewijzigd. Controleer de selectie.');
     await updateSelection(true);
   };

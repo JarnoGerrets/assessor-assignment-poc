@@ -1,5 +1,4 @@
 import { transferView } from './transfer-view.js';
-import { preserveView } from './live.js';
 import { changeAvailability, openParticipationChange } from './change.js';
 import { backButton, detailFact, disclosure, errorState } from './components.js';
 import { sessionTime } from './moments.js';
@@ -131,9 +130,7 @@ function renderDetails(options, detail, expanded = []) {
     if (facts(session, participation) === facts(next.session, updated)) return;
     const open = [...screen.querySelectorAll('details')].map(section => section.open);
     const replacement = renderDetails(options, { session: next.session, participation: updated }, open);
-    screen.dispose();
-    preserveView(screen, () => screen.replaceWith(replacement));
-    options.onReplace(replacement);
+    options.onReplace(screen, replacement);
   } });
   const identity = node('div', undefined, 'details-identity');
   const person = node('div');

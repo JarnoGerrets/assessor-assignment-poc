@@ -20,7 +20,8 @@ const node = (tag, text, className) => {
   return result;
 };
 const isEnrolled = row => row.enrollmentStatus === 'enrolled';
-const selectable = row => !!row && (isEnrolled(row) || !changeAvailability([row], 'terminate'));
+// A temporarily missing profile must not silently drop a selected active relationship.
+const selectable = row => !!row && (isEnrolled(row) || !!row.activeAssignment?.assignmentId);
 const rowControls = '.participant-action-cell, a, button, input, label, select, textarea, summary, [contenteditable], [tabindex], [role="button"], [role="link"], [role="checkbox"]';
 
 /** Shared selection boundary: IDs always refer to participations, including separate attempts. */
@@ -101,7 +102,10 @@ export function reconcileSelection(previous, current, selected) {
 }
 
 export async function loadParticipants({ client, context, signal, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
-  let filters = initialFilters;
+  // One owner for this route, including the return from details and results.
+  // Only session facts and filter values cross roster renders.
+  let currentScreen;
+  const state = { filters: initialFilters };
   const sessionId = context.sessionId;
   const scope = { ...context.capture(), client, context, onResult: async (result, message, command, participationId) => {
     scope.assertCurrent();
@@ -119,7 +123,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
             event.currentTarget.disabled = true;
             refresh();
           });
-          container.replaceWith(destination); container = destination;
+          replace(destination);
         }
         if (!destination) return;
         destination.prepend(notice);
@@ -129,7 +133,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       };
       return refresh();
     }
-    const screen = renderResults({ result, command, context, session, onReturn: returnToOrigin,
+    const screen = renderResults({ result, command, context, session: state.session, onReturn: returnToOrigin,
       // The read-only contract gallery is independent of the adapter's current assignments.
       client: !command && client.mode === 'examples' ? null : client,
       returnLabel: participationId ? 'Terug naar deelname' : undefined,
@@ -171,19 +175,37 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       } });
     return show(screen);
   } };
-  function show(screen, focus = screen) {
+  function replace(screen) {
     scope.assertCurrent();
-    container.dispose?.();
-    container.replaceWith(screen);
-    container = screen;
+    currentScreen?.dispose?.();
+    currentScreen?.replaceWith(screen);
+    currentScreen = screen;
+  }
+  function replaceDetails(previous, replacement) {
+    if (scope.signal.aborted || currentScreen !== previous || !previous.isConnected) {
+      replacement.dispose?.();
+      return false;
+    }
+    preserveView(previous, () => replace(replacement));
+    return true;
+  }
+  function show(screen, focus = screen) {
+    replace(screen);
     screen.tabIndex = -1;
     focus.tabIndex = -1;
     focus.focus();
     return screen;
   }
   async function returnToParticipants(ids, focusId, pendingCommand) {
-    const fresh = await loadParticipants({ client, context, signal, rosterDetails, exampleTools, initialFilters: filters, initialSelection: ids, interrupted: pendingCommand });
-    show(fresh);
+    const previous = currentScreen;
+    const response = await client.getParticipations(sessionId, {}, { signal });
+    scope.assertCurrent();
+    if (currentScreen !== previous) return;
+    validate(response);
+    const fresh = renderParticipants({ scope, state, response, sessionId, exampleTools, validate, showDetails,
+      initialSelection: ids, interrupted: pendingCommand });
+    if (previous) show(fresh);
+    else replace(fresh);
     if (focusId) {
       const row = [...fresh.querySelectorAll('tbody tr')].find(row => row.dataset.participationId === focusId);
       (row?.querySelector('button') ?? fresh.querySelector('#participant-issues')).focus();
@@ -196,30 +218,38 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     let invalidated = false;
     pending.refreshLive = () => { invalidated = true; };
     window.scrollTo(0, 0);
+    let screen;
     try {
-      const screen = await loadDetails({ client, context, sessionId, participationId, rosterDetails,
-        onReplace: next => { container = next; },
+      screen = await loadDetails({ client, context, sessionId, participationId, rosterDetails,
+        onReplace: replaceDetails,
         onBack: () => returnToParticipants(undefined, participationId),
         onRetry: () => showDetails(participationId),
         onResult: (result, message, command) => scope.onResult(result, message, command, participationId),
       });
+      if (scope.signal.aborted || currentScreen !== pending) {
+        screen.dispose?.();
+        return;
+      }
       show(screen, screen.querySelector('#participation-title'));
       if (invalidated) await screen.refreshLive?.();
-      return container;
+      return currentScreen;
     } catch (error) {
-      if (scope.signal.aborted) return;
+      if (scope.signal.aborted || currentScreen !== (screen ?? pending)) return;
       return show(errorState(error, () => showDetails(participationId)));
     }
   }
-  const response = await client.getParticipations(sessionId, {}, { signal });
-  scope.assertCurrent();
   function validate({ session, items, totalCount }) {
     if (session?.sessionId !== sessionId || (rosterDetails && session.domain?.domainId !== scope.user.domain.domainId) ||
         !Array.isArray(items) || totalCount !== items.length ||
         new Set(items.map(row => row.participationId?.toLowerCase())).size !== items.length ||
         items.some(row => !row.participationId || row.sessionId !== sessionId)) throw new Error('De deelnemerslijst heeft een ongeldig formaat.');
   }
-  validate(response);
+  return returnToParticipants(initialSelection, undefined, interrupted);
+}
+
+function renderParticipants({ scope, state, response, sessionId, exampleTools, validate, showDetails, initialSelection, interrupted }) {
+  const { client, context } = scope;
+  const initialFilters = state.filters;
   let { session, items, demoReferenceDate } = response;
   let snapshot = assignmentScope(session, items, scope.user);
   function openBulk(participations, trigger, intended, scopeKind, recoveryRevisions) {
@@ -258,7 +288,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     }
     return panel;
   }
-  let container = node('section', undefined, 'participants');
+  const container = node('section', undefined, 'participants');
   container.append(backButton('Terug naar toetsmomenten', '#toetsmomenten'), summary());
   if (interrupted) container.append(interruptedPanel());
 
@@ -306,8 +336,9 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   search.value = initialFilters.q || ''; status.value = initialFilters.assignmentFilter || '';
   function render() {
     scope.assertCurrent();
-    filters = { q: search.value, assignmentFilter: status.value, assessorId: assessor.value, transferIssues: issues.checked };
-    const rows = filterParticipations(items, filters);
+    state.session = session;
+    state.filters = { q: search.value, assignmentFilter: status.value, assessorId: assessor.value, transferIssues: issues.checked };
+    const rows = filterParticipations(items, state.filters);
     const hidden = selection.hidden(rows);
     const selectedCount = selection.selected.size;
     count.textContent = selectedCount ? `${selectedCount} geselecteerd${hidden ? ` · ${hidden} buiten het huidige filter` : ''}`
@@ -395,6 +426,9 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
         };
       }
       const name = node('div', row.student?.displayName ?? 'Brongegevens ontbreken');
+      if (!row.student && row.activeAssignment) {
+        name.append(node('small', 'Beëindigen niet mogelijk zonder studentprofiel.', 'participant-transfer'));
+      }
       const problem = transferProblem(row);
       if (problem) {
         const label = transferStatus(problem);

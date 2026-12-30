@@ -350,7 +350,7 @@ await runPreview('frontend', async ({ page, cdp, output, origin, runtimeErrors, 
   await evaluate(`testApp.context.selections.add('old'); document.querySelector('dialog').show(); const user = document.querySelector('#user'); user.selectedIndex = 1; user.dispatchEvent(new Event('change'));`);
   await waitFor('requests.length === 3');
   assert.equal(await evaluate(`document.querySelector('#page').textContent.includes('OLD PAGE DATA')`), false);
-  assert.equal(await evaluate(`testApp.context.data`), null);
+  assert.equal(await evaluate(`'data' in testApp.context`), false);
   assert.equal(await evaluate(`testApp.context.selections.size`), 0);
   assert.equal(await evaluate(`document.querySelector('dialog').open`), false);
   assert.equal(await evaluate(`requests[1].signal.aborted`), true);

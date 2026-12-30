@@ -43,12 +43,12 @@ public sealed class CandidateQueries(AssignmentDbContext context, IStudentSource
         }).ToArray();
     }
 
-    public async Task<(CandidateContext[] Contexts, List<CandidateOverview> Eligible)> GetSessionCandidatesAsync(
+    public async Task<(CandidateContext Context, IEnumerable<CandidateOverview> Candidates)[]> GetSessionCandidatesAsync(
         Guid domainId, Guid sessionId, CancellationToken token)
     {
         var rows = await students.GetParticipantsAsync(domainId, sessionId, token);
         if (rows.Length == 0)
-            return ([], []);
+            return [];
 
         var first = rows[0];
         AssignmentValidator.EnsureConsistentSession(rows, first.AssessmentId, first.SessionStatus);
@@ -57,14 +57,18 @@ public sealed class CandidateQueries(AssignmentDbContext context, IStudentSource
         await using var snapshot = await context.Database.BeginTransactionAsync(token);
         var contexts = await GetLocalContextsAsync(rows, token);
         await snapshot.CommitAsync(token);
-        return (contexts, eligible);
+        return contexts.Select(row => (row, ExcludeCurrentAssessor(eligible, row))).ToArray();
     }
 
     public async Task<List<CandidateOverview>> GetCandidatesAsync(CandidateContext current, CancellationToken token)
     {
         var eligible = await GetEligibleAsync(current.Participation, token);
-        return eligible.Where(c => c.AssessorId != current.CurrentAssessorId).ToList();
+        return ExcludeCurrentAssessor(eligible, current).ToList();
     }
+
+    private static IEnumerable<CandidateOverview> ExcludeCurrentAssessor(
+        IEnumerable<CandidateOverview> eligible, CandidateContext current) =>
+        eligible.Where(candidate => candidate.AssessorId != current.CurrentAssessorId);
 
     private async Task<List<CandidateOverview>> GetEligibleAsync(ParticipationFacts facts, CancellationToken token)
     {

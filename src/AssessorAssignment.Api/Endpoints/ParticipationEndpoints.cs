@@ -187,9 +187,9 @@ public static class ParticipationEndpoints
             filters.Count != 1 || purpose is not ("assign" or "replace" or "correct"))
             return ApiErrors.InvalidRequest();
 
-        var (contexts, eligible) = await queries.GetSessionCandidatesAsync(user.Domain.DomainId, id, token);
-        var items = contexts.Select(row => MapCandidates(row, purpose, GetUnavailableReason(row, purpose),
-            eligible.Where(c => c.AssessorId != row.CurrentAssessorId))).ToList();
+        var rows = await queries.GetSessionCandidatesAsync(user.Domain.DomainId, id, token);
+        var items = rows.Select(row => MapCandidates(row.Context, purpose, GetUnavailableReason(row.Context, purpose),
+            row.Candidates)).ToList();
 
         return Results.Ok(new { items, totalCount = items.Count });
     }

@@ -154,7 +154,10 @@ then the sum of squared final workloads. A separate test checks fixed totals.
 The ordered proposals are compared with the fingerprint from `0c7c4a1`.
 
 For a before-and-after browser comparison, run the same `--bulk-only` driver
-against both Release builds. It supplies fixed synthetic participation IDs
+from each checkout with its own Release build. To test an older revision,
+copy the new driver into its `tools` directory under a separate name and
+run it from that checkout's root. The current directory also selects the
+frontend served by the API. The driver supplies fixed synthetic participation IDs
 over HTTP, uses the real API and MariaDB, and injects a temporary lock error
 for one row. Compare the ordered command items across runs. Within each run
 the other 299 assignment IDs and revisions must match exactly after recovery.

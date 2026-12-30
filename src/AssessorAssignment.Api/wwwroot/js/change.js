@@ -1,5 +1,5 @@
 import { element } from './components.js';
-import { failureLabels, proposalLabels } from './assignment-messages.js';
+import { failureLabels, invalidResult, proposalLabels } from './assignment-messages.js';
 import { assignmentDialog, assignmentPerson, sameCandidates, studentLabel } from './assignment-dialog.js';
 
 const labels = {
@@ -378,7 +378,7 @@ export function openAssignmentChange({ client, context, session, participations,
       const response = await (terminating ? client.terminate(items) : client.replace(items));
       assertCurrent();
       if (!response?.summary || !Array.isArray(response.results) || response.results.length !== items.length) {
-        throw new Error('Ongeldig verwerkingsantwoord.');
+        throw new Error(invalidResult);
       }
       result = response;
     } catch (error) {

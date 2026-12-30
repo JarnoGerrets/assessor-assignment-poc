@@ -9,7 +9,7 @@ These rules describe the live API and browser. The browser's example mode uses f
 
 ### Decision matrix
 
-The roster and details show actions for the current snapshot. The table assumes a visible participation, a student profile, enrollment in a scheduled session, a certified assessor explicitly qualified for this assessment, matching local state and a valid reason where required. Each row changes the stated facts only. An alternative is an eligible assessor other than the incumbent. Transfer retry is independent.
+The table describes `availableActions` on the roster and details responses. The roster offers initial assignment and changes. The details screen offers changes and termination for active relationships. The table assumes a visible participation, a student profile, enrollment in a scheduled session, a certified assessor explicitly qualified for this assessment, matching local state and a valid reason where required. Each row changes the stated facts only. An alternative is an eligible assessor other than the incumbent. Transfer retry is independent.
 
 | Facts | Actions when open | Actions with an active assignment | API result on confirmation |
 | --- | --- | --- | --- |
@@ -17,14 +17,15 @@ The roster and details show actions for the current snapshot. The table assumes 
 | Incumbent is the only eligible assessor | — | `terminate` | Create with that assessor returns `unchanged`. Replace or correct with the incumbent returns `invalidReplacementCandidate`. Create with a different assessor returns `assignmentAlreadyExists`. |
 | Withdrawn | None | `terminate` | Create on an open row, replace or correct returns `participationNotEnrolled`. Termination succeeds. |
 | Cancelled or completed session | None | `terminate` | Create on an open row, replace or correct returns `sessionCancelled` or `sessionCompleted`. Termination succeeds. |
-| Student profile missing or enrollment or session state unrecognized | None | None | All four commands return `missingSourceData`. |
+| Student profile missing | None | None | All four commands return `missingSourceData` for that row. |
+| Unknown status text or numeric enum in the source JSON | No usable snapshot | No usable snapshot | The API rejects the entire command with HTTP 502 and `invalidSourceResponse` before writing. |
 | Only proposed assessor missing from the scoped lookup | None | `terminate` | Selecting that assessor for an open row or as a successor returns `assessorNotFound`. |
 | Only proposed assessor uncertified | None | `terminate` | Selecting that assessor returns `assessorNotCertified`, even if qualification is also missing. |
 | Only proposed assessor has a negative or missing qualification | None | `terminate` | Selecting that assessor returns `assessorNotQualified`. |
 | Incumbent profile or qualification missing, alternative available | — | `replace`, `correct`, `terminate` | Validity is `unavailable`. Each offered action succeeds. Termination needs no assessor lookup. |
 | Revision changed since selection or active ID differs from the expected ID | Snapshot may still show `assign` | Snapshot may still show change actions | A stale revision or mismatched active ID returns `revisionConflict`. |
 
-Candidate lookup checks the purpose against the current relationship first and excludes the incumbent. It treats an unrecognized enrollment as not enrolled. Confirmation requires recognized states and reloads the source facts before the row transactions. Assignment checks require a scheduled session, while termination needs only the student profile and recognized states. An explicit loss of eligibility makes an enrolled incumbent invalid. Missing qualification evidence leaves validity unknown even though it excludes that assessor from selection.
+Candidate lookup checks the purpose against the current relationship first and excludes the incumbent. Confirmation reloads the source facts before the row transactions. The internal checks also guard against undefined enum values supplied directly in memory. An undefined enrollment then fails candidate lookup as `participationNotEnrolled` and confirmation as `missingSourceData`. Assignment checks require a scheduled session, while termination needs only the student profile and recognized states. An explicit loss of eligibility makes an enrolled incumbent invalid. Missing qualification evidence leaves validity unknown even though it excludes that assessor from selection.
 
 For competing row errors, `missingSourceData` takes priority. The writer then checks the revision and relationship under the row lock, followed by the reason and any attempt to replace the incumbent with themselves. Remaining source errors follow in order of assessor visibility, enrollment, session status, certification and qualification. Repeating an initial assignment returns `unchanged` only if it still passes those checks. Source changes after preparation can race a commit. The [source freshness limits](architecture.md) still apply.
 

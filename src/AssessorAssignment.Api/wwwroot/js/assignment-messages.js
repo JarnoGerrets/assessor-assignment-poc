@@ -1,3 +1,5 @@
+export const invalidResult = 'Ongeldig verwerkingsantwoord.';
+
 export const failureLabels = Object.freeze({
   temporaryWriteConflict: 'De wijziging kon door gelijktijdige verwerking niet worden opgeslagen. Probeer deze deelname opnieuw.',
   revisionConflict: 'De deelname is gewijzigd. Controleer de actuele gegevens en bevestig opnieuw.',

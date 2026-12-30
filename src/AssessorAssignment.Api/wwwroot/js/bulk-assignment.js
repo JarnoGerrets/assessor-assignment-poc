@@ -363,7 +363,7 @@ export function openBulkAssignment({ client, context, session, participations, s
 
   form.onsubmit = async event => {
     event.preventDefault();
-    if (submitted || !ready || !reviewed() || confirm.disabled || signal.aborted) return;
+    if (!dialog.open || signal.aborted || submitted || !ready || !reviewed() || confirm.disabled) return;
     const { participations, proposal, candidates, selected } = state;
     const items = assignmentItems(participations, proposal, candidates, selected, session.sessionId);
     if (!items) return;

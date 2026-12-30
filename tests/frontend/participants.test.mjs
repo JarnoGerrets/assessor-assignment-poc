@@ -168,7 +168,7 @@ test('roster header reflects visible enrollments while refresh updates both hidd
   assert.deepEqual(selection.view({ assignmentFilter: 'withdrawn' }).header,
     { disabled: true, checked: false, indeterminate: false });
   const updated = { ...second, revision: second.revision + 1 };
-  assert.deepEqual(selection.refresh([withdrawn, third, updated, assigned]), [first.student.displayName]);
+  assert.deepEqual(selection.refresh([withdrawn, third, updated, assigned]), [first.participationId]);
   assert.deepEqual(selection.rows(), [updated]);
   assert.deepEqual(selection.view(filter).rows, [updated]);
   assert.equal(selection.view(filter).hidden, 0);

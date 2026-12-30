@@ -205,6 +205,7 @@ Set `$env:Demo__ReferenceDate = '2026-12-14'` in the API window before starting 
 
 See the [container guide](docs/containers.md) to build the four application images, run the example frontend, or start the live chain with local or external infrastructure.
 See the [hosting guide](docs/hosting.md) for staging configuration, database migration, Service Bus identity and operational checks.
+See the [deployment guide](docs/deployment.md) to build a versioned release and rehearse two isolated deployments.
 
 ## Development setup
 

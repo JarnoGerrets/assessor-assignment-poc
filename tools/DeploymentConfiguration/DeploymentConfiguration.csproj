@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/AssessorAssignment.Infrastructure/AssessorAssignment.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/AssessorAssignment.ServiceBus/AssessorAssignment.ServiceBus.csproj" />
+    <Compile Include="../../src/AssessorAssignment.Api/DemoCalendar.cs" Link="DemoCalendar.cs" />
+    <Compile Include="../../src/AssessorAssignment.Api/Hosting/HostingConfiguration.cs" Link="HostingConfiguration.cs" />
+    <Compile Include="../../src/AssessorAssignment.Api/Sources/SourceClients.cs" Link="SourceClients.cs" />
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+</Project>

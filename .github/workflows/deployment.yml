@@ -1,0 +1,164 @@
+name: Deploy Assessor Assignment
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Validate configuration or deploy a previously validated image set
+        type: choice
+        options: [validate, deploy]
+        default: validate
+      target:
+        description: Configured GitHub environment and deployment target
+        type: string
+        required: true
+      authorize_deployment:
+        description: Authorize changes to this fictitious-data test target
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assessor-deployment-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  verify-authorization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require the default branch before reading target configuration
+        env:
+          MODE: ${{ inputs.mode }}
+          AUTHORIZED: ${{ inputs.authorize_deployment }}
+          IS_DEFAULT_BRANCH: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: |
+          if [[ "$IS_DEFAULT_BRANCH" != true ]]; then
+            echo "::error::Dispatch this workflow from the default branch to access target configuration."
+            exit 1
+          fi
+          if [[ "$MODE" == deploy && "$AUTHORIZED" != true ]]; then
+            echo "::error::Select authorize_deployment to change the deployment target."
+            exit 1
+          fi
+
+  deployment:
+    needs: verify-authorization
+    runs-on: ${{ fromJSON(inputs.mode == 'validate' && '["ubuntu-latest"]' || '["self-hosted", "linux", "assessor-deployment"]') }}
+    timeout-minutes: 35
+    environment: ${{ inputs.target }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out deployment tools
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up the .NET configuration validator
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore configuration validator dependencies
+        run: dotnet restore tools/DeploymentConfiguration/DeploymentConfiguration.csproj
+
+      - name: Validate target and selected image set
+        id: preflight
+        env:
+          DEPLOYMENT_ENV_FILE: ${{ secrets.DEPLOYMENT_ENV_FILE }}
+          DEPLOYMENT_RELEASE_JSON: ${{ secrets.DEPLOYMENT_RELEASE_JSON }}
+          DEPLOYMENT_CA_PEM: ${{ secrets.DEPLOYMENT_CA_PEM }}
+          DEPLOYMENT_PROJECT: ${{ vars.DEPLOYMENT_PROJECT }}
+          DEPLOYMENT_URL: ${{ vars.DEPLOYMENT_URL }}
+          DEPLOYMENT_OVERLAY: ${{ vars.DEPLOYMENT_OVERLAY }}
+          TARGET: ${{ inputs.target }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
+        run: |
+          set -euo pipefail
+          for name in DEPLOYMENT_ENV_FILE DEPLOYMENT_RELEASE_JSON DEPLOYMENT_PROJECT DEPLOYMENT_URL; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Configure $name in the selected GitHub environment."
+              exit 1
+            fi
+          done
+          if [[ -n "$AZURE_ACR_NAME" ]]; then
+            for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID; do
+              if [[ -z "${!name}" ]]; then
+                echo "::error::Configure $name for the selected Azure registry federation."
+                exit 1
+              fi
+            done
+          fi
+          umask 077
+          stage="$(mktemp -d "$RUNNER_TEMP/assessor-deployment-XXXXXXXX")"
+          printf 'directory=%s\n' "$stage" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$DEPLOYMENT_ENV_FILE" > "$stage/profile.env"
+          printf '%s\n' "$DEPLOYMENT_RELEASE_JSON" > "$stage/release.json"
+          args=(--registry-release --project "$DEPLOYMENT_PROJECT" --profile "$TARGET"
+                --env-file "$stage/profile.env" --release "$stage/release.json" --url "$DEPLOYMENT_URL")
+          if [[ -n "$DEPLOYMENT_OVERLAY" ]]; then
+            args+=(--overlay "$DEPLOYMENT_OVERLAY")
+          fi
+          if [[ -n "$DEPLOYMENT_CA_PEM" ]]; then
+            printf '%s\n' "$DEPLOYMENT_CA_PEM" > "$stage/ca.pem"
+            args+=(--ca-file "$stage/ca.pem")
+          fi
+          python3 tools/deploy.py validate "${args[@]}"
+
+      - name: Authenticate to Azure using optional configured federation
+        if: inputs.mode == 'deploy' && vars.AZURE_ACR_NAME != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Authorize read-only image pulls from the selected ACR
+        if: inputs.mode == 'deploy' && vars.AZURE_ACR_NAME != ''
+        env:
+          AZURE_ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
+        run: az acr login --name "$AZURE_ACR_NAME" --only-show-errors
+
+      - name: Deploy by digest and verify the running version
+        if: inputs.mode == 'deploy'
+        env:
+          STAGE: ${{ steps.preflight.outputs.directory }}
+          DEPLOYMENT_PROJECT: ${{ vars.DEPLOYMENT_PROJECT }}
+          DEPLOYMENT_URL: ${{ vars.DEPLOYMENT_URL }}
+          DEPLOYMENT_OVERLAY: ${{ vars.DEPLOYMENT_OVERLAY }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          args=(--registry-release --allow-registry-deploy --project "$DEPLOYMENT_PROJECT"
+                --profile "$TARGET" --env-file "$STAGE/profile.env" --release "$STAGE/release.json"
+                --url "$DEPLOYMENT_URL" --report "$STAGE/report.json")
+          if [[ -n "$DEPLOYMENT_OVERLAY" ]]; then
+            args+=(--overlay "$DEPLOYMENT_OVERLAY")
+          fi
+          if [[ -s "$STAGE/ca.pem" ]]; then
+            args+=(--ca-file "$STAGE/ca.pem")
+          fi
+          python3 tools/deploy.py deploy "${args[@]}"
+
+      - name: Upload the verified deployment report
+        if: inputs.mode == 'deploy'
+        uses: actions/upload-artifact@v7
+        with:
+          name: assessor-deployment-report-${{ github.run_id }}
+          path: ${{ steps.preflight.outputs.directory }}/report.json
+          if-no-files-found: error
+
+      - name: Remove temporary target configuration
+        if: always() && steps.preflight.outputs.directory != ''
+        env:
+          STAGE: ${{ steps.preflight.outputs.directory }}
+        run: |
+          rm -f -- "$STAGE/profile.env" "$STAGE/release.json" "$STAGE/ca.pem" "$STAGE/report.json"
+          rmdir -- "$STAGE"

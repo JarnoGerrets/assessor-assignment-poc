@@ -1,0 +1,58 @@
+services:
+  api:
+    ports: !reset []
+    environment:
+      Sources__Student__BaseAddress: http://student-fixture:8080/
+    depends_on:
+      - student-fixture
+
+  mariadb:
+    ports: !reset []
+    environment:
+      MARIADB_DATABASE: assignments
+      MARIADB_USER: assignment_migrator
+      MARIADB_RANDOM_ROOT_PASSWORD: ""
+      MARIADB_ROOT_PASSWORD: ${REHEARSAL_DB_ROOT_PASSWORD:?Prepare a dedicated rehearsal first}
+    volumes:
+      - type: bind
+        source: ${REHEARSAL_FILES:?Prepare a dedicated rehearsal first}/db-init.sql
+        target: /docker-entrypoint-initdb.d/10-runtime-grants.sql
+        read_only: true
+
+  proxy:
+    image: nginx:1.28.2-alpine@sha256:5b4900b042ccfa8b0a73df622c3a60f2322faeb2be800cbee5aa7b44d241649e
+    ports:
+      - "127.0.0.1:${REHEARSAL_HTTPS_PORT:?Select a dedicated HTTPS port}:8443"
+    security_opt: [no-new-privileges:true]
+    labels:
+      org.assessor-assignment.rehearsal: "true"
+    volumes:
+      - ./rehearsal/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - type: bind
+        source: ${REHEARSAL_FILES:?Prepare a dedicated rehearsal first}/cert.pem
+        target: /run/rehearsal/cert.pem
+        read_only: true
+      - type: bind
+        source: ${REHEARSAL_FILES:?Prepare a dedicated rehearsal first}/key.pem
+        target: /run/rehearsal/key.pem
+        read_only: true
+    networks:
+      default:
+        ipv4_address: ${ReverseProxy__KnownProxies__0:?Configure the rehearsal proxy's private IP}
+
+  student-fixture:
+    image: node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: [node, /fixture.mjs]
+    volumes:
+      - ../tools/deployment_student_fixture.mjs:/fixture.mjs:ro
+    depends_on:
+      - student-publisher
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${REHEARSAL_NETWORK:?Select a dedicated rehearsal network}

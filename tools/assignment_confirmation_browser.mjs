@@ -8,7 +8,8 @@ async function openDemo(page, origin, mode) {
   await page.route('**/js/app.js', route => route.fulfill({
     contentType: 'text/javascript', body: 'export function startApp() {}',
   }), { times: 1 });
-  await page.goto(`${origin}/?adapter=examples&assignment-test=${mode}#toetsmomenten/${demo}`);
+  const feedback = mode === 'transfer' ? '&feedback=Failure' : '';
+  await page.goto(`${origin}/?adapter=examples&assignment-test=${mode}${feedback}#toetsmomenten/${demo}`);
   await page.evaluate(async mode => {
     const { startApp } = await import('/js/app.js?assignment-test');
     const { loadParticipants } = await import('/js/participants.js');
@@ -38,7 +39,7 @@ async function openDemo(page, origin, mode) {
         async assign(items) {
           window.assignmentCalls.push(structuredClone(items));
           // Simulate the resit failing during the original command, then allow its retry.
-          const firstCall = window.assignmentCalls.length === 1;
+          const firstCall = mode !== 'transfer' && window.assignmentCalls.length === 1;
           const invalidAssessor = '00000000-0000-4000-8000-000000000001';
           const submitted = items.map(item => firstCall && item.participationId === resit.participationId ?
             { ...item, assessorId: invalidAssessor } : item);
@@ -118,6 +119,10 @@ async function searchAndConfirm({ page, origin, mark }) {
     await search.clear();
     assert.deepEqual(await snapshot(dialog), manual);
   }
+  // Force a new distribution. Losing a quantity lock can be invisible until this point.
+  await assessors.nth(2).check();
+  assert.equal((await snapshot(dialog)).counts[0], manual.counts[0]);
+  assert.equal(await edited.inputValue(), other);
   await search.fill('DEMO-008');
   const confirm = dialog.getByRole('button', { name: '25 deelnemers toewijzen', exact: true });
   await confirm.focus();
@@ -164,6 +169,21 @@ async function attempts({ page, origin, mark }, mode) {
   assert.equal(await resitChoice.inputValue(), other);
   const expectedFirst = await firstChoice.inputValue();
   await dialog.getByRole('button', { name: '2 deelnemers toewijzen', exact: true }).click();
+  if (mode === 'transfer') {
+    await page.getByText('Resultaten per deelnemer', { exact: true }).click();
+    const choices = page.locator('.result-transfer input:visible');
+    assert.equal(await choices.count(), 2);
+    for (const [id, label] of [[first, 'Eerste poging'], [resit, 'Herkansing']]) {
+      const box = page.locator(`tr[data-participation-id="${id}"] .result-transfer input`);
+      assert.match(await box.getAttribute('aria-label'), new RegExp('DEMO-006.*' + label));
+    }
+    await page.getByRole('checkbox', { name: /Herkansing/ }).check();
+    await page.getByRole('button', { name: 'Opnieuw aanbieden' }).click();
+    assert.equal(await dialog.locator('.transfer-review li').count(), 1);
+    assert.match(await dialog.locator('.transfer-review').innerText(), /DEMO-006.*Herkansing/);
+    console.log('PASS R04: transfer retry distinguishes both attempts and confirms the selected resit only');
+    return;
+  }
   await page.getByRole('heading', { name: 'Een deel kon niet worden verwerkt' }).waitFor();
   const [sent] = await page.evaluate(() => assignmentCalls);
   assert.deepEqual(sent.map(row => Object.keys(row).sort()),
@@ -206,6 +226,7 @@ export async function assignmentConfirmationRegressions(filter) {
     await runPreview('assignment-r04', async harness => {
       await attempts(harness, 'mixed');
       await attempts(harness, 'redacted');
+      await attempts(harness, 'transfer');
     });
   }
 }

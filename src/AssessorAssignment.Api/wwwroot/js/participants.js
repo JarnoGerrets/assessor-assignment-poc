@@ -105,6 +105,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   // One owner for this route, including the return from details and results.
   // Only session facts and filter values cross roster renders.
   let currentScreen;
+  let navigation = 0;
   const state = { filters: initialFilters };
   const sessionId = context.sessionId;
   const scope = { ...context.capture(), client, context, onResult: async (result, message, command, participationId) => {
@@ -175,8 +176,10 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       } });
     return show(screen);
   } };
-  function replace(screen) {
+  function replace(screen, refresh = false) {
     scope.assertCurrent();
+    // A live update to the same details may finish while the user is returning.
+    if (!refresh) navigation++;
     currentScreen?.dispose?.();
     currentScreen?.replaceWith(screen);
     currentScreen = screen;
@@ -186,7 +189,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       replacement.dispose?.();
       return false;
     }
-    preserveView(previous, () => replace(replacement));
+    replace(replacement, true);
     return true;
   }
   function show(screen, focus = screen) {
@@ -197,14 +200,14 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     return screen;
   }
   async function returnToParticipants(ids, focusId, pendingCommand) {
-    const previous = currentScreen;
+    const request = navigation;
     const response = await client.getParticipations(sessionId, {}, { signal });
     scope.assertCurrent();
-    if (currentScreen !== previous) return;
+    if (request !== navigation) return;
     validate(response);
     const fresh = renderParticipants({ scope, state, response, sessionId, exampleTools, validate, showDetails,
       initialSelection: ids, interrupted: pendingCommand });
-    if (previous) show(fresh);
+    if (currentScreen) show(fresh);
     else replace(fresh);
     if (focusId) {
       const row = [...fresh.querySelectorAll('tbody tr')].find(row => row.dataset.participationId === focusId);
@@ -463,8 +466,11 @@ function renderParticipants({ scope, state, response, sessionId, exampleTools, v
     applyIssueFilter(); search.focus();
   };
   const roster = container;
+  const lifetime = new AbortController();
+  roster.dispose = () => lifetime.abort();
   roster.refreshLive = async () => {
-    const pending = client.getParticipations(sessionId);
+    if (lifetime.signal.aborted) return;
+    const pending = client.getParticipations(sessionId, {}, { signal: lifetime.signal });
     document.querySelector('dialog[open]')?.awaitRoster?.(pending);
     const data = await pending;
     scope.assertCurrent();

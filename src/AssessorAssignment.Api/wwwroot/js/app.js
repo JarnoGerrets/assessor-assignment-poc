@@ -57,13 +57,15 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     // On direct entry, read once after joining the domain. HTTP still works if SignalR is offline.
     let release;
     const registration = newConnection ? new Promise(resolve => {
+      const { signal } = context.capture();
       release = () => {
         clearTimeout(timeout);
+        signal.removeEventListener('abort', release);
         release = null;
         resolve();
       };
       const timeout = setTimeout(release, 800);
-      context.capture().signal.addEventListener('abort', release, { once: true });
+      signal.addEventListener('abort', release, { once: true });
     }) : null;
     loading = refresh(registration);
     if (!newConnection) return;

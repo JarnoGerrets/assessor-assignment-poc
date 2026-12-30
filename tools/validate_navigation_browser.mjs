@@ -61,6 +61,7 @@ export async function validateLiveNavigation({ page, origin, mark }, extendDemo)
   };
   await selectionNotices(page, open);
   await selectionDialogs(page, open);
+  await selectionFocus(page, open);
   await resultReturns(page, open, extendDemo);
 }
 
@@ -103,6 +104,57 @@ async function resultReturns(page, open, extendDemo) {
     assert.equal(await reads(), prior + 1);
     return prior;
   }
+  for (const group of [false, true]) {
+    await open('F6-results-' + group);
+    if (group) {
+      await page.locator('#assign-remaining').press('Enter');
+      await page.locator('.bulk-assessors input').first().press('Space');
+    } else {
+      await list.nth(5).locator('input').press('Space');
+      await page.locator('[data-action=assign]').press('Enter');
+      await page.locator('#assignment-assessor').selectOption({ index: 1 });
+    }
+    await page.locator('dialog [type=submit]').press('Enter');
+    await page.locator('.processing-results').waitFor();
+    const feedback = async failed => {
+      await page.evaluate(failed => {
+        for (const row of test.list.items.slice(5, 7)) {
+          if (row.activeAssignment) Object.assign(row.transfer, { status: failed ? 'failed' : 'confirmed', retryAllowed: failed });
+        }
+        test.hint();
+      }, failed);
+      await page.clock.runFor(250);
+    };
+    await feedback(true);
+    if (group) await page.locator('.transfer-tools button').first().press('Enter');
+    await page.locator('[data-action=retryTransfer]').press('Enter');
+    await page.keyboard.press('Tab');
+    await feedback(false);
+    assert.ok(await page.locator('dialog [type=submit]').isDisabled());
+    await page.keyboard.press('Escape');
+    await page.locator('dialog').waitFor({ state: 'detached' });
+    assert.ok(await back.evaluate(button => button === document.activeElement));
+    assert.equal(await page.evaluate(() => test.posts), 1);
+    console.log('PASS F6 focus returns to S08 after confirmed transfer', { group });
+  }
+  await open('F4-details-failed-catchup');
+  await list.nth(5).locator('button').press('Enter');
+  await page.locator('.details-history').waitFor();
+  const start = await reads();
+  await page.evaluate(() => test.hold());
+  await back.press('Enter');
+  await page.evaluate(() => {
+    test.list.items[5].student.displayName = 'Nieuwe naam na fout';
+    test.unavailable = true;
+    test.hint();
+  });
+  await page.clock.runFor(250);
+  await page.evaluate(() => test.release());
+  await page.clock.runFor(16000);
+  assert.equal(await page.locator('#participation-title').innerText(), 'Nieuwe naam na fout');
+  assert.equal(await reads(), start + 3);
+  console.log('PASS F4 failed second read refreshes the surviving details once');
+
   const prior = await begin('F4-profile');
   await page.evaluate(() => {
     test.list.items[0].student.displayName = 'Nieuwe naam';
@@ -251,6 +303,29 @@ async function selectionNotices(page, open) {
   assert.equal(await list.locator('input:checked').count(), 1);
   assert.ok(await list.nth(8).locator('input').isChecked());
   console.log('PASS F7 current name, subsequent redaction and multiple removals');
+}
+
+async function selectionFocus(page, open) {
+  for (const action of ['assign', 'replace', 'terminate', 'remaining']) {
+    await open('F7-focus-' + action);
+    const indices = action === 'assign' ? [5] : action === 'remaining' ? [] : [0, 1];
+    for (const i of indices) await page.locator(rows).nth(i).locator('input').press('Space');
+    await page.locator(action === 'remaining' ? '#assign-remaining' : '[data-action=' + action + ']').press('Enter');
+    await page.locator('dialog[open]').waitFor();
+    await page.evaluate(indices => {
+      if (!indices.length) test.list.items[5].student = null;
+      for (const i of indices) Object.assign(test.list.items[i], {
+        student: null, enrollmentStatus: 'withdrawn', activeAssignment: null, availableActions: []
+      });
+      test.hint();
+    }, indices);
+    await page.clock.runFor(250);
+    await page.keyboard.press('Escape');
+    await page.locator('dialog').waitFor({ state: 'detached' });
+    assert.ok(await page.locator('#participant-search').evaluate(el => el === document.activeElement), action);
+    assert.equal(await page.evaluate(() => test.posts), 0);
+  }
+  console.log('PASS F7 focus survives removal of assignment and change actions');
 }
 
 async function selectionDialogs(page, open) {

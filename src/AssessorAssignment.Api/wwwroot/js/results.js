@@ -169,7 +169,7 @@ export function renderResults({ result, command, context, session, client, onRet
   error.setAttribute('role', 'alert');
   panel.append(error);
 
-  const transfers = transferView({ screen: root, scope, session, client, group: !singleSuccess,
+  const transfers = transferView({ screen: root, scope, session, client, group: !singleSuccess, focusFallback: back,
     attempts: command?.attempts, rows: result.results.filter(row => row.status === 'processed' && row.student) });
   const selection = createRecoverySelection(result);
   let recover, handoff, recoverActions, recoveryHint, busy = false;

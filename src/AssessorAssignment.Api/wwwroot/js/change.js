@@ -1,5 +1,5 @@
 import { failureLabels } from './results.js';
-import { assignmentDialog, assignmentPerson, sameCandidates, studentLabel } from './assignment-dialog.js';
+import { assignmentDialog, assignmentPerson, restoreAssignmentFocus, sameCandidates, studentLabel } from './assignment-dialog.js';
 
 const labels = {
   replace: 'Beoordelaar vervangen',
@@ -215,12 +215,7 @@ export function openAssignmentChange({ client, context, session, participations,
     document.removeEventListener('keydown', blockBusyEscape, true);
     scope.signal.removeEventListener('abort', close);
     dialog.remove();
-    if (!completed && !scope.signal.aborted) {
-      const current = trigger?.isConnected ? trigger : [...document.querySelectorAll('.participant-actions button')]
-        .find(button => button.dataset.action === trigger?.dataset.action);
-      const fallback = document.querySelector('.participation-details .back-button, .participants .clear-selection');
-      (current && !current.disabled ? current : fallback)?.focus();
-    }
+    if (!completed && !scope.signal.aborted) restoreAssignmentFocus(trigger);
   }
   dialog.addEventListener('keydown', event => {
     if (event.key !== 'Tab') return;

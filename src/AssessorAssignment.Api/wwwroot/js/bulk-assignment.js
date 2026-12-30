@@ -1,4 +1,4 @@
-import { assignmentDialog, attemptLabel, studentLabel } from './assignment-dialog.js';
+import { assignmentDialog, attemptLabel, restoreAssignmentFocus, studentLabel } from './assignment-dialog.js';
 import { disclosure, lineIcon } from './components.js';
 import { countAssignments, distribute, keepQuantities, proposalTransfers } from './distribute.js';
 import { assignmentItems, assignmentScope, groupCandidates, reconcileProposal, unknownWorkload, openParticipation } from './bulk-proposal.js';
@@ -100,11 +100,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     controller.abort();
     scope.signal.removeEventListener('abort', close);
     dialog.remove();
-    if (!scope.signal.aborted) {
-      const current = trigger?.isConnected ? trigger : trigger?.id ? document.getElementById(trigger.id)
-        : document.querySelector('[data-action="assign"]');
-      current?.focus();
-    }
+    if (!scope.signal.aborted) restoreAssignmentFocus(trigger);
   }, { once: true });
   scope.signal.addEventListener('abort', close, { once: true });
   cancel.onclick = close;

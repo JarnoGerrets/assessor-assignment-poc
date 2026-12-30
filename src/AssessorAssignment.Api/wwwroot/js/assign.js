@@ -1,6 +1,6 @@
 import { transferKind, transferLabels } from './assignment-status.js';
 import { failureLabels } from './results.js';
-import { assignmentDialog, assignmentPerson, sameCandidates, studentLabel } from './assignment-dialog.js';
+import { assignmentDialog, assignmentPerson, restoreAssignmentFocus, sameCandidates, studentLabel } from './assignment-dialog.js';
 
 export function resultMessage(result) {
   const row = result.results?.[0];
@@ -38,7 +38,7 @@ export function openAssignment({ client, context, session, participation, onResu
     document.removeEventListener('keydown', blockBusyEscape, true);
     request?.abort();
     closed = true; scope.signal.removeEventListener('abort', close); dialog.remove();
-    if (!busy && !scope.signal.aborted) (trigger?.isConnected ? trigger : document.querySelector('[data-action="assign"]'))?.focus();
+    if (!busy && !scope.signal.aborted) restoreAssignmentFocus(trigger);
   }, { once: true });
   scope.signal.addEventListener('abort', close, { once: true });
   dialog.addEventListener('keydown', event => {

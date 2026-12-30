@@ -237,12 +237,19 @@ export async function loadParticipants({ client, context, signal, requestRefresh
     validate(response);
     // At most one catch-up before navigating. The live queue handles later changes.
     if (pending?.invalidated) {
-      pending.invalidated = false;
       pending.consumePending?.();
-      const current = await client.getParticipations(sessionId, {}, { signal });
-      scope.assertCurrent();
-      if (request !== navigation) return;
-      validate(current);
+      pending.invalidated = false;
+      let current;
+      try {
+        current = await client.getParticipations(sessionId, {}, { signal });
+        scope.assertCurrent();
+        if (request !== navigation) return;
+        validate(current);
+      } catch (error) {
+        // The original screen still needs the hint consumed by this failed read.
+        pending.invalidated = true;
+        throw error;
+      }
       const selection = new Set(ids ?? context.selections);
       if (selection.size) reconcileSelection(response.items, current.items, selection);
       ids = selection;

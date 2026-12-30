@@ -7,6 +7,16 @@ function node(tag, text, className) {
   return element;
 }
 
+// Live roster changes can replace or disable the action that opened the dialog.
+export function restoreAssignmentFocus(trigger) {
+  const actions = document.querySelectorAll('.participant-actions button');
+  const current = trigger?.isConnected ? trigger : trigger?.id ? document.getElementById(trigger.id)
+    : [...actions].find(button => button.dataset.action === trigger?.dataset.action);
+  const fallbacks = document.querySelectorAll('.participation-details .back-button, .participants .clear-selection');
+  const target = [current, ...fallbacks].find(button => button && !button.disabled && button.getClientRects().length);
+  (target ?? document.getElementById('participant-search'))?.focus();
+}
+
 export function sameCandidates(previous, next) {
   return previous?.length === next.length && next.every((item, index) =>
     item.assessorId === previous[index].assessorId && item.displayName === previous[index].displayName);

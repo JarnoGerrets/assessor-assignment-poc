@@ -39,9 +39,10 @@ participant. The central candidate endpoint provided the eligible alternatives.
 | ASM-002, 20 of 29 enrolled | EMP-0004, `7c8475e0-f8f9-6e6f-024b-72c03410bf1c` | 19 processed, 1 `assessorNotQualified`, no active relationship for the failed row at revision 0 | Chromium resubmitted the failed participation only. Final 20 active, other 19 assignment IDs, event IDs and revisions equal. |
 
 Both named controls have a scoped source profile with certification enabled
-and qualification disabled for the target assessment. The guide names an
-eligible candidate endpoint and leaves the deliberately unqualified
-ASM-002 assessor to the operator. The read-only AssessorPublisher endpoint
+and qualification disabled for the target assessment. At the time of the
+walkthrough, the guide named an eligible candidate endpoint and left the
+choice of an unqualified ASM-002 assessor to the operator. The read-only
+AssessorPublisher endpoint
 `GET /api/domains/{domainId}/assessments/{assessmentId}/candidates` provides
 the flags needed to select EMP-0004. A lookup limited to `Beoordelaars`
 missed that profile because it has no positive qualification link in the
@@ -59,6 +60,28 @@ dialog click and ends once both the click and response headers are available.
 D01 and D02 individual submissions used the same browser boundary and took
 281 ms and 58 ms respectively. The route checks assert outcomes and preservation.
 See [the performance evaluation](performance.md) for controlled comparisons.
+
+### F08 documentation correction
+
+The [corrected D04 guide](../../demo/README.md#d04-partial-bulk-and-recovery)
+specifies the exact sessions, assessor UUIDs, read-only qualification check,
+bulk request and post-retry comparison. On 30 December 2026, a targeted
+recheck calculated both assessor UUIDs from the fixture keys and confirmed
+them through AssessorPublisher at the original application revision
+`231f335532f1f545491a184148c7510ec023275d`. The scoped responses returned
+`assessor.isCertified: true` and `isQualified: false` for EMP-0003 on ASM-001
+and EMP-0004 on ASM-002. StudentPublisher confirmed both scheduled sessions
+and their enrolled counts.
+
+The PowerShell blocks ran against the baseline API and a fresh isolated
+MariaDB database. They returned 2 processed plus 1 failed, then 19 processed
+plus 1 failed, with `assessorNotQualified` on both failed rows. A one-row
+API retry for each case exercised the after-recovery checks and preserved
+the 2 and 19 earlier assignment IDs, revisions and event IDs. An independent
+review also replayed both command sequences against the recorded evidence.
+This documentation correction follows the original verification commit.
+The browser walkthrough results and timings above retain their original
+application revision and execution scope.
 
 ## Collaboration walkthrough
 

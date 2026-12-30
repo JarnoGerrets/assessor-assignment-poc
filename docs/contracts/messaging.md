@@ -152,6 +152,14 @@ data from the scoped API, including after reconnect, tab visibility changes
 and failed reads. Presence is process-local and is re-established on
 reconnect. See the [frontend guide](../frontend.md) for refresh behavior.
 
+An assessor whose last positive qualification has been revoked can still
+have a visible profile through the remaining domain relation. If no other
+change in the batch already refreshes assessor names, the API checks the
+unlinked IDs together via the scoped `/assessors/lookup` route. A visible
+profile triggers an `assessors` hint for that domain, or the `assessors`
+flag alongside any affected sessions. Details then reloads the history
+without changing the historical assignment or the audit trail.
+
 ## Verification
 
 [Event JSON tests](../../tests/AssessorAssignment.Tests/Contracts/EventJsonTests.cs)

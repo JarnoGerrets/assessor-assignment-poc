@@ -16,12 +16,16 @@ async function openDemo(page, origin, mode) {
     window.assignmentCalls = [];
     window.regressionApp = startApp({ loadPage: async scope => {
       const { client } = scope;
-      if (mode === 'search') {
-        return loadParticipants({ ...scope, client: { ...client, async assign(items) {
+      if (['search', 'replace', 'correct', 'terminate'].includes(mode)) {
+        const hold = action => async items => {
           window.assignmentCalls.push(structuredClone(items));
+          const result = await client[action](items);
           await new Promise(resolve => { window.completeAssignment = resolve; });
-          return client.assign(items);
-        } } });
+          return result;
+        };
+        return loadParticipants({ ...scope, client: { ...client,
+          assign: hold('assign'), replace: hold('replace'), terminate: hold('terminate'),
+        } });
       }
 
       // Give a second Demo participation the same student identity, as a resit.
@@ -76,6 +80,33 @@ const relationships = (page, selector) => page.evaluate(async ({ demo, selector 
     .map(row => [row.participationId, row.activeAssignment.assignmentId, row.revision]);
 }, { demo, selector });
 
+async function enterWithoutCommand(page, control, label) {
+  assert.ok(await control.evaluate(input => input === document.activeElement), label);
+  await page.keyboard.press('Enter');
+  const calls = await page.evaluate(() => assignmentCalls);
+  if (calls.length) {
+    await page.waitForFunction(() => window.completeAssignment);
+    const active = await relationships(page, null);
+    assert.fail(`${label}: Enter sent ${calls.length} command(s) for ${calls[0].length} rows, ${active.length} active assignments (initially 5)`);
+  }
+  assert.ok(await control.evaluate(input => input === document.activeElement), label);
+}
+
+async function confirmOnce(page, confirm, activation) {
+  if (activation === 'click') await confirm.click();
+  else await confirm.press(activation);
+  await page.waitForFunction(() => window.completeAssignment);
+  assert.ok(await confirm.isDisabled());
+  await page.keyboard.press('Enter');
+  const { x, y, width, height } = await confirm.boundingBox();
+  await page.mouse.click(x + width / 2, y + height / 2);
+  const sent = await page.evaluate(() => assignmentCalls);
+  assert.equal(sent.length, 1, 'one explicit command while submission is pending');
+  await page.evaluate(() => completeAssignment());
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  return sent[0];
+}
+
 async function searchAndConfirm({ page, origin, mark }) {
   mark('R01 DEMO-BULK, Enter in search, explicit confirmation');
   await openDemo(page, origin, 'search');
@@ -98,6 +129,12 @@ async function searchAndConfirm({ page, origin, mark }) {
   assert.equal(calls, 0, 'client.assign calls after Enter with only DEMO-008 visible');
   assert.equal(await dialog.isVisible(), true);
   assert.equal(await search.evaluate(input => input === document.activeElement), true);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await enterWithoutCommand(page, assessors.nth(3), 'S04 fourth assessor, only DEMO-008 visible');
+  assert.equal(await rows.count(), 1);
+  assert.equal(await assessors.nth(3).isChecked(), false);
+  assert.deepEqual(await relationships(page, null), before);
 
   await search.clear();
   await assessors.nth(1).check();
@@ -113,6 +150,9 @@ async function searchAndConfirm({ page, origin, mark }) {
   for (const student of ['DEMO-008', 'DEMO-018']) {
     await search.fill(student);
     assert.equal(await rows.count(), 1);
+    await enterWithoutCommand(page, search, 'S04 search after manual changes');
+    await assessors.first().focus();
+    await enterWithoutCommand(page, assessors.first(), 'S04 selected assessor after manual changes');
     const filtered = await snapshot(dialog);
     assert.deepEqual({ ...filtered, choices: manual.choices }, manual);
     if (student === 'DEMO-008') assert.deepEqual(filtered.choices, [other]);
@@ -125,19 +165,99 @@ async function searchAndConfirm({ page, origin, mark }) {
   assert.equal(await edited.inputValue(), other);
   await search.fill('DEMO-008');
   const confirm = dialog.getByRole('button', { name: '25 deelnemers toewijzen', exact: true });
-  await confirm.focus();
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.completeAssignment);
-  await page.keyboard.press('Enter');
-  const { x, y, width, height } = await confirm.boundingBox();
-  await page.mouse.click(x + width / 2, y + height / 2);
-  const sent = await page.evaluate(() => assignmentCalls);
-  assert.equal(sent.length, 1, 'one explicit command while submission is pending');
-  assert.deepEqual(sent[0].map(item => item.participationId).sort(), expected);
-  await page.evaluate(() => completeAssignment());
+  const sent = await confirmOnce(page, confirm, 'Enter');
+  assert.deepEqual(sent.map(item => item.participationId).sort(), expected);
   await page.getByRole('heading', { name: '25 van de 25 toewijzingen verwerkt' }).waitFor();
   assert.deepEqual(await relationships(page, before.map(([id]) => id)), before);
-  console.log('PASS R01: 0 commands after search Enter, 1 explicit 25-row command after repeated activation, 5 existing ID/revision pairs preserved');
+  console.log('PASS R01: 0 commands after search and checkbox Enter, 1 explicit 25-row command after repeated activation, 5 existing ID/revision pairs preserved');
+}
+
+async function changeAndConfirm({ page, origin, mark }, kind) {
+  mark(`Explicit group confirmation for ${kind}`);
+  await openDemo(page, origin, kind);
+  const before = await relationships(page, null);
+  const selected = before.slice(0, 2);
+  for (const [id] of selected) await page.locator(`tr[data-participation-id="${id}"] input`).check();
+  const terminate = kind === 'terminate';
+  const trigger = page.getByRole('button', { name: terminate ? 'Beëindigen' : 'Beoordelaar wijzigen', exact: true });
+  await trigger.click();
+  const dialog = page.getByRole('dialog');
+  if (terminate) await page.keyboard.press('Escape');
+  else await dialog.getByRole('button', { name: 'Annuleren' }).press('Enter');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.ok(await trigger.evaluate(button => button === document.activeElement));
+  await page.keyboard.press('Enter');
+  const confirm = dialog.locator('.primary');
+  const reason = dialog.getByRole('textbox', { name: 'Toelichting' });
+  const last = dialog.locator('.change-participations input').last();
+  const radio = dialog.locator(`input[value="${kind}"]`);
+  if (!terminate) {
+    await radio.check();
+    await dialog.getByRole('combobox').selectOption({ index: 1 });
+  }
+  await reason.fill('  ');
+  assert.ok(await confirm.isDisabled());
+  await reason.fill('Geldige reden');
+  await reason.press('End');
+  await reason.press('Enter');
+  await page.keyboard.type('Tweede regel');
+  assert.equal(await reason.inputValue(), 'Geldige reden\nTweede regel');
+  assert.ok(await confirm.isEnabled());
+  await page.keyboard.press('Shift+Tab');
+  if (!terminate) {
+    await page.keyboard.press('Shift+Tab');
+    await enterWithoutCommand(page, radio, `S05 ${kind} radio`);
+    await page.keyboard.press('Shift+Tab');
+  }
+  assert.ok(await last.isChecked());
+  await enterWithoutCommand(page, last, `${terminate ? 'S07' : 'S05'} ${kind} checked participation`);
+  assert.deepEqual(await relationships(page, null), before);
+  await page.keyboard.press('Space');
+  assert.equal(await last.isChecked(), false);
+  await page.keyboard.press('Space');
+  assert.equal(await last.isChecked(), true);
+  if (terminate) {
+    // A changed revision requires a deliberate review, even if the original snapshot then returns.
+    await dialog.evaluate(async (dialog, demo) => {
+      const roster = await regressionApp.client.getParticipations(demo);
+      const changed = structuredClone(roster);
+      changed.items.find(row => row.activeAssignment).revision++;
+      await dialog.refreshLive(changed);
+      await dialog.refreshLive(roster);
+    }, demo);
+    const review = dialog.locator('.review-change');
+    assert.ok(await confirm.isDisabled());
+    await review.press('Space');
+    assert.ok(await confirm.isEnabled());
+    await enterWithoutCommand(page, review, 'S07 reviewed revision');
+    await confirm.evaluate(button => button.form.requestSubmit());
+    assert.equal(await page.evaluate(() => assignmentCalls.length), 0, 'submission without a confirming button');
+    await reason.evaluate(field => field.setCustomValidity('Ongeldige toelichting'));
+    await confirm.click();
+    assert.equal(await page.evaluate(() => assignmentCalls.length), 0, 'native input constraints must still block confirmation');
+    await reason.evaluate(field => field.setCustomValidity(''));
+  } else {
+    await dialog.getByRole('combobox').selectOption({ index: 1 });
+  }
+  assert.ok(await confirm.isEnabled());
+  const activation = { terminate: 'Space', replace: 'click', correct: 'Enter' }[kind];
+  const sent = await confirmOnce(page, confirm, activation);
+  assert.deepEqual(sent.map(item => [item.participationId, item.expectedActiveAssignmentId, item.expectedRevision]), selected);
+  for (const item of sent) {
+    assert.equal(item.reason, 'Geldige reden\nTweede regel');
+    assert.equal(item.kind, terminate ? undefined : kind);
+  }
+  const after = await relationships(page, null);
+  assert.deepEqual(after.filter(([id]) => !selected.some(([target]) => target === id)), before.slice(2));
+  for (const [id, assignment, revision] of selected) {
+    const current = after.find(([key]) => key === id);
+    if (terminate) assert.equal(current, undefined);
+    else {
+      assert.notEqual(current[1], assignment);
+      assert.equal(current[2], revision + 1);
+    }
+  }
+  console.log(`PASS ${kind}: no implicit commands, cancellation and keyboard editing preserved, one explicit ${activation} for both selected rows`);
 }
 
 async function attempts({ page, origin, mark }, mode) {
@@ -212,16 +332,24 @@ async function attempts({ page, origin, mark }, mode) {
   const choice = dialog.getByRole('combobox', { name: /DEMO-006.*Herkansing/ });
   await choice.locator('option:nth-child(2)').waitFor({ state: 'attached' });
   await choice.selectOption({ index: 1 });
-  await dialog.getByRole('button', { name: 'Beoordelaar toewijzen' }).click();
+  await choice.press('Enter');
+  assert.equal(await page.evaluate(() => assignmentCalls.length), 1, 'Enter on recovery select must not send a retry');
+  await dialog.getByRole('button', { name: 'Beoordelaar toewijzen' }).press('Space');
   await page.getByRole('heading', { name: 'Beoordelaar succesvol toegewezen' }).waitFor();
   assert.match(await page.locator('.result-facts').innerText(), /Sam Bakker.*Herkansing/);
   assert.deepEqual(await page.evaluate(() => assignmentCalls[1].map(item => item.participationId)), [resit]);
+  assert.equal(await page.evaluate(() => assignmentCalls.length), 2);
   assert.deepEqual(await relationships(page, [first]), before);
   console.log('PASS R04: attempt labels and IDs preserved, reversed response, recovery only for failed resit, successful ID/revision preserved');
 }
 
 export async function assignmentConfirmationRegressions(filter) {
   if (!filter || filter === 'r01') await runPreview('assignment-r01', searchAndConfirm);
+  if (!filter || filter === 'changes') {
+    await runPreview('assignment-changes', async harness => {
+      for (const kind of ['terminate', 'replace', 'correct']) await changeAndConfirm(harness, kind);
+    });
+  }
   if (!filter || filter === 'r04') {
     await runPreview('assignment-r04', async harness => {
       await attempts(harness, 'mixed');

@@ -7,6 +7,7 @@ import { changeAvailability, openParticipationChange } from './change.js';
 import { element as node, errorState, loadingState } from './components.js';
 import { loadDetails } from './details.js';
 import { actionAvailability, renderParticipants } from './participant-roster.js';
+import { createParticipantSelection } from './participant-selection.js';
 
 export async function loadParticipants({ client, context, signal, requestRefresh, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
   // One owner for this route, including the return from details and results.
@@ -112,32 +113,49 @@ export async function loadParticipants({ client, context, signal, requestRefresh
     focus.focus();
     return screen;
   }
-  async function returnFromDetails(id) {
+  async function returnToParticipants(ids, focusId, pendingCommand) {
     const screen = currentScreen;
     const refresh = screen.refreshLive;
     const pending = returning = { screen, invalidated: false };
-    // Keep the back button and its error target alive until the list is current.
-    screen.refreshLive = () => { pending.invalidated = true; };
-    try { return await returnToParticipants(undefined, id, undefined, pending); }
+    // Keep the originating details/result screen and its error target until
+    // navigation succeeds. Hints during the read belong to the incoming list.
+    screen.returningToParticipants = true;
+    const reading = readParticipants(ids, focusId, pendingCommand, pending);
+    screen.refreshLive = options => {
+      pending.invalidated = true;
+      pending.consumePending = options?.consumePending;
+      // A retry is satisfied only when the replacement roster actually arrives.
+      return reading.then(Boolean, () => false);
+    };
+    try { return await reading; }
     finally {
       if (returning === pending) returning = null;
+      delete screen.returningToParticipants;
       screen.refreshLive = refresh;
-      if (pending.invalidated && !scope.signal.aborted) requestRefresh?.();
+      // The S08 initial transfer check may have fallen inside a failed return.
+      const resumeResults = currentScreen === screen && refresh && screen.matches('.processing-results');
+      if ((pending.invalidated || resumeResults) && !scope.signal.aborted) requestRefresh?.();
     }
   }
-  async function returnToParticipants(ids, focusId, pendingCommand, pending) {
+  async function readParticipants(ids, focusId, pendingCommand, pending) {
     const request = navigation;
     let response = await client.getParticipations(sessionId, {}, { signal });
     scope.assertCurrent();
     if (request !== navigation) return;
+    validate(response);
     // At most one catch-up before navigating. The live queue handles later changes.
     if (pending?.invalidated) {
       pending.invalidated = false;
-      response = await client.getParticipations(sessionId, {}, { signal });
+      pending.consumePending?.();
+      const current = await client.getParticipations(sessionId, {}, { signal });
       scope.assertCurrent();
       if (request !== navigation) return;
+      validate(current);
+      const selection = createParticipantSelection(response.items, new Set(ids ?? context.selections));
+      selection.refresh(current.items);
+      ids = selection.selected;
+      response = current;
     }
-    validate(response);
     const fresh = createRoster(response, ids, pendingCommand);
     if (currentScreen) show(fresh);
     else replace(fresh);
@@ -186,7 +204,7 @@ export async function loadParticipants({ client, context, signal, requestRefresh
     try {
       screen = await loadDetails({ client, context, sessionId, participationId, rosterDetails,
         onReplace: replaceDetails,
-        onBack: () => returnFromDetails(participationId),
+        onBack: () => returnToParticipants(undefined, participationId),
         onRetry: () => showDetails(participationId),
         onResult: (result, message, command) => scope.onResult(result, message, command, participationId),
       });
@@ -208,5 +226,5 @@ export async function loadParticipants({ client, context, signal, requestRefresh
         new Set(items.map(row => row.participationId?.toLowerCase())).size !== items.length ||
         items.some(row => !row.participationId || row.sessionId !== sessionId)) throw new Error('De deelnemerslijst heeft een ongeldig formaat.');
   }
-  return returnToParticipants(initialSelection, undefined, interrupted);
+  return readParticipants(initialSelection, undefined, interrupted);
 }

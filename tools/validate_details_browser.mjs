@@ -31,7 +31,7 @@ function fixtures({ users, roster, history, success, failure }) {
     return { status: 200, ok: true, text: async () => body };
   };
   const test = window.test = {
-    start: discovery.resolve, first, second, roster, history, reads: 0, posts: [],
+    start: discovery.resolve, first, second, roster, history, reads: 0, posts: [], listReads: 0, unavailable: 0,
     rename(name) { history.assignments[0].assessor.displayName = name; },
     transferFailed() {
       Object.assign(first.transfer, { status: 'failed', retryAllowed: true });
@@ -53,6 +53,11 @@ function fixtures({ users, roster, history, success, failure }) {
       return json(users);
     }
     if (path === `/api/sessions/${roster.session.sessionId}/participations`) {
+      test.listReads++;
+      if (test.unavailable > 0) {
+        test.unavailable--;
+        return { ...json({ message: 'Tijdelijk niet beschikbaar' }), status: 503, ok: false };
+      }
       const snapshot = json(roster);
       if (test.holdRoster) {
         const pending = test.holdRoster;
@@ -64,6 +69,7 @@ function fixtures({ users, roster, history, success, failure }) {
     }
     if (path.endsWith('/transfer')) return json(first.transfer);
     if (path.endsWith('/transfer/retry') && options.method === 'POST') {
+      test.retries = (test.retries ?? 0) + 1;
       const retry = Promise.withResolvers();
       test.finishRetry = retry.resolve;
       await retry.promise;
@@ -124,6 +130,142 @@ await runPreview('details', async ({ page, origin, mark }) => {
   }
   const position = () => page.evaluate(() => [scrollY, ...Array.from(document.querySelectorAll('details[open] .session-scroll'), el => el.scrollLeft)]);
   await page.setViewportSize({ width: 520, height: 400 });
+  const warning = page.locator('#live-warning');
+  const title = page.locator('#participation-title');
+  const requests = () => page.evaluate(() => test.listReads);
+  await open('F3');
+  await details();
+  await page.locator('.details-history summary').press('Enter');
+  const baseline = { audit: await audit.innerText(), current: await page.locator('.details-assessor').innerText() };
+  // The last qualification was revoked. A later name-only event has no candidate sessions.
+  await refresh('roster');
+  const beforeRename = await requests();
+  const beforeHistory = await reads();
+  await page.evaluate(() => test.rename('Ex-beoordelaar na intrekking'));
+  await refresh('assessors');
+  assert.equal(await reads(), beforeHistory + 1);
+  assert.equal(await requests(), beforeRename);
+  assert.match(await assignments.innerText(), /Ex-beoordelaar na intrekking/);
+  assert.equal(await audit.innerText(), baseline.audit);
+  assert.equal(await page.locator('.details-assessor').innerText(), baseline.current);
+  console.log('PASS F3 separate profile hint refreshes history only after revocation');
+
+  const retryAction = page.locator('.participation-details [data-action=retryTransfer]');
+  const offer = page.locator('dialog [type=submit]');
+  async function reviewRetry(name) {
+    await open('F6-' + name);
+    await details();
+    await page.evaluate(() => test.transferFailed());
+    await refresh('source');
+    await retryAction.press('Enter');
+    await page.keyboard.press('Tab');
+    await focused(offer);
+  }
+  await reviewRetry('profile');
+  await page.evaluate(() => { test.first.student.displayName = 'Gewijzigde student'; });
+  await refresh();
+  const summary = page.locator('dialog .transfer-review');
+  console.log('F6 profile', await summary.innerText(), await offer.isEnabled(),
+    await page.evaluate(() => document.activeElement.tagName));
+  assert.match(await summary.innerText(), /Gewijzigde student/);
+  assert.equal(await title.innerText(), 'Gewijzigde student');
+  assert.ok(await offer.isEnabled());
+  await focused(offer);
+  await page.keyboard.press('Escape');
+  await focused(retryAction);
+  await retryAction.press('Enter');
+  await offer.press('Enter');
+  await focused(page.locator('.transfer-notice'));
+  await page.keyboard.press('Enter');
+  await focused(page.locator('.transfer-notice'));
+  assert.equal(await page.evaluate(() => test.retries), 1);
+  await page.evaluate(() => test.finishRetry());
+  await focused(back);
+  assert.equal(await page.evaluate(() => test.retries), 1);
+  for (const change of ['revision', 'event', 'confirmed', 'retryAllowed']) {
+    await reviewRetry(change);
+    await page.evaluate(change => {
+      if (change === 'revision') test.first.revision++;
+      if (change === 'event') test.first.transfer.eventId = crypto.randomUUID();
+      if (change === 'confirmed') test.transferConfirmed();
+      if (change === 'retryAllowed') test.first.transfer.retryAllowed = false;
+    }, change);
+    await refresh();
+    assert.ok(await offer.isDisabled());
+    assert.match(await page.locator('dialog .assignment-dialog-status').innerText(), /Geen herstelbare/);
+    await focused(page.getByRole('button', { name: 'Annuleren' }));
+    await page.keyboard.press('Escape');
+    await offer.waitFor({ state: 'detached' });
+    await focused(back);
+    assert.equal(await page.evaluate(() => test.retries ?? 0), 0);
+  }
+  console.log('PASS F6 profile and focus, revision, event, confirmed and ineligible transfers');
+
+  for (const order of ['roster-first', 'history-first', 'in-flight']) {
+    await open('F2-' + order);
+    await details();
+    const before = await requests();
+    if (order === 'history-first') await refresh('assessors');
+    await page.evaluate(() => {
+      test.first.student.displayName = 'Nieuwe studentnaam';
+      test.unavailable = 1;
+    });
+    await refresh();
+    assert.match(await warning.innerText(), /Brongegevens/);
+    if (order !== 'history-first') {
+      await page.clock.runFor(250);
+      if (order === 'in-flight') await page.evaluate(() => test.delay());
+      await refresh('assessors');
+    }
+    const pendingWarning = await warning.innerText();
+    await page.clock.runFor(5000);
+    if (order === 'in-flight') await page.evaluate(() => test.release());
+    const actual = { reads: await requests() - before, pendingWarning, name: await title.innerText() };
+    console.log('F2 simulated', order, actual);
+    assert.equal(actual.reads, 2);
+    assert.match(pendingWarning, /Brongegevens/);
+    assert.equal(actual.name, 'Nieuwe studentnaam');
+    assert.ok(await warning.isHidden());
+  }
+
+  await open('F2-backoff');
+  await details();
+  const start = await requests();
+  await page.evaluate(() => { test.unavailable = 4; });
+  await refresh();
+  for (const [index, wait] of [1000, 2000, 5000].entries()) {
+    await refresh('assessors');
+    // Both the original read and the retry have a 160 ms coalescing delay.
+    await page.clock.runFor(wait - 400);
+    assert.equal(await requests() - start, index + 1);
+    await page.clock.runFor(310);
+    assert.equal(await requests() - start, index + 2);
+  }
+  await refresh('assessors');
+  await page.clock.runFor(60000);
+  assert.equal(await requests() - start, 4);
+  assert.match(await warning.innerText(), /Brongegevens/);
+  await refresh('reconnect');
+  assert.equal(await requests() - start, 5);
+  assert.ok(await warning.isHidden());
+  console.log('PASS F2 three bounded retries, no polling, reconnect');
+
+  for (const kind of ['source', 'reconnect', 'route']) {
+    await open('F2-' + kind);
+    await details();
+    const before = await requests();
+    await page.evaluate(() => { test.unavailable = 1; });
+    await refresh();
+    if (kind === 'route') {
+      await page.evaluate(() => { location.hash = '#toetsmomenten/invalid'; });
+      await page.waitForFunction(() => !document.querySelector('.participation-details'));
+    } else await refresh(kind);
+    await page.clock.runFor(6000);
+    assert.equal(await requests() - before, kind === 'route' ? 1 : 2);
+    assert.ok(await warning.isHidden());
+  }
+  console.log('PASS F2 successful full read and navigation cancel pending retries');
+
   await open('R08');
   await details();
   await page.keyboard.press('Shift+Tab');

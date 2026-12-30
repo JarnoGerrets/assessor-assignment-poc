@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { runPreview } from './browser_preview.mjs';
 import { assignmentConfirmationRegressions } from './assignment_confirmation_browser.mjs';
 
-const focused = process.argv[2]?.match(/^--(r01|r04)$/)?.[1];
+const focused = process.argv[2]?.match(/^--(r01|r04|changes)$/)?.[1];
 await assignmentConfirmationRegressions(focused);
 if (focused) process.exit(0);
 
@@ -102,10 +102,11 @@ await runPreview('assignment', async ({ cdp, output, origin, runtimeErrors, netw
       const select = document.querySelector('#assignment-assessor');
       select.selectedIndex = 1;
       select.dispatchEvent(new Event('change'));
-      const form = select.form;
-      if (form.querySelector('.primary').disabled) throw new Error('Expected a valid assignment before switching');
+      const confirm = select.closest('dialog').querySelector('.primary');
+      const form = confirm.form;
+      if (confirm.disabled) throw new Error('Expected a valid assignment before switching');
       ${transition};
-      form.dispatchEvent(new Event('submit', { cancelable: true }));
+      form.dispatchEvent(new SubmitEvent('submit', { cancelable: true, submitter: confirm }));
       return posts.length;
     })()`);
     assert.equal(sent, 0, 'old form cannot issue a command under a new context');

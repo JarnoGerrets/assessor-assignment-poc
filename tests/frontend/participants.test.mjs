@@ -84,6 +84,14 @@ test('select-all ignores withdrawn rows and preserves an individually selected t
   assert.deepEqual(refreshed.rows(), [], 'a withdrawn row without an active assignment is no longer selectable');
 });
 
+test('selection notices identify removed participations without retaining previous profile data', () => {
+  const [first, second, third] = baseline.items;
+  const selected = new Set([first.participationId, second.participationId, third.participationId]);
+  const current = [{ ...first, student: null, enrollmentStatus: 'withdrawn' }, third];
+  assert.deepEqual(createParticipantSelection(baseline.items, selected).refresh(current), [first.participationId, second.participationId]);
+  assert.deepEqual([...selected], [third.participationId]);
+});
+
 test('action availability rejects empty, mixed, withdrawn and server-denied selections', () => {
   for (const action of ['assign', 'replace', 'terminate', 'details']) assert.ok(actionAvailability([], action));
   assert.equal(actionAvailability([baseline.items[0], baseline.items[1]], 'assign'), '');

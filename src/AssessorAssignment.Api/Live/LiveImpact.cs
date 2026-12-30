@@ -68,9 +68,11 @@ public sealed class LiveImpact(IStudentSource students, IAssessorSource assessor
             }
         }
 
+        Guid[] unlinkedStaff = [];
         if (staff.Count > 0)
         {
             var links = await assessors.LookupAssessmentLinksAsync(domain, staff.ToArray(), ct);
+            unlinkedStaff = links.NotFound;
             affectsAssessors |= links.Items.Any();
             foreach (var id in links.Items.SelectMany(link => link.AssessmentIds))
                 keys.Add(new(SessionLinkKind.Assessment, id));
@@ -99,6 +101,11 @@ public sealed class LiveImpact(IStudentSource students, IAssessorSource assessor
         if (!local && !affectsAssessors && qualifications.Count > 0)
             affectsAssessors = (await students.GetAssessmentsAsync(domain, ct))
                 .Any(a => qualifications.Contains(a.AssessmentId));
+
+        // A negative qualification still makes the profile visible in history.
+        // Check the whole batch only if no other change already refreshes assessor names.
+        if (!affectsAssessors && unlinkedStaff.Length > 0)
+            affectsAssessors = (await assessors.LookupAssessorsAsync(domain, unlinkedStaff, ct)).Items.Any();
 
         if (sessions.Count == 0) return affectsAssessors ? new("assessors", []) : null;
         return new(!overview ? "roster" : local ? "assignment" : "source", sessions.ToArray(),

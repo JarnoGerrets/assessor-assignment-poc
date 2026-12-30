@@ -86,7 +86,7 @@ export function openAssignmentChange({ client, context, session, participations,
   const scope = context.capture();
   const terminating = kind === 'terminate';
   const title = terminating ? labels.terminate : 'Beoordelaar wijzigen';
-  const { dialog, form, fields: content, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
+  const { dialog, onConfirm, fields: content, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
     title, titleId: 'change-title', session, confirmText: title, destructive: terminating,
   });
   dialog.classList.add('change-dialog');
@@ -348,8 +348,7 @@ export function openAssignmentChange({ client, context, session, participations,
     }
   }
 
-  form.onsubmit = async event => {
-    event.preventDefault();
+  onConfirm(async () => {
     updateConfirm();
     if (!dialog.open || scope.signal.aborted || confirm.disabled) return;
     dialog.dataset.submitted = 'true';
@@ -401,7 +400,7 @@ export function openAssignmentChange({ client, context, session, participations,
         'De verwerking is afgerond. Het resultaat kan niet worden geopend. Open de pagina opnieuw om de actuele gegevens te controleren.' :
         `${message} Verversen mislukt. Herlaad de pagina om de actuele toestand te controleren.`;
     }
-  };
+  });
   document.body.append(dialog);
   dialog.showModal();
   cancel.focus();

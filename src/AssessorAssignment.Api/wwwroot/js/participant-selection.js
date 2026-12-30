@@ -58,7 +58,7 @@ export function createParticipantSelection(items, selected = new Set(), initialS
         if (!selectable(after) || (isEnrolled(before) && !isEnrolled(after)) ||
             (!before.activeAssignment && after.activeAssignment)) {
           selected.delete(id);
-          removed.push(before.student?.displayName || 'Deelnemer');
+          removed.push(id);
         }
       }
       items = current;

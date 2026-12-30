@@ -14,7 +14,7 @@ export function resultMessage(result) {
 export function openAssignment({ client, context, session, participation, onResult, trigger = document.activeElement }) {
   if (document.querySelector('dialog[open]')) return;
   const scope = context.capture();
-  const { dialog, form, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
+  const { dialog, onConfirm, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
     title: 'Beoordelaar toewijzen', titleId: 'assignment-title', session, confirmText: 'Beoordelaar toewijzen',
   });
   const label = document.createElement('label');
@@ -95,12 +95,10 @@ export function openAssignment({ client, context, session, participation, onResu
     if (busy || closed) return;
     dialog.updateSession(data.session);
     const current = data.items.find(row => row.participationId === participation.participationId);
-    if (current) {
-      displayed = current;
-      fields.querySelector('.assignment-person').replaceWith(assignmentPerson(displayed));
-      labelAssessor();
-    }
-    if (!current?.availableActions.includes('assign') || current.activeAssignment) {
+    displayed = current ?? {};
+    fields.querySelector('.assignment-person').replaceWith(assignmentPerson(displayed));
+    labelAssessor();
+    if (!current?.student || !current.availableActions?.includes('assign') || current.activeAssignment) {
       request?.abort();
       candidates = null;
       select.disabled = confirm.disabled = true;
@@ -111,8 +109,7 @@ export function openAssignment({ client, context, session, participation, onResu
     await loadCandidates();
   };
   loadCandidates();
-  form.onsubmit = async event => {
-    event.preventDefault();
+  onConfirm(async () => {
     if (!dialog.open || scope.signal.aborted) return;
     const candidate = candidates?.items.find(item => item.assessorId === select.value);
     if (busy || confirm.disabled || !candidate) return;
@@ -142,5 +139,5 @@ export function openAssignment({ client, context, session, participation, onResu
       cancel.disabled = false; cancel.textContent = 'Sluiten'; busy = false;
       // Confirmation stays locked until a successful authoritative page reload.
     }
-  };
+  });
 }

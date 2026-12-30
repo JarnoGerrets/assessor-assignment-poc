@@ -46,7 +46,7 @@ export function openBulkAssignment({ client, context, session, participations, s
   const original = participations.map(row => row.participationId);
   const count = participations.length;
   let showExisting = !snapshot.complete || snapshot.retained > 0;
-  const { dialog, form, content: scrollArea, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
+  const { dialog, onConfirm, content: scrollArea, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
     title: 'Beoordelaars toewijzen', titleId: 'bulk-assignment-title', session, inlineContext: true,
     confirmText: count === 1 ? '1 deelnemer toewijzen' : `${count} deelnemers toewijzen`,
   });
@@ -69,15 +69,8 @@ export function openBulkAssignment({ client, context, session, participations, s
   const { details, content: distributionContent } =
     disclosure('Verdeling bekijken en aanpassen', 'distribution', { className: 'bulk-details' });
   const tools = node('div', undefined, 'bulk-tools');
-  // Give search its own form so Enter cannot implicitly confirm the assignment.
-  const searchForm = node('form');
-  searchForm.id = 'bulk-distribution-search';
-  searchForm.hidden = true;
-  searchForm.onsubmit = event => event.preventDefault();
-  dialog.append(searchForm);
   const search = node('input');
   search.type = 'search';
-  search.setAttribute('form', searchForm.id);
   search.placeholder = 'Studentnummer of naam';
   search.setAttribute('aria-label', 'Zoek in individuele verdeling');
   tools.append(search);
@@ -299,6 +292,23 @@ export function openBulkAssignment({ client, context, session, participations, s
   dialog.refreshLive = refresh;
   refresh();
 
+  // An incomplete roster can prevent reloading candidates. Redact the old
+  // summary and distribution immediately, keeping manual choices for recovery.
+  function redactMissingProfiles(items, next) {
+    const current = new Map(items.map(row => [row.participationId, row]));
+    const visible = state.participations.map(({ participationId }) => current.get(participationId) ?? { participationId });
+    if (visible.every(row => row.student)) return;
+    const previous = fields.firstElementChild;
+    const summary = scopeSummary(visible, scopeKind, next);
+    summary.open = previous.open;
+    if (previous.contains(document.activeElement) || details.contains(document.activeElement)) cancel.focus({ preventScroll: true });
+    previous.replaceWith(summary);
+    details.open = false;
+    details.hidden = true;
+    participantBody.replaceChildren();
+    choices.clear();
+  }
+
   async function refresh(data) {
     if (submitted || signal.aborted) return;
     request?.abort();
@@ -311,6 +321,7 @@ export function openBulkAssignment({ client, context, session, participations, s
       if (nextSession.sessionId !== session.sessionId || (data && data.totalCount !== data.items.length))
         throw new Error('Ongeldige deelnemerslijst.');
       const next = data ? assignmentScope(nextSession, data.items, scope.user) : state.snapshot;
+      if (data) redactMissingProfiles(data.items, next);
       if (!next.complete) throw new Error(proposalLabels.unknownWorkload);
       const rows = remainingGroup(original, next, recoveryRevisions);
       const group = await client.getSessionCandidates(session.sessionId, 'assign', { signal: readSignal });
@@ -352,6 +363,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     renderAssessors();
     updateCounts();
     if (details.open) renderParticipants();
+    else participantBody.replaceChildren();
     const counter = counters.get(focusedAssessor);
     const target = choices.get(focusedChoice) ?? (counter && (
       focused.classList.contains('bulk-increase') ? counter.plus :
@@ -361,8 +373,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     if (!warnings.length) scrollArea.scrollTop = scrollTop;
   }
 
-  form.onsubmit = async event => {
-    event.preventDefault();
+  onConfirm(async () => {
     if (!dialog.open || signal.aborted || submitted || !ready || !reviewed() || confirm.disabled) return;
     const { participations, proposal, candidates, selected } = state;
     const items = assignmentItems(participations, proposal, candidates, selected, session.sessionId);
@@ -395,5 +406,5 @@ export function openBulkAssignment({ client, context, session, participations, s
       cancel.textContent = 'Sluiten';
       busy = false;
     }
-  };
+  });
 }

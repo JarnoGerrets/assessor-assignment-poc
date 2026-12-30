@@ -28,6 +28,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
   const tools = element('div', null, 'transfer-tools');
   const notice = element('span', null, 'transfer-notice');
   notice.setAttribute('role', 'status');
+  notice.tabIndex = -1;
   const select = button('Alle herstelbare selecteren', () => selectAll(true));
   const clear = button('Selectie wissen', () => selectAll(false));
   const count = element('span');
@@ -65,6 +66,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
 
   function draw(item) {
     const { kind, current, outcome, allowed } = item;
+    if (item.checkbox) item.checkbox.setAttribute('aria-label', 'Selecteer overdracht van ' + identity(item));
     const key = [kind, current?.lastUpdatedAt, allowed, outcome, busy].join('|');
     if (!item.cell || item.key === key) return;
     item.key = key;
@@ -105,8 +107,11 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     clear.disabled = retry.disabled = !selected;
     check.hidden = !client || busy || !items.some(item => item.kind === 'unavailable');
     panel.hidden = !summary.parentNode && tools.hidden && check.hidden && !notice.textContent;
-    if ((active === retry && (tools.hidden || retry.disabled)) || (active === check && check.hidden)) {
-      focusFallback?.focus({ preventScroll: true });
+    // A second Enter during submission must not activate Back and leave the result.
+    if (busy && active === retry) notice.focus({ preventScroll: true });
+    else if (!busy && (active === notice || (active === retry && (tools.hidden || retry.disabled)) ||
+        (active === check && check.hidden))) {
+      (active === notice && !tools.hidden && !retry.disabled ? retry : focusFallback)?.focus({ preventScroll: true });
     }
     review?.();
     if (!group) return;
@@ -130,21 +135,25 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     // Never reinstate a removed row in this confirmation, even after a second failure.
     let remaining = original;
     for (const item of original) item.selected = true;
-    const { dialog, fields, status, form, confirm, cancel } = assignmentDialog({
+    const { dialog, fields, status, onConfirm, confirm, cancel } = assignmentDialog({
       title: 'Overdracht opnieuw aanbieden?', titleId: 'transfer-title', session,
       confirmText: 'Opnieuw aanbieden', inlineContext: true,
     });
     fields.append(element('p', 'Alleen de bestaande registratie wordt opnieuw aan de toetsapplicatie aangeboden. De registratie blijft behouden. Er wordt geen nieuwe beoordelaar toegewezen.'));
     const list = element('ul', null, 'transfer-review');
     if (original.length > 6) list.tabIndex = 0;
-    const names = original.map(item => element('li', identity(item)));
+    const names = original.map(() => element('li'));
     list.append(...names);
     fields.append(list);
     review = () => {
       remaining = remaining.filter(item => item.allowed && item.selected);
       const total = remaining.length;
       const included = new Set(remaining);
-      original.forEach((item, index) => { names[index].hidden = !included.has(item); });
+      original.forEach((item, index) => {
+        names[index].hidden = !included.has(item);
+        names[index].textContent = included.has(item) ? identity(item) : '';
+      });
+      if (!total && document.activeElement === confirm) cancel.focus();
       confirm.disabled = !total;
       status.textContent = (total < original.length ? 'De selectie is gewijzigd. ' : '') +
         (total ? `${total} ${total === 1 ? 'overdracht' : 'overdrachten'} geselecteerd.` : 'Geen herstelbare overdrachten meer.');
@@ -160,15 +169,19 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
       signal.removeEventListener('abort', invalidate);
       review = null;
       dialog.remove();
+      if (!scope.signal.aborted && !group && document.activeElement === document.body) {
+        const back = screen.isConnected ? focusFallback : document.querySelector('.participation-details .back-button');
+        const target = screen.isConnected && !tools.hidden && !retry.disabled ? retry : back;
+        (busy && screen.isConnected ? notice : target)?.focus({ preventScroll: true });
+      }
     };
-    form.onsubmit = event => {
-      event.preventDefault();
+    onConfirm(() => {
       if (busy || !dialog.open || signal.aborted) return;
       const chosen = remaining;
       if (!chosen.length) return;
       dialog.close();
       run(chosen);
-    };
+    });
     document.body.append(dialog);
     dialog.showModal();
     cancel.focus();
@@ -210,7 +223,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     // A retry or a newer roster read can interrupt this one. Keep the profile
     // hint until a roster actually reaches the details screen.
     if (options?.refreshHistory) historyRequested = true;
-    if (busy || signal.aborted) return;
+    if (busy || signal.aborted) return false;
     clearTimeout(initialRead);
     reading?.abort();
     reading = new AbortController();
@@ -224,7 +237,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
       if (roster.session?.sessionId !== session.sessionId || roster.session.domain?.domainId !== scope.user.domain.domainId ||
           roster.items?.length !== roster.totalCount) throw new Error();
     } catch (error) {
-      if (requestSignal.aborted) return;
+      if (requestSignal.aborted) return false;
       if ([401, 403, 404].includes(error.status)) {
         observeRoster(items, { items: [] });
         items.forEach(draw);
@@ -233,7 +246,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
       throw error;
     }
     const dialog = document.querySelector('dialog[open]');
-    if (dialog?.dataset.submitted) return;
+    if (dialog?.dataset.submitted) return false;
     if (!check.hidden) notice.textContent = '';
     // Let a replacement capture focus before transfer controls can disappear.
     onRoster?.(roster, historyRequested ? { ...options, refreshHistory: true } : options);
@@ -253,7 +266,9 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     // Publication or feedback can precede the command response.
     if (!onRoster && client.mode === 'http') {
       // Let the first live read cover this gap when it arrives promptly.
-      initialRead = setTimeout(() => refresh().catch(showFailure), screen.liveDelay ?? 900);
+      initialRead = setTimeout(() => {
+        if (!screen.returningToParticipants) refresh().catch(showFailure);
+      }, screen.liveDelay ?? 900);
       signal.addEventListener('abort', () => clearTimeout(initialRead), { once: true });
     }
   }

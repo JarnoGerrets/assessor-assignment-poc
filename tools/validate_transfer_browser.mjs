@@ -2,6 +2,110 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { runPreview, waitForStable } from './browser_preview.mjs';
 
+async function retryAttempts(page, route) {
+  // Keep the example adapter's real assignments, history and retries. Only vary the
+  // visible profiles and response order at the client boundary.
+  const ids = await page.evaluate(async () => {
+    const { createContext } = await import('/js/context.js');
+    const { createClient, createExampleAdapter } = await import('/js/client.js');
+    const { loadParticipants } = await import('/js/participants.js');
+    const context = createContext('toetsmomenten');
+    const client = createClient({ context, adapter: createExampleAdapter({ feedback: 'Failure' }) });
+    context.switchUser((await client.getUsers()).items[0]);
+    const sid = document.querySelector('.participant-meta').dataset.sessionId;
+    context.navigate('toetsmomenten', sid);
+    const rows = (await client.getParticipations(sid)).items.filter(row => row.availableActions.includes('assign')).slice(0, 4);
+    const [first, resit, unknown, hidden] = rows;
+    const ids = rows.map(row => row.participationId);
+    window.retryCalls = [];
+    window.readAttempts = () => Promise.all(ids.map(async id => ({
+      history: await client.getParticipationHistory(id), transfer: await client.getTransfer(id),
+    })));
+    const fixture = { ...client,
+      async getParticipations(...args) {
+        const data = await client.getParticipations(...args);
+        for (const row of data.items) {
+          if (row.participationId === resit.participationId) {
+            Object.assign(row, { studentId: first.studentId, student: first.student, isResit: true });
+          }
+          if (row.participationId === unknown.participationId) delete row.isResit;
+          if (row.participationId === hidden.participationId && row.activeAssignment) row.student = null;
+        }
+        return data;
+      },
+      async assign(items) {
+        const result = await client.assign(items);
+        result.results.find(row => row.participationId === resit.participationId).student = first.student;
+        result.results.find(row => row.participationId === hidden.participationId).student = null;
+        result.results.reverse();
+        return result;
+      },
+      async retryTransfer(transfer, signal) {
+        window.retryCalls.push(transfer);
+        await new Promise(resolve => { window.finishRetry = resolve; });
+        return client.retryTransfer(transfer, signal);
+      },
+    };
+    document.querySelector('.participants').replaceWith(await loadParticipants({ client: fixture, context, rosterDetails: true }));
+    return ids;
+  });
+  const row = id => page.locator(`tr[data-participation-id="${id}"]`);
+  for (const id of ids) await row(id).getByRole('checkbox').check();
+  await page.click('[data-action=assign]');
+  await page.locator('.bulk-assessors input').first().check();
+  await page.getByRole('button', { name: '4 deelnemers toewijzen' }).click();
+  await page.waitForSelector('.transfer-summary');
+  if (route === 'S06') await page.click('.processing-results .back-button');
+  else await page.click('.result-disclosure summary');
+  const dialog = page.getByRole('dialog');
+  const expected = ['Sam Bakker · DEMO-006 · Eerste poging', 'Sam Bakker · DEMO-006 · Herkansing',
+    'Noor De Vries · DEMO-008', 'Studentgegevens ontbreken'];
+  const before = await page.evaluate(() => readAttempts());
+  for (const [index, id] of ids.entries()) {
+    if (route === 'S06') {
+      await row(id).getByRole('button').click();
+      const identity = await page.locator('.details-identity').ariaSnapshot();
+      if (index >= 2) assert.doesNotMatch(identity, /Eerste poging|Herkansing|DEMO-009|Ravi De Vries/);
+      else assert.match(identity, index ? /DEMO-006 · Herkansing/ : /DEMO-006 · Eerste poging/);
+    } else {
+      if (index === 3) {
+        assert.doesNotMatch(await row(id).ariaSnapshot(), /Eerste poging|Herkansing|DEMO-009|Ravi De Vries/);
+        assert.equal(await row(id).getByRole('checkbox').count(), 0);
+        continue;
+      }
+      const box = row(id).getByRole('checkbox', { name: 'Selecteer overdracht van ' + expected[index], exact: true });
+      await box.press('Enter');
+      assert.equal(await box.isChecked(), false);
+      await box.press('Space');
+    }
+    await page.locator('.transfer-tools button:last-child').press('Enter');
+    assert.deepEqual(await dialog.getByRole('listitem').allInnerTexts(), [expected[index]]);
+    assert.ok((await dialog.ariaSnapshot()).includes(expected[index]));
+    if (index >= 2) {
+      await page.keyboard.press('Escape');
+      if (route === 'S06') await page.click('.participation-details .back-button');
+      continue;
+    }
+    const confirm = dialog.getByRole('button', { name: 'Opnieuw aanbieden' });
+    await confirm.press(index ? 'Space' : 'Enter');
+    await page.waitForFunction(() => window.finishRetry);
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await page.evaluate(() => retryCalls), before.slice(0, index + 1).map(item => item.transfer));
+    await page.evaluate(() => { finishRetry(); delete window.finishRetry; });
+    const current = route === 'S06' ? page.locator('.participation-details') : row(id);
+    await current.getByText('Bevestigd', { exact: true }).waitFor();
+    const after = await page.evaluate(() => readAttempts());
+    assert.deepEqual(after.map(item => item.history), before.map(item => item.history));
+    assert.deepEqual(after.slice(index + 1), before.slice(index + 1));
+    assert.equal(after[index].transfer.revision, before[index].transfer.revision);
+    assert.equal(after[index].transfer.eventId, before[index].transfer.eventId);
+    assert.equal(after[index].transfer.status, 'confirmed');
+    if (route === 'S06') await page.click('.participation-details .back-button');
+  }
+  assert.equal(await page.evaluate(() => retryCalls.length), 2);
+  console.log('PASS', route, 'retry by participation, both attempts, reversed results, missing attempt, redacted student');
+}
+
 await runPreview('transfer', async ({ page, origin, output, mark }) => {
   const open = async feedback => {
     // Start each independent fixture with an empty preference, including after about:blank.
@@ -13,6 +117,12 @@ await runPreview('transfer', async ({ page, origin, output, mark }) => {
   const submit = 'dialog [type=submit]';
   const retry = '.transfer-tools button:last-child';
   const state = text => page.locator('.result-transfer .status-label').filter({ hasText: text }).first().waitFor();
+  for (const route of ['S06', 'S08']) {
+    mark(route + ' transfer attempts');
+    await page.goto('about:blank');
+    await open('Failure');
+    await retryAttempts(page, route);
+  }
   for (const [width, height] of [[1366, 768], [1536, 864], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     console.log('Viewport', width, height, 1);

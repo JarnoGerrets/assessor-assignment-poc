@@ -108,6 +108,18 @@ export function renderParticipants({ scope, state, response, sessionId, exampleT
   const notice = node('p', '', 'notice warning');
   notice.setAttribute('role', 'status');
   notice.hidden = true;
+  let removedIds = [];
+  function selectionNotice(ids) {
+    removedIds = ids;
+    notice.hidden = !ids.length;
+    if (notice.hidden) { notice.textContent = ''; return; }
+    const subject = ids.length === 1
+      ? (items.find(row => row.participationId === ids[0])?.student?.displayName || 'Een deelnemer') + ' is'
+      : ids.length + ' deelnemers zijn';
+    const message = subject +
+      ' uit de selectie gehaald vanwege een gewijzigde inschrijving of toewijzing. Controleer de resterende selectie.';
+    if (notice.textContent !== message) notice.textContent = message;
+  }
   container.append(notice);
   const form = node('form', undefined, 'session-filters'); form.setAttribute('aria-label', 'Deelnemers zoeken en filteren');
   const field = (label, input, id) => { input.id = id; const wrap = node('div', undefined, 'session-field');
@@ -134,7 +146,7 @@ export function renderParticipants({ scope, state, response, sessionId, exampleT
   const toolbar = node('div', undefined, 'participant-toolbar');
   const count = node('p'); count.setAttribute('role', 'status');
   const clear = node('button', 'Selectie wissen', 'clear-selection'); clear.type = 'button';
-  clear.onclick = () => { scope.assertCurrent(); notice.hidden = true; selection.clear(); render(); search.focus(); };
+  clear.onclick = () => { scope.assertCurrent(); selectionNotice([]); selection.clear(); render(); search.focus(); };
   const buttons = node('div', undefined, 'participant-actions');
   buttons.setAttribute('role', 'group'); buttons.setAttribute('aria-label', 'Acties voor geselecteerde deelnemers');
   const explanation = node('p', '', 'hint participant-action-hint'); explanation.id = 'participant-action-hint';
@@ -184,12 +196,13 @@ export function renderParticipants({ scope, state, response, sessionId, exampleT
       showDetails(id) { scope.assertCurrent(); return showDetails(id); },
       toggleVisible(checked) {
         scope.assertCurrent();
+        selectionNotice([]);
         selection.visible(rows, checked);
         render();
       },
       toggle(id, checked) {
         scope.assertCurrent();
-        notice.hidden = true;
+        selectionNotice([]);
         selection.toggle(id, checked);
         render();
       },
@@ -217,12 +230,8 @@ export function renderParticipants({ scope, state, response, sessionId, exampleT
     }
     preserveView(container, () => {
       const removed = selection.refresh(data.items);
-      if (removed.length) {
-        notice.textContent = (removed.length === 1 ? removed[0] + ' is' : removed.length + ' deelnemers zijn') +
-          ' uit de selectie gehaald vanwege een gewijzigde inschrijving of toewijzing. Controleer de resterende selectie.';
-        notice.hidden = false;
-      }
       ({ session, items, demoReferenceDate } = data);
+      selectionNotice(removed.length ? removed : removedIds);
       snapshot = assignmentScope(session, items, scope.user);
       container.querySelector('.participant-meta').replaceWith(summary());
       if (interrupted) container.querySelector('.bulk-interrupted').replaceWith(interruptedPanel());

@@ -71,11 +71,17 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
   let requested;
   const currentView = target => target && target.view === view() && target.session === sessionId()
     && target.dashboard === dashboard();
+  function resetView() {
+    queue.reset();
+    clearTimeout(readRetry);
+    requested = undefined;
+    failures = 0;
+    failure = '';
+    display();
+  }
   function request(minInterval = 0, refreshHistory = true, historyOnly = false) {
     if (!currentView(requested)) {
-      queue.reset();
-      clearTimeout(readRetry);
-      failures = 0;
+      resetView();
       requested = { view: view(), session: sessionId(), dashboard: dashboard(), refreshHistory: false, roster: false };
     }
     // A transfer hint must not overwrite a queued profile change or reconnect.
@@ -83,28 +89,47 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     requested.roster ||= !historyOnly;
     queue.request(minInterval);
   }
+  function retryRead(target) {
+    if (failures < 3)
+      readRetry = setTimeout(() => { if (currentView(target)) request(); }, backoff(failures++));
+  }
   const queue = refreshQueue(async () => {
     const target = requested;
     if (!currentView(target)) return;
-    clearTimeout(readRetry);
     const current = generation;
-    const options = { refreshHistory: target.refreshHistory, historyOnly: !target.roster };
+    const options = {
+      refreshHistory: target.refreshHistory, historyOnly: !target.roster,
+      // A catch-up started inside this read covers hints already queued for
+      // the same view. Anything arriving after it starts still gets a turn.
+      consumePending() {
+        if (signal.aborted || current !== generation || target !== requested || !currentView(target)) return;
+        target.refreshHistory = target.roster = false;
+        queue.reset();
+      },
+    };
     target.refreshHistory = target.roster = false;
-    try { await read(request, options); }
+    // History has its own error UI. It cannot satisfy a failed roster read,
+    // consume its back-off timer or clear its warning.
+    if (!options.historyOnly) clearTimeout(readRetry);
+    let applied;
+    try { applied = await read(request, options); }
     catch (error) {
       if (current === generation && currentView(target)) throw error;
       return;
     }
-    if (current !== generation || !currentView(target)) return;
+    if (options.historyOnly || current !== generation || !currentView(target) || signal.aborted) return;
+    if (applied === false) {
+      // A write in progress or an interrupted read is not a successful retry.
+      if (failures) retryRead(target);
+      return;
+    }
     failures = 0;
     failure = '';
     if (connected) warning = '';
     display();
   }, error => {
     // A reconnected API may precede its sources. Retry transient failures only, never poll.
-    const target = requested;
-    if (failures < 3 && (!error.status || error.status >= 500))
-      readRetry = setTimeout(() => { if (currentView(target)) request(); }, backoff(failures++));
+    if (!error.status || error.status >= 500) retryRead(requested);
     // The assessor page replaces the table with its own accessible error and retry.
     failure = assessors() ? '' : [502, 503, 504].includes(error.status)
       ? 'Brongegevens tijdelijk niet beschikbaar. De getoonde gegevens kunnen verouderd zijn.'
@@ -175,6 +200,7 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
 
   return {
     request,
+    resetView,
     dispose() {
       events.abort();
       clearTimeout(retry);

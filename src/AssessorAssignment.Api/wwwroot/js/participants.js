@@ -101,7 +101,7 @@ export function reconcileSelection(previous, current, selected) {
   return removed;
 }
 
-export async function loadParticipants({ client, context, signal, requestRefresh, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
+export async function loadParticipants({ client, context, signal, requestRefresh, rosterApplied, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
   // One owner for this route, including the return from details and results.
   // Only session facts and filter values cross roster renders.
   let currentScreen;
@@ -259,6 +259,7 @@ export async function loadParticipants({ client, context, signal, requestRefresh
       initialSelection: ids, interrupted: pendingCommand });
     if (currentScreen) show(fresh);
     else replace(fresh);
+    if (pending) rosterApplied?.();
     if (focusId) {
       const row = [...fresh.querySelectorAll('tbody tr')].find(row => row.dataset.participationId === focusId);
       (row?.querySelector('button') ?? fresh.querySelector('#participant-issues')).focus();

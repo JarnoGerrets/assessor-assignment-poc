@@ -172,6 +172,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
         renderScope.assertCurrent();
       }
       const content = await context.load(scope => loadPage({ ...scope, client, context, requestRefresh: live?.request,
+        rosterApplied: live?.rosterApplied,
         rosterDetails: !adapter && client.mode === 'http', exampleTools: parameters.get('tools') === 's08' }));
       if (disposed) return;
       renderScope.assertCurrent();

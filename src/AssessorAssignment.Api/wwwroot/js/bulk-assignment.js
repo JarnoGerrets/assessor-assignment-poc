@@ -137,7 +137,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     else if (missing === 1) progress.textContent = `1 van ${count} deelnemers heeft nog geen beoordelaar.`;
     else if (missing) progress.textContent = `${missing} van ${count} deelnemers hebben nog geen beoordelaar.`;
     else progress.textContent = 'Controleer de gegevens van de voorgestelde verdeling.';
-    details.hidden = !selected.size && !reviewRequired;
+    details.hidden = details.inert || (!selected.size && !reviewRequired);
     if (details.hidden) details.open = false;
     reset.hidden = reset.disabled = !manual.size && !quantities.size;
     confirm.disabled = submitted || !ready || !reviewed() || !valid;
@@ -327,7 +327,10 @@ export function openBulkAssignment({ client, context, session, participations, s
     const previous = fields.firstElementChild;
     const summary = scopeSummary(visible, scopeKind, next);
     summary.open = previous.open;
-    if (previous.contains(document.activeElement) || details.contains(document.activeElement)) cancel.focus({ preventScroll: true });
+    if ([previous, controls, details].some(part => part.contains(document.activeElement))) cancel.focus();
+    // A delayed candidate response must not let an old proposal redraw hidden names.
+    controls.disabled = details.inert = true;
+    participations = participations.map((row, i) => visible[i].student ? row : { ...row, student: null });
     previous.replaceWith(summary);
     details.open = false;
     details.hidden = true;

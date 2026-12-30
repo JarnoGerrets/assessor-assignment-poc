@@ -37,6 +37,10 @@ function fixtures(sessionId) {
       }
       return { status: 200, ok: true, text: async () => body };
     }
+    if (test.delayCandidates && path.startsWith('/api/sessions/' + sessionId + '/candidates?')) {
+      await new Promise(resolve => { test.releaseCandidates = resolve; });
+      return Response.json({ message: 'Tijdelijke fout' }, { status: 503 });
+    }
     if (path === '/api/assignments') {
       test.posts++;
       const command = JSON.parse(options.body);
@@ -62,6 +66,39 @@ export async function validateLiveNavigation({ page, origin, mark }, extendDemo)
   await selectionNotices(page, open);
   await selectionDialogs(page, open);
   await selectionFocus(page, open);
+  await open('F7-delayed-candidates');
+  await page.locator('#assign-remaining').press('Enter');
+  const choices = page.locator('.bulk-assessors input');
+  await choices.first().press('Space');
+  const distribution = page.locator('.bulk-details summary');
+  await distribution.press('Enter');
+  const dialog = page.locator('dialog[open]');
+  assert.match(await dialog.textContent(), /DEMO-006/);
+  await page.evaluate(() => {
+    test.list.items.splice(5, 1);
+    test.list.totalCount--;
+    test.list.session.enrolledParticipantCount--;
+    test.list.session.missingAssignmentCount--;
+    test.delayCandidates = true;
+    test.hint();
+  });
+  await page.clock.runFor(250);
+  assert.ok(await page.evaluate(() => !!test.releaseCandidates));
+  if (await choices.nth(1).isEnabled()) await choices.nth(1).press('Space');
+  if (await distribution.isVisible()) {
+    await distribution.press('Enter');
+    await page.locator('.bulk-participants select').first().waitFor();
+  }
+  assert.doesNotMatch(await dialog.textContent(), /Sam Bakker|DEMO-006/);
+  assert.doesNotMatch(await dialog.ariaSnapshot(), /Sam Bakker|DEMO-006/);
+  assert.ok(await choices.nth(1).isDisabled());
+  await page.evaluate(() => test.releaseCandidates());
+  await page.clock.runFor(250);
+  assert.doesNotMatch(await dialog.textContent(), /Sam Bakker|DEMO-006/);
+  assert.ok(await dialog.locator('[type=submit]').isDisabled());
+  await page.keyboard.press('Escape');
+  console.log('PASS F7 removed participant stays redacted during a slow and failed candidate read');
+
   await resultReturns(page, open, extendDemo);
 }
 
@@ -191,6 +228,14 @@ async function resultReturns(page, open, extendDemo) {
   await list.first().waitFor();
   assert.equal(await reads(), failed + 3);
   console.log('PASS F4 failed return resumes transfer check, next return succeeds');
+
+  const fast = await begin('F4-prior-503-fast', { retry: true });
+  await page.evaluate(() => test.release());
+  await list.first().waitFor();
+  const cleared = await page.locator('#live-warning').isHidden();
+  await page.clock.runFor(5000);
+  assert.deepEqual({ cleared, reads: await reads() - fast }, { cleared: true, reads: 1 });
+  console.log('PASS F2 fast return satisfies a 503 without discarding later hints');
 
   const retry = await begin('F4-prior-503', { retry: true });
   await page.clock.runFor(1250);

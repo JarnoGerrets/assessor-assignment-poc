@@ -1,4 +1,4 @@
-// LIVE_PRESENCE=1 node tools/validate_live_browser.mjs. See docs/demo/presence.md.
+// LIVE_PRESENCE=1 node tools/validate_live_browser.mjs. See docs/demo/README.md.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';

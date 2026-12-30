@@ -9,7 +9,7 @@ import { loadDetails } from './details.js';
 import { actionAvailability, renderParticipants } from './participant-roster.js';
 import { createParticipantSelection } from './participant-selection.js';
 
-export async function loadParticipants({ client, context, signal, requestRefresh, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
+export async function loadParticipants({ client, context, signal, requestRefresh, rosterApplied, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
   // One owner for this route, including the return from details and results.
   // Only session facts and filter values cross roster renders.
   let currentScreen;
@@ -145,12 +145,19 @@ export async function loadParticipants({ client, context, signal, requestRefresh
     validate(response);
     // At most one catch-up before navigating. The live queue handles later changes.
     if (pending?.invalidated) {
-      pending.invalidated = false;
       pending.consumePending?.();
-      const current = await client.getParticipations(sessionId, {}, { signal });
-      scope.assertCurrent();
-      if (request !== navigation) return;
-      validate(current);
+      pending.invalidated = false;
+      let current;
+      try {
+        current = await client.getParticipations(sessionId, {}, { signal });
+        scope.assertCurrent();
+        if (request !== navigation) return;
+        validate(current);
+      } catch (error) {
+        // The original screen still needs the hint consumed by this failed read.
+        pending.invalidated = true;
+        throw error;
+      }
       const selection = createParticipantSelection(response.items, new Set(ids ?? context.selections));
       selection.refresh(current.items);
       ids = selection.selected;
@@ -159,6 +166,7 @@ export async function loadParticipants({ client, context, signal, requestRefresh
     const fresh = createRoster(response, ids, pendingCommand);
     if (currentScreen) show(fresh);
     else replace(fresh);
+    if (pending) rosterApplied?.();
     if (focusId) {
       const row = [...fresh.querySelectorAll('tbody tr')].find(row => row.dataset.participationId === focusId);
       (row?.querySelector('button') ?? fresh.querySelector('#participant-issues')).focus();

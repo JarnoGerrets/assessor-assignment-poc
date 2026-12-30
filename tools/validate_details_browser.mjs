@@ -179,8 +179,15 @@ await runPreview('details', async ({ page, origin, mark }) => {
   await page.keyboard.press('Enter');
   await focused(page.locator('.transfer-notice'));
   assert.equal(await page.evaluate(() => test.retries), 1);
+  async function visibleBack() {
+    await focused(back);
+    assert.ok(await back.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= innerHeight;
+    }), 'back button must be visible when focus returns');
+  }
   await page.evaluate(() => test.finishRetry());
-  await focused(back);
+  await visibleBack();
   assert.equal(await page.evaluate(() => test.retries), 1);
   for (const change of ['revision', 'event', 'confirmed', 'retryAllowed']) {
     await reviewRetry(change);
@@ -196,7 +203,7 @@ await runPreview('details', async ({ page, origin, mark }) => {
     await focused(page.getByRole('button', { name: 'Annuleren' }));
     await page.keyboard.press('Escape');
     await offer.waitFor({ state: 'detached' });
-    await focused(back);
+    await visibleBack();
     assert.equal(await page.evaluate(() => test.retries ?? 0), 0);
   }
   console.log('PASS F6 profile and focus, revision, event, confirmed and ineligible transfers');

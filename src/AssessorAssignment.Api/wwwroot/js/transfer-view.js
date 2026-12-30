@@ -111,7 +111,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     if (busy && active === retry) notice.focus({ preventScroll: true });
     else if (!busy && (active === notice || (active === retry && (tools.hidden || retry.disabled)) ||
         (active === check && check.hidden))) {
-      (active === notice && !tools.hidden && !retry.disabled ? retry : focusFallback)?.focus({ preventScroll: true });
+      (active === notice && !tools.hidden && !retry.disabled ? retry : focusFallback)?.focus();
     }
     review?.();
     if (!group) return;
@@ -169,10 +169,10 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
       signal.removeEventListener('abort', invalidate);
       review = null;
       dialog.remove();
-      if (!scope.signal.aborted && !group && document.activeElement === document.body) {
+      if (!scope.signal.aborted && document.activeElement === document.body) {
         const back = screen.isConnected ? focusFallback : document.querySelector('.participation-details .back-button');
         const target = screen.isConnected && !tools.hidden && !retry.disabled ? retry : back;
-        (busy && screen.isConnected ? notice : target)?.focus({ preventScroll: true });
+        (busy && screen.isConnected ? notice : target)?.focus();
       }
     };
     onConfirm(() => {

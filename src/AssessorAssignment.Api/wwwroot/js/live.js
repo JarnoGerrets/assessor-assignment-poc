@@ -93,6 +93,15 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     if (failures < 3)
       readRetry = setTimeout(() => { if (currentView(target)) request(); }, backoff(failures++));
   }
+  // A successful navigation can satisfy the same retry as a live read.
+  // Leave the queue intact for hints that arrived while navigation was pending.
+  function rosterApplied() {
+    clearTimeout(readRetry);
+    failures = 0;
+    failure = '';
+    if (connected) warning = '';
+    display();
+  }
   const queue = refreshQueue(async () => {
     const target = requested;
     if (!currentView(target)) return;
@@ -123,10 +132,7 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
       if (failures) retryRead(target);
       return;
     }
-    failures = 0;
-    failure = '';
-    if (connected) warning = '';
-    display();
+    rosterApplied();
   }, error => {
     // A reconnected API may precede its sources. Retry transient failures only, never poll.
     if (!error.status || error.status >= 500) retryRead(requested);
@@ -200,6 +206,7 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
 
   return {
     request,
+    rosterApplied,
     resetView,
     dispose() {
       events.abort();

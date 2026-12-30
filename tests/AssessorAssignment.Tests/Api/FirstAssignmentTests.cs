@@ -13,7 +13,7 @@ namespace AssessorAssignment.Tests.Api;
 
 public sealed class FirstAssignmentTests(SourceHosts hosts) : IClassFixture<SourceHosts>
 {
-    // Same resit and demo users as docs/demo/first-run.md.
+    // Same resit and demo users as docs/demo/README.md.
     private static readonly Guid SessionId = Guid.Parse("a84bdec6-4d71-0327-872f-1dfbfdd0fe4e");
     private static readonly string Participants = $"/api/sessions/{SessionId}/participations";
 

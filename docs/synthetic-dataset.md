@@ -2,7 +2,10 @@
 
 ## Purpose
 
-SimulationData provides deterministic synthetic source data for mock applications and automated tests. The central application must receive source data through the service bus rather than reference this library.
+`SimulationData` provides reproducible fictional source records for the two
+source applications and automated tests. The central API reads current data
+over HTTP. In full integration mode, source events prompt affected assignments
+to be checked again against those HTTP sources. See the [source contracts](contracts/source-apis.md).
 
 | Entity | Quantity |
 |---|---:|
@@ -24,8 +27,18 @@ SimulationData provides deterministic synthetic source data for mock application
 - Qualified and unqualified assessor/assessment pairs, independently of certification.
 - 40 eligible and 35 ineligible assessor/assessment combinations under the simulated flags.
 
-Identifiers are deterministic using SHA-256-based hashing. Qualification relationships use the assessor/assessment pair as their key. The fixture uses fixed dates and synthetic groupings for generation only; these are not student ownership rules or validated production volumes.
+Identifiers are deterministic. Qualification relationships use the assessor
+and assessment pair as their key. The generator's fixed dates and groupings
+support repeatable demonstrations. See [local setup](setup.md) for the reference
+date used by the dashboard and assessment session filters.
 
-The external source supplies certification and current qualification flags. Expiration dates are not simulated separately. [Targeted source mutations](demo/mutations.md) change only a running source. The central demo directory supplies simulated users. Cancellation has no automatic termination policy.
+The assessor source supplies certification and qualification flags. The
+simulation represents their current validity through those flags. A
+[targeted source mutation](demo/README.md) changes the running source's
+in-memory data. The central demo directory supplies the fictional identities.
+See the [business rules](business-rules.md) for the effects of domain scope,
+source changes and session status on assignments.
 
-Automated tests validate fixture quantities, identifiers, relationships, mixed sessions, cross-domain participation and qualification scenarios. They do not validate the central application's business logic.
+Dataset tests check counts, identifiers, relationships, mixed sessions,
+cross-domain participations and qualifications. The [testing guide](testing.md)
+describes the separate assignment and integration suites.

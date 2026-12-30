@@ -1,4 +1,4 @@
-// LIVE_ASSESSORS=1 node tools/validate_live_browser.mjs (fresh broker, see docs/demo/assessors.md).
+// LIVE_ASSESSORS=1 node tools/validate_live_browser.mjs (fresh broker, see docs/demo/README.md).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';

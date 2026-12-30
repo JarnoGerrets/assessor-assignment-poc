@@ -1,6 +1,10 @@
 # Service Bus hosting
 
-The central API, both publishers and the assessment consumer use the same authentication selection. Settings are read at startup. Inject secrets through the host's supported secret provider or environment mechanism. Hosted Azure deployments can use a managed identity without injecting SAS credentials.
+The central API, both publishers and AssessmentConsumer use the
+[shared Service Bus configuration](../src/AssessorAssignment.ServiceBus/ServiceBusConnection.cs).
+Each host reads its settings at startup. Inject any SAS secrets through the
+host's secret provider or environment mechanism. On compatible Azure hosts,
+configure a managed identity and its topic or subscription access.
 
 | Mode | Runtime settings | Components |
 | --- | --- | --- |
@@ -9,11 +13,22 @@ The central API, both publishers and the assessment consumer use the same authen
 | SAS | Set `SERVICE_BUS_CONNECTION_STRING`. The local emulator connection string includes `UseDevelopmentEmulator=true`. | Full chain and one-shot publishing |
 | Managed identity | Set `ServiceBus__FullyQualifiedNamespace` to the namespace DNS name, such as `assessor-poc-example.servicebus.windows.net`. Optionally set `ServiceBus__ManagedIdentityClientId` to the user-assigned identity's client ID GUID. An omitted or blank client ID selects the system-assigned identity. | Full chain and one-shot publishing |
 
-Set exactly one of the connection string or managed identity namespace. A standalone client ID, a namespace containing a scheme, port or path, a malformed connection string, or a conflicting combination fails with a configuration error. The consumer and one-shot publishers require messaging. The API and consumer need access to multiple entities, so use a namespace-level connection string when running them in SAS mode. Each publisher also accepts an entity-scoped connection string for its own topic. The SDK uses `ManagedIdentityCredential` in managed identity mode.
+For full integration, choose one of the connection string or managed identity
+namespace. A standalone client ID, a namespace containing a scheme, port or
+path, a malformed connection string, or a conflicting combination fails with a
+configuration error. The API and consumer use multiple entities, so provide a
+namespace-level connection string in SAS mode. Each publisher also accepts an
+entity-scoped connection string for its own topic. Managed identity mode uses
+`ManagedIdentityCredential`. The [hosting configuration](hosting.md#runtime-configuration)
+lists the separate Compose overrides for per-component identity client IDs.
 
 ## Topology
 
-`infrastructure/servicebus/topology.bicep` targets a named, existing Standard or Premium namespace in the supplied resource group. It declares the four topic and subscription pairs. The namespace, identities, network access and role assignments are supplied separately.
+The [Bicep template](../infrastructure/servicebus/topology.bicep) targets a
+named, existing Standard or Premium namespace in the supplied resource group.
+It declares the four topic and subscription pairs. Provision the namespace,
+identities, network access and role assignments separately. Use the
+[local broker guide](service-bus-setup.md) for emulator verification.
 
 | Topic | Subscription | Sender | Receiver |
 | --- | --- | --- | --- |
@@ -22,9 +37,18 @@ Set exactly one of the connection string or managed identity namespace. A standa
 | `assignment-events` | `assessment-consumer` | Central API | AssessmentConsumer |
 | `assignment-feedback` | `assignment-service` | AssessmentConsumer | Central API |
 
-The topics and subscriptions use a one-hour default TTL. Subscriptions use a one-minute peek lock, allow five delivery attempts and have sessions disabled. Broker duplicate detection is disabled, which preserves the application's existing event identity, revision and outbox handling.
+The Azure topics and subscriptions use a one-hour default TTL, a one-minute
+subscription peek lock and five delivery attempts. Sessions and broker
+duplicate detection are disabled. The [emulator configuration](../infrastructure/servicebus/Config.json)
+sets the equivalent topic TTL and subscription delivery settings. See
+[messaging](contracts/messaging.md) for application-level identity, revision
+and duplicate handling.
 
-Handlers explicitly dead-letter invalid or unsupported events where their listener defines that disposition. A message that exceeds its delivery count is moved to the subscription's dead-letter queue. Azure expiry dead-lettering is explicitly off, which matches the emulator configuration's omitted expiry setting and avoids retaining every expired demonstration message. Expired messages are discarded by the broker. Keep policy changes aligned across environments if expired messages later need to be retained. Inspect and settle dead-lettered messages as a separate operational action after correcting the source problem. [Azure Service Bus dead-letter queues](https://learn.microsoft.com/azure/service-bus-messaging/service-bus-dead-letter-queues)
+The subscriptions dead-letter messages after the delivery limit. Azure expiry
+dead-lettering is disabled, which matches the emulator configuration's
+omitted expiry option. Inspect dead-lettered messages separately and agree a
+replay or settlement procedure after correcting the problem.
+[Azure Service Bus dead-letter queues](https://learn.microsoft.com/azure/service-bus-messaging/service-bus-dead-letter-queues)
 
 Validate the template and example parameters locally using the Bicep CLI:
 
@@ -47,4 +71,9 @@ Attach an identity to each hosted component and grant data roles at the narrowes
 
 The subscription resource scope is `<namespace-resource-id>/topics/<topic>/subscriptions/<subscription>`. The Azure CLI can assign roles at subscription resource scope. The API also uses its existing feedback subscription receive permission for its non-consuming broker health probe. [Microsoft Learn on Service Bus roles and scopes](https://learn.microsoft.com/azure/service-bus-messaging/service-bus-managed-service-identity)
 
-The local emulator tests exercise the SAS client, topic/subscription behavior and application recovery. Resource-side authorization and Managed Identity token exchange require the chosen Azure hosting and namespace. Verify identity attachment, token acquisition, per-entity role propagation, DNS and AMQP network access, and a real end-to-end publish/consume cycle in Windesheim's isolated environment when available.
+The local emulator tests exercise the emulator SAS client, topic and
+subscription behavior, and application recovery. Verify identity attachment,
+token acquisition, per-entity role propagation, DNS and AMQP network access,
+and an end-to-end publish and consume cycle on the chosen Windesheim
+infrastructure when available. Record results with the deployed release
+revision and the actual resource scope.

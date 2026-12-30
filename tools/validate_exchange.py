@@ -1,4 +1,4 @@
-"""Run D06 twice on an isolated broker. See docs/demo/exchange.md."""
+"""Run D06 twice on an isolated broker. See docs/demo/README.md."""
 import json
 import os
 import subprocess

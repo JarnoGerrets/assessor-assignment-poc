@@ -1,0 +1,162 @@
+# Testing
+
+Run commands from the repository root. Start with the check that matches the
+behavior under review. The [evidence index](evidence/README.md) records
+historical results and the [POC-45 validation](evidence/poc-45-validation.md)
+records the checks performed against the integrated application baseline.
+
+## What each suite verifies
+
+| Suite | Coverage and dependencies |
+| --- | --- |
+| .NET domain and contract tests | Assignment and eligibility rules, typed HTTP fixtures, event serialization and simulation data. |
+| .NET API, persistence and integration tests | Domain scope, source clients, assessment and assessor views, write conflicts, assignment history, audit, revision, outbox, feedback, hosting and presence. Database tests use real MariaDB, with controlled source or broker actions where called for. |
+| Live HTTP lifecycle | Starts the real central API and both HTTP source hosts. Verifies assignment commands, bulk decisions, domain scope, persisted records and absence of local source tables. Supports a dedicated database restart. |
+| Fixture validator and Node tests | Validates the executable HTTP catalogue and tests the browser modules without starting the application or a browser. |
+| Chromium preview | Four frontend, assignment, results and transfer suites plus negative controls. Exercises the example adapter and controlled HTTP responses, layout and interaction. |
+| Isolated live broker and browser | Runs source mutation, message publication, real consumer feedback, recovery, SignalR and selected UI scenarios against the Service Bus Emulator. |
+| Deployment regressions and rehearsal | Local preflight and cleanup regressions check the tooling. A separate Compose rehearsal exercises real containers, migration, TLS proxying, broker, persistence and smoke. |
+
+### Build, .NET tests and live HTTP
+
+Use the [.NET prerequisite](setup.md#prerequisites-and-checkout) and Docker
+Desktop or an equivalent Linux container engine. Run the following in a fresh
+PowerShell session and keep that session for database-backed commands. Pick an
+unused Compose project name and free port for each independent run. The
+explicit `COMPOSE_PROJECT_NAME` keeps the Python helpers and Compose on the same
+project. The test scripts create and drop their own temporary schemas.
+
+```powershell
+$env:COMPOSE_PROJECT_NAME = 'assessor-doc-tests'
+$env:ASSIGNMENT_TEST_PORT = '3317'
+$env:ASSIGNMENT_TEST_PASSWORD = [guid]::NewGuid().ToString('N')
+docker compose -f infrastructure/docker-compose.mariadb-test.yml up -d --wait
+dotnet restore
+dotnet build -c Release --no-restore
+dotnet test -c Release --no-build
+python tools/validate_phase2.py --restart-test-database
+```
+
+Reserve this test project exclusively for the run before using a restart
+option. The HTTP harness starts its own hosts and uses dynamic ports. Omit
+`--restart-test-database` for the application-only restart variant. To repeat
+against an existing test project, reuse its port and password. When finished,
+stop the same project with
+`docker compose -f infrastructure/docker-compose.mariadb-test.yml stop`.
+
+Run focused cases with `dotnet test -c Release --no-build --filter 'FullyQualifiedName~AssignmentTests.Management_'`.
+For persistence and race cases see the [API tests](../tests/AssessorAssignment.Tests/Api/)
+and [infrastructure tests](../tests/AssessorAssignment.Tests/Infrastructure/).
+For timings, use the [planning workload](evidence/archive/phase-5.md#planning-peak-on-23-december-2026)
+with `dotnet test -c Release --no-build --filter 'FullyQualifiedName~PlanningPeakTests' --logger 'console;verbosity=detailed'`.
+Record the revision, environment, source transport, sizes, concurrency and
+multiple observations. The historical medians are local measurements.
+
+### HTTP fixtures and frontend modules
+
+The PowerShell validator runs both the Python fixture consistency checks and
+four typed .NET HTTP example tests. Its Python command also runs separately in
+CI. Use Node.js 24 for the frontend tests.
+
+```powershell
+./tools/Validate-HttpContract.ps1
+node --test tests/frontend/*.test.mjs
+```
+
+The [central HTTP contract](contracts/http-api.md) and [fixture manifest](examples/scenarios.json)
+describe the expected exchanges. The [preview server](../tools/preview_frontend.py)
+serves the same files for the running example adapter.
+
+### Chromium preview
+
+Use Node.js 24, Python 3 and the lockfile's Playwright Core 1.58.2. The
+installers select full Chromium 145.0.7632.6 (revision 1208).
+
+```powershell
+npm.cmd ci --prefix tools --ignore-scripts --no-audit --no-fund
+npm.cmd run browser:install --prefix tools
+python tools/run_browser_tests.py
+```
+
+On Ubuntu 24.04, run `npm ci --prefix tools --ignore-scripts --no-audit --no-fund`,
+then `npm run browser:linux --prefix tools` to install Chromium and its OS
+dependencies, followed by `python3 tools/run_browser_tests.py`. The
+[pinned runner image](../.github/workflows/ci.yml) supplies the CI browser,
+libraries, Node and fonts. Keep the image, Node/browser versions and lockfile
+in sync when updating the runner.
+
+The runner starts a loopback preview on an available port, verifies the index
+and fixtures, runs the suites in separate processes and stops the preview.
+For a manual preview, set `FRONTEND_URL` to its origin, then run an individual
+[browser script](../tools/) or the full runner. For a comparison with another
+browser binary, set `CHROME_PATH` to that executable. Clear both overrides for
+the default run.
+
+Inspect `.artifacts/browser/run-*/run.log`, then `preview.log` and the affected
+suite's `test.log` and available screenshots. The controls deliberately run
+some failing child checks. Use the runner's overall result. For CI failures,
+download the browser diagnostics promptly. The workflow retains them for
+seven days.
+
+### Live broker and browser
+
+Use the Release build, the dedicated test MariaDB and the
+[isolated broker](service-bus-setup.md). The browser harness expects a local
+Chrome or Edge installation or a path in `CHROME_PATH`. With the pinned browser
+installed, set it from the `tools` directory with
+`$env:CHROME_PATH = node -p "require('playwright-core').chromium.executablePath()"`.
+Return to the repository root before running the harness. Run scenarios
+sequentially and start each with empty subscriptions.
+
+| Check | Command |
+| --- | --- |
+| Broker, outbox, feedback and load | `python -u tools/validate_events.py` |
+| Targeted source mutations and optional broker restart | `python -u tools/validate_mutations.py`. See [restart conditions](service-bus-setup.md#exercise-publication-feedback-and-recovery). |
+| D06 twice from fresh schemas and hosts | `python -u tools/validate_exchange.py` |
+| Live assignment screen and targeted reads | `node tools/validate_live_browser.mjs` |
+| Demo identity and restoration | `node tools/validate_live_browser.mjs --identity` |
+| 300-participant dashboard or standard demonstration-date check | `node tools/validate_live_browser.mjs --dashboard` or `node tools/validate_live_browser.mjs --dashboard-demo-date` |
+| Current transfer issues and targeted retry | `node tools/validate_live_browser.mjs --transfer-issues` |
+| Presence or assessor overview | Set `LIVE_PRESENCE=1` or `LIVE_ASSESSORS=1` in the test shell and run `node tools/validate_live_browser.mjs`. Remove the selected variable before another scenario. |
+
+Use [the demonstration guide](demo/README.md) for interactive checks.
+The [historical records](evidence/README.md) identify dataset substitutions,
+controlled failures and reviewer involvement.
+
+### Deployment tooling
+
+```powershell
+dotnet restore tools/DeploymentConfiguration/DeploymentConfiguration.csproj
+python -m unittest discover -s tools/tests
+./tools/Test-ContainerEnvironment.ps1
+```
+
+The Python regressions cover configuration validation, deployment stage guards
+and smoke cleanup. The PowerShell check exercises the Compose wrapper against
+real configuration interpolation. The [deployment guide](deployment.md)
+describes the separate, deployed-browser and restart tests.
+
+## GitHub Actions
+
+[Continuous Integration](../.github/workflows/ci.yml) runs on pushes to
+`main`, pull requests to its listed branches and manual dispatch.
+
+| Job | Checks |
+| --- | --- |
+| Build and test | Release build, isolated MariaDB, .NET, live HTTP with database restart, Python HTTP fixture validator and Node tests. |
+| Validate infrastructure | Render the development Compose specification with temporary configuration values. |
+| Browser regression tests | Run the example preview suites and negative controls in the pinned Ubuntu/Playwright image. Keep diagnostics on failure. |
+
+The [release build](deployment.md#build-validate-and-deploy) uses
+`tools/deploy.py build` to build four application images from one Git commit
+and write a release manifest with their digests.
+
+The manual [Deploy Assessor Assignment](../.github/workflows/deployment.yml)
+workflow selects a previously validated image set from the digest-pinned
+manifest supplied in `DEPLOYMENT_RELEASE_JSON`. Both modes validate the
+deployment configuration. In authorized deploy mode, the workflow pulls and
+verifies the selected images, applies migrations and starts the Compose
+services. It checks the running images and application health and runs a
+functional smoke test.
+Routine CI leaves the live emulator, browser rehearsal and external
+infrastructure checks to their dedicated procedures.

@@ -358,10 +358,11 @@ for step in m['feedbackSequence']:
     assert expected == current, ('Ignored feedback must not change any transfer field', step['name'])
 assert current == files['transfer-replaced-pending-response.json']
 
-doc = (repo / 'docs/http-api.md').read_text(encoding='utf-8')
+doc_path = repo / 'docs/contracts/http-api.md'
+doc = doc_path.read_text(encoding='utf-8')
 for link in re.findall(r'\]\(([^)#]+)(?:#[^)]*)?\)', doc):
     if '://' not in link:
-        assert (repo / 'docs' / link).exists(), ('Broken local link', link)
+        assert (doc_path.parent / link).exists(), ('Broken local link', link)
 assert '<!--' not in doc
 assert all(f'FO-AC{x:02}' in doc for x in range(1, 11))
 print(f'PASS: {len(files)} JSON files parse with unique keys; {len(m["exchanges"])} exchanges fully catalogued; UUID/time/reference, source, readiness/count, revision, redaction, candidate, history, transfer, scope, repeated-command, interrupted-recovery, feedback-precedence and local-link checks passed.')

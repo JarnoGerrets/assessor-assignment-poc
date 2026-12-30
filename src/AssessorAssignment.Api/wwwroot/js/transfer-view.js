@@ -130,7 +130,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     // Never reinstate a removed row in this confirmation, even after a second failure.
     let remaining = original;
     for (const item of original) item.selected = true;
-    const { dialog, fields, status, form, confirm, cancel } = assignmentDialog({
+    const { dialog, fields, status, onConfirm, confirm, cancel } = assignmentDialog({
       title: 'Overdracht opnieuw aanbieden?', titleId: 'transfer-title', session,
       confirmText: 'Opnieuw aanbieden', inlineContext: true,
     });
@@ -161,14 +161,13 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
       review = null;
       dialog.remove();
     };
-    form.onsubmit = event => {
-      event.preventDefault();
+    onConfirm(() => {
       if (busy || !dialog.open || signal.aborted) return;
       const chosen = remaining;
       if (!chosen.length) return;
       dialog.close();
       run(chosen);
-    };
+    });
     document.body.append(dialog);
     dialog.showModal();
     cancel.focus();

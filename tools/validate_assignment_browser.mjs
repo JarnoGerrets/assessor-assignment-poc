@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { runPreview } from './browser_preview.mjs';
 import { assignmentConfirmationRegressions } from './assignment_confirmation_browser.mjs';
 
-const focused = process.argv[2]?.match(/^--(r01|r04)$/)?.[1];
+const focused = process.argv[2]?.match(/^--(r01|r04|changes)$/)?.[1];
 await assignmentConfirmationRegressions(focused);
 if (focused) process.exit(0);
 

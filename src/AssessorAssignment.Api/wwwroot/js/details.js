@@ -1,5 +1,6 @@
 import { transferView } from './transfer-view.js';
 import { changeAvailability, missingStudentProfile, openParticipationChange } from './change.js';
+import { attemptLabel } from './assignment-dialog.js';
 import { backButton, detailFact, disclosure, errorState } from './components.js';
 import { sessionTime } from './moments.js';
 import { enrollmentStatus, statusLabel, validityStatus } from './assignment-status.js';
@@ -164,7 +165,8 @@ function renderDetails(options, detail, previous, history) {
 
   const { student, activeAssignment: active } = participation;
   let lastTransfer = serialize(participation.transfer);
-  const transfers = transferView({ screen, rows: [participation], session, client, scope, focusFallback: back, onRoster(next, { refreshHistory } = {}) {
+  const attempts = new Map([[participationId, participation.isResit]]);
+  const transfers = transferView({ screen, rows: [participation], attempts, session, client, scope, focusFallback: back, onRoster(next, { refreshHistory } = {}) {
     if (!screen.isConnected) return;
     const updated = next.items.find(row => row.participationId === participationId);
     if (detailFacts(session, participation) === detailFacts(next.session, updated)) {
@@ -187,7 +189,7 @@ function renderDetails(options, detail, previous, history) {
   title.id = 'participation-title';
   title.tabIndex = -1;
   title.dataset.action = 'title';
-  const subtitle = student ? [student.studentNumber, participation.isResit ? 'Herkansing' : 'Eerste poging'] : [];
+  const subtitle = student ? [student.studentNumber, attemptLabel(participation.isResit)] : [];
   const studentMeta = node('p', subtitle.filter(Boolean).join(' · '), 'hint details-student-meta');
   studentMeta.append(enrollmentStatus(participation.enrollmentStatus));
   person.append(title, studentMeta);

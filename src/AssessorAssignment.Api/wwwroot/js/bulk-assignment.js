@@ -52,7 +52,7 @@ export function openBulkAssignment({ client, context, session, participations, s
   const original = participations.map(row => row.participationId);
   let count = participations.length;
   let showExisting = !snapshot.complete || snapshot.retained > 0;
-  const { dialog, form, content: scrollArea, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
+  const { dialog, onConfirm, content: scrollArea, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
     title: 'Beoordelaars toewijzen', titleId: 'bulk-assignment-title', session, inlineContext: true,
     confirmText: count === 1 ? '1 deelnemer toewijzen' : `${count} deelnemers toewijzen`,
   });
@@ -75,15 +75,8 @@ export function openBulkAssignment({ client, context, session, participations, s
   const { details, content: distributionContent } =
     disclosure('Verdeling bekijken en aanpassen', 'distribution', { className: 'bulk-details' });
   const tools = node('div', undefined, 'bulk-tools');
-  // Give search its own form so Enter cannot implicitly confirm the assignment.
-  const searchForm = node('form');
-  searchForm.id = 'bulk-distribution-search';
-  searchForm.hidden = true;
-  searchForm.onsubmit = event => event.preventDefault();
-  dialog.append(searchForm);
   const search = node('input');
   search.type = 'search';
-  search.setAttribute('form', searchForm.id);
   search.placeholder = 'Studentnummer of naam';
   search.setAttribute('aria-label', 'Zoek in individuele verdeling');
   tools.append(search);
@@ -399,8 +392,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     if (!warnings.length) scrollArea.scrollTop = scrollTop;
   }
 
-  form.onsubmit = async event => {
-    event.preventDefault();
+  onConfirm(async () => {
     if (submitted || !ready || !reviewed() || confirm.disabled || signal.aborted) return;
     const items = assignmentItems(participations, proposal, candidates, selected, session.sessionId);
     if (!items) return;
@@ -432,5 +424,5 @@ export function openBulkAssignment({ client, context, session, participations, s
       cancel.textContent = 'Sluiten';
       busy = false;
     }
-  };
+  });
 }

@@ -4,6 +4,11 @@ import { participantsIconPath } from '../src/AssessorAssignment.Api/wwwroot/js/c
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runPreview } from './browser_preview.mjs';
+import { assignmentConfirmationRegressions } from './assignment_confirmation_browser.mjs';
+
+const focused = process.argv[2]?.match(/^--(r01|r04)$/)?.[1];
+await assignmentConfirmationRegressions(focused);
+if (focused) process.exit(0);
 
 await runPreview('assignment', async ({ cdp, output, origin, runtimeErrors, networkRequests, mark }) => {
   const evaluate = async expression => {
@@ -840,7 +845,8 @@ await runPreview('assignment', async ({ cdp, output, origin, runtimeErrors, netw
   await waitFor(`document.querySelector('.bulk-roster').open &&
     getComputedStyle(document.querySelector('.bulk-roster summary svg:last-child')).transform === 'matrix(-1, 0, 0, -1, 0, 0)'`);
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.bulk-roster li')].map(row =>
-    [...row.children].map(cell => cell.textContent))`), [['HTTP-001', 'Ada Example'], ['HTTP-002', 'Ben Example']]);
+    [...row.children].map(cell => cell.textContent))`),
+    [['HTTP-001', 'Ada Example · Eerste poging'], ['HTTP-002', 'Ben Example · Eerste poging']]);
   assert.equal(await evaluate(`document.querySelector('.bulk-details').hidden`), true);
   await screenshot('poc22-disclosure-s04-roster-1366.png');
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });

@@ -1,5 +1,5 @@
 import { failureLabels } from './results.js';
-import { assignmentDialog, assignmentPerson, sameCandidates } from './assignment-dialog.js';
+import { assignmentDialog, assignmentPerson, sameCandidates, studentLabel } from './assignment-dialog.js';
 
 const labels = {
   replace: 'Beoordelaar vervangen',
@@ -27,11 +27,6 @@ export function changeAvailability(rows, kind) {
   return '';
 }
 
-function studentLabel(row) {
-  const identity = row.student ? `${row.student.displayName} · ${row.student.studentNumber}` : 'Studentgegevens ontbreken';
-  return row.isResit ? `${identity} · Herkansing` : identity;
-}
-
 function eligibleCandidates(participation, snapshot, kind) {
   if (snapshot?.participationId !== participation.participationId || snapshot.purpose !== kind ||
       !Array.isArray(snapshot.items) || snapshot.totalCount !== snapshot.items.length) {
@@ -53,7 +48,7 @@ export async function loadChangeCandidates(client, selection, purpose, signal) {
       const snapshot = await client.getCandidates(first.participationId, purpose, { signal });
       return eligibleCandidates(first, snapshot, purpose);
     } catch (error) {
-      throw new Error(`${studentLabel(first)}. ${error.message}`);
+      throw new Error(`${studentLabel(first.student, first.isResit)}. ${error.message}`);
     }
   }
 
@@ -67,7 +62,7 @@ export async function loadChangeCandidates(client, selection, purpose, signal) {
     try {
       return eligibleCandidates(row, byId.get(row.participationId), purpose);
     } catch (error) {
-      throw new Error(`${studentLabel(row)}. ${error.message}`);
+      throw new Error(`${studentLabel(row.student, row.isResit)}. ${error.message}`);
     }
   });
   return lists[0].filter(candidate => lists.every(list => list.some(item => item.assessorId === candidate.assessorId)));
@@ -371,6 +366,7 @@ export function openAssignmentChange({ client, context, session, participations,
       previous: row.activeAssignment.assessor?.displayName,
       next: candidate?.displayName,
     }));
+    const attempts = new Map(confirmedRows.map(row => [row.participationId, row.isResit]));
     let result = null, message;
     try {
       const response = await (terminating ? client.terminate(items) : client.replace(items));
@@ -384,7 +380,7 @@ export function openAssignmentChange({ client, context, session, participations,
       message = `Uitkomst niet bevestigd. ${error.message} Controleer de actuele gegevens voordat u opnieuw bevestigt.`;
     }
     try {
-      const destination = await onResult(result, message, { kind: action, items, assessors });
+      const destination = await onResult(result, message, { kind: action, items, assessors, attempts });
       assertCurrent();
       completed = true;
       close();

@@ -2,6 +2,7 @@ import { preserveView } from './live.js';
 import { renderResults } from './results.js';
 import { openAssignment } from './assign.js';
 import { openBulkAssignment } from './bulk-assignment.js';
+import { attemptLabel, studentLabel } from './assignment-dialog.js';
 import { assignmentScope, unknownWorkload } from './bulk-proposal.js';
 import { changeAvailability, openAssignmentChange, openParticipationChange } from './change.js';
 import { backButton, disclosure, emptyState, errorState, loadingState } from './components.js';
@@ -365,7 +366,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     all.disabled = !eligible.length; all.checked = !!eligible.length && checked === eligible.length; all.indeterminate = checked > 0 && checked < eligible.length;
     all.onchange = () => { scope.assertCurrent(); selection.visible(rows, all.checked); render(); document.querySelector('#participant-select-all')?.focus(); };
     const selectHead = node('th'); selectHead.scope = 'col'; selectHead.append(all); headers.append(selectHead);
-    for (const label of ['Studentnummer', 'Naam', 'Herkansing', 'Huidige beoordelaar', 'Inschrijving', 'Toewijzing', 'Geldigheid', 'Actie']) { const th = node('th', label); th.scope = 'col'; headers.append(th); }
+    for (const label of ['Studentnummer', 'Naam', 'Poging', 'Huidige beoordelaar', 'Inschrijving', 'Toewijzing', 'Geldigheid', 'Actie']) { const th = node('th', label); th.scope = 'col'; headers.append(th); }
     head.append(headers); const body = node('tbody');
     for (const row of rows) {
       const { participationId } = row;
@@ -375,7 +376,8 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.checked = selection.selected.has(participationId); checkbox.disabled = !canSelect;
       tr.classList.toggle('is-selectable', canSelect);
       tr.classList.toggle('is-selected', checkbox.checked);
-      checkbox.setAttribute('aria-label', `Selecteer ${row.student?.displayName ?? 'deelnemer met ontbrekende brongegevens'}`);
+      const identity = row.student ? studentLabel(row.student, row.isResit) : 'deelnemer met ontbrekende brongegevens';
+      checkbox.setAttribute('aria-label', `Selecteer ${identity}`);
       function updateSelection(isSelected) {
         notice.hidden = true;
         scope.assertCurrent();
@@ -400,7 +402,8 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
         label.prepend(node('span', 'Externe overdracht: ', 'sr'));
         name.append(label);
       }
-      cell(checkbox); cell(row.student?.studentNumber ?? 'Onbekend'); cell(name); cell(row.isResit ? 'Herkansing' : 'Nee');
+      cell(checkbox); cell(row.student?.studentNumber ?? 'Onbekend'); cell(name);
+      cell(row.student ? attemptLabel(row.isResit) || '—' : '—');
       cell(row.activeAssignment ? row.activeAssignment.assessor?.displayName ?? 'Beoordelaar onbekend' : 'Geen');
       cell(enrollmentStatus(row.enrollmentStatus));
       cell(statusLabel(row.activeAssignment ? 'Toegewezen' : 'Zonder toewijzing'));

@@ -12,6 +12,16 @@ export function sameCandidates(previous, next) {
     item.assessorId === previous[index].assessorId && item.displayName === previous[index].displayName);
 }
 
+export function attemptLabel(isResit) {
+  if (typeof isResit === 'boolean') return isResit ? 'Herkansing' : 'Eerste poging';
+  return '';
+}
+
+export function studentLabel(student, isResit) {
+  if (!student) return 'Studentgegevens ontbreken';
+  return [student.displayName, student.studentNumber, attemptLabel(isResit)].filter(Boolean).join(' · ');
+}
+
 export function assignmentDialog({ title, titleId, session, confirmText, destructive = false, inlineContext = false }) {
   const dialog = node('dialog', '', 'assignment-dialog');
   dialog.setAttribute('aria-labelledby', titleId);
@@ -69,7 +79,8 @@ export function assignmentPerson(participation) {
   const person = node('span', '', 'assignment-person');
   const identity = node('span');
   identity.append(node('strong', participation.student?.displayName ?? 'Studentgegevens ontbreken'));
-  const meta = [participation.student?.studentNumber, participation.isResit ? 'Herkansing' : ''].filter(Boolean);
+  const meta = participation.student ?
+    [participation.student.studentNumber, attemptLabel(participation.isResit)].filter(Boolean) : [];
   if (meta.length) identity.append(node('small', meta.join(' · ')));
   person.append(identity);
   if (participation.activeAssignment) {

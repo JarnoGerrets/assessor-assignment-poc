@@ -76,12 +76,115 @@ Compare browser state with participation details and history via the API. Preser
 
 ## D04 Partial bulk and recovery
 
-Set up a separate Live HTTP database. Use three enrolled, initially unassigned participants on the January ASM-001 session and 20 on the scheduled ASM-002 Database Design session of 15 December 2026 at 10:00. Record the selected participation IDs, revisions, eligible assessors and initial roster counts.
+Start a fresh isolated Live HTTP database with the standard synthetic data.
+Use `Demo Technology` and run the two cases in order. Both sessions are
+scheduled. Times are Europe/Amsterdam.
 
-1. Explicitly select each intended group on S03 and open S04. Check the scope, inspect the suggested distribution, adjust one choice and check the confirmation. Cancel to leave the roster unchanged for the controlled command.
-2. Use the [bulk request shape](../examples/bulk-request.json) against `POST /api/assignments` to submit the exact selected group. Build the items with current participation IDs and revisions. Use an eligible assessor for all rows except one. Supply a current assessor known to be unqualified for the selected assessment on that row. The individual candidates endpoint in the [HTTP contract](../contracts/http-api.md) supplies eligible alternatives. The API returns per-row results.
-3. Expect two processed plus one failed, then 19 processed plus one failed for the larger group. Reload S03 and record the successful IDs and revisions. Check the failed row is unchanged. For a live browser command the dialog may prevent an invalid choice before submission. Use the controlled API result as evidence of server-side partial processing.
-4. Refresh the failed participation's facts and revision. Select only that row and assign an eligible candidate with S04. If retrying via HTTP, submit only that row with a new key. Check the corrected roster, successful IDs and revisions, and the absence of duplicate active relationships.
+| Case | Assessment and session | Enrolled / selected | Deliberately unqualified assessor | Expected batch result |
+| --- | --- | ---: | --- | --- |
+| 1 | ASM-001 Java Programming, 4 January 2027 at 10:00 | 9 / 3 | EMP-0003, `8c9cacc4-494c-059c-0090-56315d720bec` | 2 processed, 1 failed |
+| 2 | ASM-002 Database Design, 15 December 2026 at 10:00 | 29 / 20 | EMP-0004, `7c8475e0-f8f9-6e6f-024b-72c03410bf1c` | 19 processed, 1 failed |
+
+Each listed assessor is certified (`assessor.isCertified: true`) but lacks
+the qualification for that assessment (`isQualified: false`). Check both
+flags with the read-only AssessorPublisher
+`GET /api/domains/{domainId}/assessments/{assessmentId}/candidates` from the
+[source API contract](../contracts/source-apis.md#routes). The central
+`GET /api/participations/{participationId}/candidates` returns only certified,
+qualified assessors, so the deliberately unqualified assessor is absent.
+
+Run the PowerShell blocks in one session for case 1. For case 2, change
+`$case = $cases[0]` to `$case = $cases[1]` and repeat all blocks.
+Substitute the host origins if you chose alternate ports. The first block
+checks the source flags and prints the S03 link and group.
+
+```powershell
+$origin = 'http://localhost:5140'
+$assessorSource = 'http://127.0.0.1:5182'
+$domain = '448cea16-2697-7880-da31-9b05a4d8cd78'
+$demoUser = @{ 'X-Demo-User-Id' = '9f651752-0e86-5514-a4d0-a59b9357e9c3' }
+$eligible = '72b0aaa0-c725-e98e-7994-baa900ff8162' # EMP-0001, eligible in both cases
+$cases = @(
+    @{ Session = 'a84bdec6-4d71-0327-872f-1dfbfdd0fe4e'; Assessment = 'da57e677-3f09-6d36-1a16-a025c1a3eb45'
+       Enrolled = 9; Size = 3; Unqualified = '8c9cacc4-494c-059c-0090-56315d720bec' }
+    @{ Session = '237d0400-a552-528f-c5c3-b0015773b838'; Assessment = '20a56a22-9105-ff63-e556-241ad95daf46'
+       Enrolled = 29; Size = 20; Unqualified = '7c8475e0-f8f9-6e6f-024b-72c03410bf1c' }
+)
+$case = $cases[0]
+$sourceUrl = "$assessorSource/api/domains/$domain/assessments/$($case.Assessment)/candidates"
+$sourceFacts = Invoke-RestMethod $sourceUrl
+$negative = $sourceFacts | Where-Object { $_.assessor.assessorId -eq $case.Unqualified }
+if ($negative.assessor.isCertified -ne $true -or $negative.isQualified -ne $false) {
+    throw 'The negative fixture does not match the expected source flags.'
+}
+$negative | ConvertTo-Json -Depth 4
+
+$rosterUrl = "$origin/api/sessions/$($case.Session)/participations"
+function Get-D04Roster { (Invoke-RestMethod $rosterUrl -Headers $demoUser).items }
+$enrolled = @(Get-D04Roster | Where-Object enrollmentStatus -eq 'enrolled')
+if ($enrolled.Count -ne $case.Enrolled -or @($enrolled | Where-Object { $_.activeAssignment -or $_.revision -ne 0 }).Count) {
+    throw 'Start D04 with the standard data and an empty assignment database.'
+}
+$rows = @($enrolled | Select-Object -First $case.Size)
+"$origin/#toetsmomenten/$($case.Session)"
+$rows | Select-Object @{Name='Student';Expression={$_.student.studentNumber}}, isResit, participationId, revision
+```
+
+In S03 select the printed students and attempts. Open S04 with `Toewijzen`,
+choose `Assessor 001` and `Assessor 002` and use
+`Verdeling bekijken en aanpassen` to change one proposed choice. Cancel
+with `Annuleren`. Submit the controlled batch through the API. The first
+row uses the unqualified assessor and the remaining rows use EMP-0001.
+See the [assignment command contract](../contracts/http-api.md#commands-partial-results-and-recovery).
+
+```powershell
+$items = for ($i = 0; $i -lt $rows.Count; $i++) {
+    $assessorId = if ($i -eq 0) { $case.Unqualified } else { $eligible }
+    @{ participationId = $rows[$i].participationId; assessorId = $assessorId
+       expectedRevision = $rows[$i].revision }
+}
+$headers = $demoUser + @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
+$body = @{ items = @($items) } | ConvertTo-Json -Depth 4
+$result = Invoke-RestMethod "$origin/api/assignments" -Method Post -ContentType application/json -Headers $headers -Body $body
+$result.summary
+$result.results | Select-Object participationId, status, errorCode, assignmentId, currentRevision
+if ($result.summary.processedCount -ne ($case.Size - 1) -or $result.summary.failedCount -ne 1 -or
+    $result.results[0].status -ne 'failed' -or $result.results[0].errorCode -ne 'assessorNotQualified') {
+    throw 'Unexpected D04 bulk result.'
+}
+```
+
+Expect the counts in the table and exactly one `failed` row with
+`assessorNotQualified`. The failed participation is the first student and
+attempt printed by the first block. Reload S03 and check that row is still
+unassigned at revision 0. Record the successful rows before retrying.
+
+```powershell
+$successfulIds = @($result.results | Where-Object status -eq 'processed' | ForEach-Object participationId)
+function Get-D04SuccessfulAssignments {
+    Get-D04Roster | Where-Object { $_.participationId -in $successfulIds } |
+        Select-Object participationId, revision,
+            @{Name='assignmentId';Expression={$_.activeAssignment.assignmentId}},
+            @{Name='eventId';Expression={$_.transfer.eventId}}
+}
+$before = @(Get-D04SuccessfulAssignments)
+$before
+```
+
+In the refreshed S03, select only that failed participation and assign
+`Assessor 001` (EMP-0001) in S04. Expect one processed result at revision 1.
+Each selected participant should now have one active assignment. The following comparison
+should produce no differences in the earlier successes' participation IDs,
+assignment IDs, revisions or event IDs.
+
+```powershell
+$after = @(Get-D04SuccessfulAssignments)
+Compare-Object $before $after -Property participationId, assignmentId, revision, eventId
+$group = @(Get-D04Roster | Where-Object { $_.participationId -in $rows.participationId })
+if ($group.Count -ne $case.Size -or @($group | Where-Object { !$_.activeAssignment -or $_.revision -ne 1 }).Count) {
+    throw 'Every selected participant should now have an active assignment at revision 1.'
+}
+```
 
 To preview a mixed result without writes to MariaDB, start example mode and open [S03 with the S08 controls](http://127.0.0.1:8765/?adapter=examples&tools=s08#toetsmomenten/8d727e93-6e53-5f3a-b3c8-d17fab40a6b6). Open `S08-testvoorbeelden`, select `Gemengde bulkuitkomst` and click `Bekijk resultaat`. Inspect the failed-row selection and record it as a UI fixture run. Use a fresh schema for an independent repeat. [PR #100](https://github.com/JarnoGerrets/assessor-assignment-poc/pull/100) contains the small and large automated cases. Accepting OB-05 for production remains a design decision.
 

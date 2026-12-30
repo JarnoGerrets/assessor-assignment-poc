@@ -1,0 +1,411 @@
+{
+  "commit": "231f335532f1f545491a184148c7510ec023275d",
+  "startedAt": "2026-12-30T01:36:24.687Z",
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 768,
+      "label": "S03 Technology roster",
+      "layout": {
+        "viewport": 1366,
+        "document": 1366,
+        "dialogs": []
+      }
+    },
+    {
+      "width": 1536,
+      "height": 864,
+      "label": "S03 colleague filtered roster",
+      "layout": {
+        "viewport": 1536,
+        "document": 1536,
+        "dialogs": []
+      }
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "label": "S03 independent domain",
+      "layout": {
+        "viewport": 1920,
+        "document": 1920,
+        "dialogs": []
+      }
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "label": "replace dialog",
+      "layout": {
+        "viewport": 1366,
+        "document": 1366,
+        "dialogs": [
+          true
+        ]
+      }
+    },
+    {
+      "width": 1536,
+      "height": 864,
+      "label": "correct dialog",
+      "layout": {
+        "viewport": 1536,
+        "document": 1536,
+        "dialogs": [
+          true
+        ]
+      }
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "label": "terminate dialog",
+      "layout": {
+        "viewport": 1920,
+        "document": 1920,
+        "dialogs": [
+          true
+        ]
+      }
+    }
+  ],
+  "commands": [
+    {
+      "endpoint": "/api/assignments",
+      "request": {
+        "participationId": "1027f337-abfa-0dd2-5b97-a1c01d9c3316",
+        "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+        "expectedRevision": 0
+      },
+      "assignmentId": "eefd3dc9-6484-4e12-83be-95ccefc33531",
+      "revision": 1,
+      "eventId": "8116372a-5cd6-4d5f-8d29-8a2d8a9414c5",
+      "transfer": "confirmed",
+      "responseMs": 126,
+      "screen": "Beoordelaar succesvol toegewezen"
+    },
+    {
+      "endpoint": "/api/assignments/replace",
+      "request": {
+        "participationId": "1027f337-abfa-0dd2-5b97-a1c01d9c3316",
+        "expectedActiveAssignmentId": "eefd3dc9-6484-4e12-83be-95ccefc33531",
+        "expectedRevision": 1,
+        "reason": "POC-46 Chromium replace",
+        "kind": "replace",
+        "replacementAssessorId": "66226c11-a175-64c4-743e-83e512eb3df0"
+      },
+      "assignmentId": "1344b157-0955-4395-9099-9ca44862e124",
+      "revision": 2,
+      "eventId": "56788b9f-fa81-4913-a6ae-6745cebc5d2c",
+      "transfer": "confirmed",
+      "responseMs": 209,
+      "screen": "Beoordelaar succesvol vervangen"
+    },
+    {
+      "endpoint": "/api/assignments/replace",
+      "request": {
+        "participationId": "1027f337-abfa-0dd2-5b97-a1c01d9c3316",
+        "expectedActiveAssignmentId": "1344b157-0955-4395-9099-9ca44862e124",
+        "expectedRevision": 2,
+        "reason": "POC-46 Chromium correct",
+        "kind": "correct",
+        "replacementAssessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+      },
+      "assignmentId": "e7da393a-aeb0-48a6-813a-7bc4f4aa6fa1",
+      "revision": 3,
+      "eventId": "91ee81a9-6eee-4a8e-8bc9-aa13b7880fa3",
+      "transfer": "confirmed",
+      "responseMs": 191,
+      "screen": "Toewijzing succesvol gecorrigeerd"
+    },
+    {
+      "endpoint": "/api/assignments/terminate",
+      "request": {
+        "participationId": "1027f337-abfa-0dd2-5b97-a1c01d9c3316",
+        "expectedActiveAssignmentId": "e7da393a-aeb0-48a6-813a-7bc4f4aa6fa1",
+        "expectedRevision": 3,
+        "reason": "POC-46 Chromium terminate"
+      },
+      "assignmentId": null,
+      "revision": 4,
+      "eventId": "2ffb1ca8-6422-4e8c-903b-2062fdb0a507",
+      "transfer": "confirmed",
+      "responseMs": 128,
+      "screen": "Toewijzing succesvol beëindigd"
+    }
+  ],
+  "network": [
+    {
+      "user": "Demo Technology",
+      "ready": 3,
+      "changes": [
+        {
+          "kind": "assignment",
+          "sessionIds": [
+            "237d0400-a552-528f-c5c3-b0015773b838"
+          ]
+        },
+        {
+          "kind": "assignment",
+          "sessionIds": [
+            "237d0400-a552-528f-c5c3-b0015773b838"
+          ]
+        },
+        {
+          "kind": "assignment",
+          "sessionIds": [
+            "237d0400-a552-528f-c5c3-b0015773b838"
+          ]
+        },
+        {
+          "kind": "assignment",
+          "sessionIds": [
+            "237d0400-a552-528f-c5c3-b0015773b838"
+          ]
+        }
+      ],
+      "reads": [
+        "/api/users",
+        "/api/dashboard",
+        "/api/dashboard",
+        "/api/users",
+        "/api/dashboard",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/dashboard",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/participations/1027f337-abfa-0dd2-5b97-a1c01d9c3316/candidates",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/participations/1027f337-abfa-0dd2-5b97-a1c01d9c3316/history",
+        "/api/users",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/participations/1027f337-abfa-0dd2-5b97-a1c01d9c3316/history",
+        "/api/participations/1027f337-abfa-0dd2-5b97-a1c01d9c3316/candidates",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/participations/1027f337-abfa-0dd2-5b97-a1c01d9c3316/history",
+        "/api/participations/1027f337-abfa-0dd2-5b97-a1c01d9c3316/candidates",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/participations/1027f337-abfa-0dd2-5b97-a1c01d9c3316/history",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/participations/1027f337-abfa-0dd2-5b97-a1c01d9c3316/history",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations"
+      ],
+      "consoleErrors": [],
+      "exceptions": [],
+      "failures": [
+        [
+          "/api/dashboard",
+          "net::ERR_ABORTED"
+        ]
+      ],
+      "errorResponses": []
+    },
+    {
+      "user": "Bas",
+      "ready": 2,
+      "changes": [
+        {
+          "kind": "assignment",
+          "sessionIds": [
+            "237d0400-a552-528f-c5c3-b0015773b838"
+          ]
+        },
+        {
+          "kind": "assignment",
+          "sessionIds": [
+            "237d0400-a552-528f-c5c3-b0015773b838"
+          ]
+        },
+        {
+          "kind": "assignment",
+          "sessionIds": [
+            "237d0400-a552-528f-c5c3-b0015773b838"
+          ]
+        },
+        {
+          "kind": "assignment",
+          "sessionIds": [
+            "237d0400-a552-528f-c5c3-b0015773b838"
+          ]
+        }
+      ],
+      "reads": [
+        "/api/users",
+        "/api/dashboard",
+        "/api/users",
+        "/api/dashboard",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/sessions/237d0400-a552-528f-c5c3-b0015773b838/participations",
+        "/api/assessors",
+        "/api/assessors"
+      ],
+      "consoleErrors": [],
+      "exceptions": [],
+      "failures": [],
+      "errorResponses": []
+    },
+    {
+      "user": "Demo Business",
+      "ready": 2,
+      "changes": [],
+      "reads": [
+        "/api/users",
+        "/api/dashboard",
+        "/api/users",
+        "/api/dashboard",
+        "/api/sessions/1b6a25c0-949f-368d-ab4a-15d433162754/participations"
+      ],
+      "consoleErrors": [],
+      "exceptions": [],
+      "failures": [],
+      "errorResponses": []
+    }
+  ],
+  "scopedUpdate": {
+    "sameDomainHints": 1,
+    "sameDomainRosterGets": 1,
+    "otherDomainHints": 0,
+    "otherDomainApiGets": 0,
+    "inputPreserved": true
+  },
+  "history": {
+    "participationId": "1027f337-abfa-0dd2-5b97-a1c01d9c3316",
+    "student": {
+      "studentId": "eacb6c6e-d88e-408b-bde4-cdee61a2a37c",
+      "studentNumber": "STU-0007",
+      "displayName": "Student 007"
+    },
+    "revision": 4,
+    "assignments": [
+      {
+        "assignmentId": "eefd3dc9-6484-4e12-83be-95ccefc33531",
+        "participationId": "1027f337-abfa-0dd2-5b97-a1c01d9c3316",
+        "assessor": {
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "employeeNumber": "EMP-0001",
+          "displayName": "Assessor 001"
+        },
+        "startedAt": "2026-12-30T01:36:36.5279247+00:00",
+        "assignedBy": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "endedAt": "2026-12-30T01:36:39.6450054+00:00",
+        "endedBy": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "endReason": "POC-46 Chromium replace"
+      },
+      {
+        "assignmentId": "1344b157-0955-4395-9099-9ca44862e124",
+        "participationId": "1027f337-abfa-0dd2-5b97-a1c01d9c3316",
+        "assessor": {
+          "assessorId": "66226c11-a175-64c4-743e-83e512eb3df0",
+          "employeeNumber": "EMP-0002",
+          "displayName": "Assessor 002"
+        },
+        "startedAt": "2026-12-30T01:36:39.6450054+00:00",
+        "assignedBy": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "endedAt": "2026-12-30T01:36:40.5463513+00:00",
+        "endedBy": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "endReason": "POC-46 Chromium correct"
+      },
+      {
+        "assignmentId": "e7da393a-aeb0-48a6-813a-7bc4f4aa6fa1",
+        "participationId": "1027f337-abfa-0dd2-5b97-a1c01d9c3316",
+        "assessor": {
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+          "employeeNumber": "EMP-0001",
+          "displayName": "Assessor 001"
+        },
+        "startedAt": "2026-12-30T01:36:40.5463513+00:00",
+        "assignedBy": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "endedAt": "2026-12-30T01:36:41.5800076+00:00",
+        "endedBy": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "endReason": "POC-46 Chromium terminate"
+      }
+    ],
+    "audit": [
+      {
+        "auditId": "17138215-95b6-40ae-a0c6-800dacce2bc8",
+        "assignmentId": "eefd3dc9-6484-4e12-83be-95ccefc33531",
+        "action": "created",
+        "actor": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "occurredAt": "2026-12-30T01:36:36.5279247+00:00",
+        "reason": null,
+        "sourceEventId": null
+      },
+      {
+        "auditId": "e52c58f9-cd64-44c6-b321-9fcc2ec9a28f",
+        "assignmentId": "1344b157-0955-4395-9099-9ca44862e124",
+        "action": "replaced",
+        "actor": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "occurredAt": "2026-12-30T01:36:39.6450054+00:00",
+        "reason": "POC-46 Chromium replace",
+        "sourceEventId": null
+      },
+      {
+        "auditId": "4842cc83-b725-49b6-bf0f-f7da78f7c7e8",
+        "assignmentId": "e7da393a-aeb0-48a6-813a-7bc4f4aa6fa1",
+        "action": "corrected",
+        "actor": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "occurredAt": "2026-12-30T01:36:40.5463513+00:00",
+        "reason": "POC-46 Chromium correct",
+        "sourceEventId": null
+      },
+      {
+        "auditId": "028bd87b-a482-49af-a2f3-493a5a1606cf",
+        "assignmentId": "e7da393a-aeb0-48a6-813a-7bc4f4aa6fa1",
+        "action": "terminated",
+        "actor": {
+          "type": "demoUser",
+          "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+          "displayName": "Demo Technology"
+        },
+        "occurredAt": "2026-12-30T01:36:41.5800076+00:00",
+        "reason": "POC-46 Chromium terminate",
+        "sourceEventId": null
+      }
+    ]
+  },
+  "finishedAt": "2026-12-30T01:36:43.421Z"
+}

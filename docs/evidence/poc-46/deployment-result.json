@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "commit": "231f335532f1f545491a184148c7510ec023275d",
+  "project": "assessor-p46-rehearsal",
+  "profile": "rehearsal",
+  "images": {
+    "api": {
+      "tag": "assessor-p46-release/api:231f335532f1f545491a184148c7510ec023275d",
+      "digest": "sha256:73b4feb1589ad466ad6d98c88d6f94288325755e210ba739267a1d2a230bbfd2",
+      "config_digest": "sha256:85d8e80de5dc1d06453a11b596a1f8412737994aa46e92b8281ced4efa9d9de3",
+      "image_id": "sha256:73b4feb1589ad466ad6d98c88d6f94288325755e210ba739267a1d2a230bbfd2",
+      "reference": "assessor-p46-release/api:231f335532f1f545491a184148c7510ec023275d",
+      "running_image_id": "sha256:73b4feb1589ad466ad6d98c88d6f94288325755e210ba739267a1d2a230bbfd2",
+      "manifest_digest_verified": true
+    },
+    "student-publisher": {
+      "tag": "assessor-p46-release/student-publisher:231f335532f1f545491a184148c7510ec023275d",
+      "digest": "sha256:a5b129b0748fcd1e9d20b4db41dde0e8a8bb40822cf003916d286bcd666c3921",
+      "config_digest": "sha256:fd7ecfbab45b3b102b2e4f42ea3878f7d10c7a1cc0c40019b6ece348efac07d5",
+      "image_id": "sha256:a5b129b0748fcd1e9d20b4db41dde0e8a8bb40822cf003916d286bcd666c3921",
+      "reference": "assessor-p46-release/student-publisher:231f335532f1f545491a184148c7510ec023275d",
+      "running_image_id": "sha256:a5b129b0748fcd1e9d20b4db41dde0e8a8bb40822cf003916d286bcd666c3921",
+      "manifest_digest_verified": true
+    },
+    "assessor-publisher": {
+      "tag": "assessor-p46-release/assessor-publisher:231f335532f1f545491a184148c7510ec023275d",
+      "digest": "sha256:c4db52e794f3fba0995d37c211255e058bc3a57c73bd4591c414a591ab9b05b2",
+      "config_digest": "sha256:f88ca24c18b72d1a8dceae7126d7cd778da285ecf789e15f065e80a7898b84d6",
+      "image_id": "sha256:c4db52e794f3fba0995d37c211255e058bc3a57c73bd4591c414a591ab9b05b2",
+      "reference": "assessor-p46-release/assessor-publisher:231f335532f1f545491a184148c7510ec023275d",
+      "running_image_id": "sha256:c4db52e794f3fba0995d37c211255e058bc3a57c73bd4591c414a591ab9b05b2",
+      "manifest_digest_verified": true
+    },
+    "assessment-consumer": {
+      "tag": "assessor-p46-release/assessment-consumer:231f335532f1f545491a184148c7510ec023275d",
+      "digest": "sha256:bc1c7c39e54de00e574cfa76ee3a30d9c00ea9d72b29adedfb61f4f56e1ef440",
+      "config_digest": "sha256:e6fae9ff8bfdd51078524bfbd0ae1a0247eca768054666617505a894f065c9f1",
+      "image_id": "sha256:bc1c7c39e54de00e574cfa76ee3a30d9c00ea9d72b29adedfb61f4f56e1ef440",
+      "reference": "assessor-p46-release/assessment-consumer:231f335532f1f545491a184148c7510ec023275d",
+      "running_image_id": "sha256:bc1c7c39e54de00e574cfa76ee3a30d9c00ea9d72b29adedfb61f4f56e1ef440",
+      "manifest_digest_verified": true
+    }
+  },
+  "migration": "current",
+  "liveness": "passed",
+  "readiness": "passed",
+  "smoke": "passed",
+  "elapsed_seconds": 119.71,
+  "verified_at": "2026-12-30T01:25:35.288234+00:00"
+}

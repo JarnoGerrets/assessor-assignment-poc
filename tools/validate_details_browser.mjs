@@ -161,6 +161,26 @@ await runPreview('details', async ({ page, origin, mark }) => {
     await page.keyboard.press('Tab');
     await focused(offer);
   }
+  // A native close event is queued. Reopening in the same task must retire
+  // the old controls and leave the new review subscribed to changes.
+  await reviewRetry('reopen');
+  const controls = await retryAction.evaluate(async button => {
+    const previous = document.querySelector('dialog[open]');
+    const closed = new Promise(resolve => previous.addEventListener('close', resolve, { once: true }));
+    previous.close();
+    button.click();
+    const count = document.querySelectorAll('dialog [type=submit]').length;
+    await closed;
+    return count;
+  });
+  await page.evaluate(() => test.transferConfirmed());
+  await refresh();
+  assert.deepEqual({ controls, disabled: await offer.isDisabled() }, { controls: 1, disabled: true });
+  assert.equal(await page.evaluate(() => test.retries ?? 0), 0);
+  await page.keyboard.press('Escape');
+  await offer.waitFor({ state: 'detached' });
+  console.log('PASS F6 synchronous reopen keeps the new review active after the old close event');
+
   await reviewRetry('profile');
   await page.evaluate(() => { test.first.student.displayName = 'Gewijzigde student'; });
   await refresh();

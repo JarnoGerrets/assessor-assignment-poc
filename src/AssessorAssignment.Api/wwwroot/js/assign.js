@@ -95,12 +95,10 @@ export function openAssignment({ client, context, session, participation, onResu
     if (busy || closed) return;
     dialog.updateSession(data.session);
     const current = data.items.find(row => row.participationId === participation.participationId);
-    if (current) {
-      displayed = current;
-      fields.querySelector('.assignment-person').replaceWith(assignmentPerson(displayed));
-      labelAssessor();
-    }
-    if (!current?.availableActions.includes('assign') || current.activeAssignment) {
+    displayed = current ?? {};
+    fields.querySelector('.assignment-person').replaceWith(assignmentPerson(displayed));
+    labelAssessor();
+    if (!current?.student || !current.availableActions?.includes('assign') || current.activeAssignment) {
       request?.abort();
       candidates = null;
       select.disabled = confirm.disabled = true;

@@ -322,6 +322,23 @@ export function openBulkAssignment({ client, context, session, participations, s
   dialog.refreshLive = refresh;
   refresh();
 
+  // An incomplete roster can prevent reloading candidates. Redact the old
+  // summary and distribution immediately, keeping manual choices for recovery.
+  function redactMissingProfiles(items, next) {
+    const current = new Map(items.map(row => [row.participationId, row]));
+    const visible = participations.map(({ participationId }) => current.get(participationId) ?? { participationId });
+    if (visible.every(row => row.student)) return;
+    const previous = fields.firstElementChild;
+    const summary = scopeSummary(visible, scopeKind, next);
+    summary.open = previous.open;
+    if (previous.contains(document.activeElement) || details.contains(document.activeElement)) cancel.focus({ preventScroll: true });
+    previous.replaceWith(summary);
+    details.open = false;
+    details.hidden = true;
+    participantBody.replaceChildren();
+    choices.clear();
+  }
+
   async function refresh(data) {
     if (submitted || signal.aborted) return;
     request?.abort();
@@ -334,6 +351,7 @@ export function openBulkAssignment({ client, context, session, participations, s
       if (nextSession.sessionId !== session.sessionId || (data && data.totalCount !== data.items.length))
         throw new Error('Ongeldige deelnemerslijst.');
       const next = data ? assignmentScope(nextSession, data.items, scope.user) : snapshot;
+      if (data) redactMissingProfiles(data.items, next);
       if (!next.complete) throw new Error(unknownWorkload);
       const open = new Map(next.remaining.map(row => [row.participationId, row]));
       const rows = original.map(id => open.get(id)).filter(row => row &&
@@ -383,6 +401,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     renderAssessors();
     showProposal(state.proposal);
     if (details.open) renderParticipants();
+    else participantBody.replaceChildren();
     const counter = counters.get(focusedAssessor);
     const target = choices.get(focusedChoice) ?? (counter && (
       focused.classList.contains('bulk-increase') ? counter.plus :

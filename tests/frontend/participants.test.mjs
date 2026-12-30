@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createClient, createExampleAdapter, createHttpAdapter, filterParticipations } from '../../src/AssessorAssignment.Api/wwwroot/js/client.js';
 import { createContext } from '../../src/AssessorAssignment.Api/wwwroot/js/context.js';
 import { transferProblem, transferLabels } from '../../src/AssessorAssignment.Api/wwwroot/js/assignment-status.js';
-import { actionAvailability, createParticipantSelection, loadParticipants } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
+import { actionAvailability, createParticipantSelection, loadParticipants, reconcileSelection } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
 const fixture = async name => JSON.parse(await readFile(new URL(`../../docs/examples/${name}.json`, import.meta.url)));
 const baseline = await fixture('participations-response');
 const assigned = (await fixture('assignment-preserved-details-response')).participation;
@@ -80,6 +80,14 @@ test('select-all ignores withdrawn rows and preserves an individually selected t
   assert.equal(actionAvailability(selection.rows(), 'terminate'), '');
   const refreshed = createParticipantSelection(baseline.items, selection.selected);
   assert.deepEqual(refreshed.rows(), [], 'a withdrawn row without an active assignment is no longer selectable');
+});
+
+test('selection notices identify removed participations without retaining previous profile data', () => {
+  const [first, second, third] = baseline.items;
+  const selected = new Set([first.participationId, second.participationId, third.participationId]);
+  const current = [{ ...first, student: null, enrollmentStatus: 'withdrawn' }, third];
+  assert.deepEqual(reconcileSelection(baseline.items, current, selected), [first.participationId, second.participationId]);
+  assert.deepEqual([...selected], [third.participationId]);
 });
 
 test('action availability rejects empty, mixed, withdrawn and server-denied selections', () => {

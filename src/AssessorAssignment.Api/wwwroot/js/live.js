@@ -97,7 +97,16 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     const target = requested;
     if (!currentView(target)) return;
     const current = generation;
-    const options = { refreshHistory: target.refreshHistory, historyOnly: !target.roster };
+    const options = {
+      refreshHistory: target.refreshHistory, historyOnly: !target.roster,
+      // A catch-up started inside this read covers hints already queued for
+      // the same view. Anything arriving after it starts still gets a turn.
+      consumePending() {
+        if (signal.aborted || current !== generation || target !== requested || !currentView(target)) return;
+        target.refreshHistory = target.roster = false;
+        queue.reset();
+      },
+    };
     target.refreshHistory = target.roster = false;
     // History has its own error UI. It cannot satisfy a failed roster read,
     // consume its back-off timer or clear its warning.

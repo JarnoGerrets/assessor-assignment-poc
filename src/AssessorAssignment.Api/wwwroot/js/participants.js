@@ -95,7 +95,7 @@ export function reconcileSelection(previous, current, selected) {
     if (!selectable(after) || (before && isEnrolled(before) && !isEnrolled(after)) ||
         (before && !before.activeAssignment && after.activeAssignment)) {
       selected.delete(id);
-      removed.push(before?.student?.displayName || 'Deelnemer');
+      removed.push(id);
     }
   }
   return removed;
@@ -205,32 +205,49 @@ export async function loadParticipants({ client, context, signal, requestRefresh
     focus.focus();
     return screen;
   }
-  async function returnFromDetails(id) {
+  async function returnToParticipants(ids, focusId, pendingCommand) {
     const screen = currentScreen;
     const refresh = screen.refreshLive;
     const pending = returning = { screen, invalidated: false };
-    // Keep the back button and its error target alive until the list is current.
-    screen.refreshLive = () => { pending.invalidated = true; };
-    try { return await returnToParticipants(undefined, id, undefined, pending); }
+    // Keep the originating details/result screen and its error target until
+    // navigation succeeds. Hints during the read belong to the incoming list.
+    screen.returningToParticipants = true;
+    const reading = readParticipants(ids, focusId, pendingCommand, pending);
+    screen.refreshLive = options => {
+      pending.invalidated = true;
+      pending.consumePending = options?.consumePending;
+      // A retry is satisfied only when the replacement roster actually arrives.
+      return reading.then(Boolean, () => false);
+    };
+    try { return await reading; }
     finally {
       if (returning === pending) returning = null;
+      delete screen.returningToParticipants;
       screen.refreshLive = refresh;
-      if (pending.invalidated && !signal.aborted) requestRefresh?.();
+      // The S08 initial transfer check may have fallen inside a failed return.
+      const resumeResults = currentScreen === screen && refresh && screen.matches('.processing-results');
+      if ((pending.invalidated || resumeResults) && !scope.signal.aborted) requestRefresh?.();
     }
   }
-  async function returnToParticipants(ids, focusId, pendingCommand, pending) {
+  async function readParticipants(ids, focusId, pendingCommand, pending) {
     const request = navigation;
     let response = await client.getParticipations(sessionId, {}, { signal });
     scope.assertCurrent();
     if (request !== navigation) return;
+    validate(response);
     // At most one catch-up before navigating. The live queue handles later changes.
     if (pending?.invalidated) {
       pending.invalidated = false;
-      response = await client.getParticipations(sessionId, {}, { signal });
+      pending.consumePending?.();
+      const current = await client.getParticipations(sessionId, {}, { signal });
       scope.assertCurrent();
       if (request !== navigation) return;
+      validate(current);
+      const selection = new Set(ids ?? context.selections);
+      if (selection.size) reconcileSelection(response.items, current.items, selection);
+      ids = selection;
+      response = current;
     }
-    validate(response);
     const fresh = renderParticipants({ scope, state, response, sessionId, exampleTools, validate, showDetails,
       initialSelection: ids, interrupted: pendingCommand });
     if (currentScreen) show(fresh);
@@ -251,7 +268,7 @@ export async function loadParticipants({ client, context, signal, requestRefresh
     try {
       screen = await loadDetails({ client, context, sessionId, participationId, rosterDetails,
         onReplace: replaceDetails,
-        onBack: () => returnFromDetails(participationId),
+        onBack: () => returnToParticipants(undefined, participationId),
         onRetry: () => showDetails(participationId),
         onResult: (result, message, command) => scope.onResult(result, message, command, participationId),
       });
@@ -273,7 +290,7 @@ export async function loadParticipants({ client, context, signal, requestRefresh
         new Set(items.map(row => row.participationId?.toLowerCase())).size !== items.length ||
         items.some(row => !row.participationId || row.sessionId !== sessionId)) throw new Error('De deelnemerslijst heeft een ongeldig formaat.');
   }
-  return returnToParticipants(initialSelection, undefined, interrupted);
+  return readParticipants(initialSelection, undefined, interrupted);
 }
 
 function renderParticipants({ scope, state, response, sessionId, exampleTools, validate, showDetails, initialSelection, interrupted }) {
@@ -326,6 +343,18 @@ function renderParticipants({ scope, state, response, sessionId, exampleTools, v
   const notice = node('p', '', 'notice warning');
   notice.setAttribute('role', 'status');
   notice.hidden = true;
+  let removedIds = [];
+  function selectionNotice(ids) {
+    removedIds = ids;
+    notice.hidden = !ids.length;
+    if (notice.hidden) { notice.textContent = ''; return; }
+    const subject = ids.length === 1
+      ? (items.find(row => row.participationId === ids[0])?.student?.displayName || 'Een deelnemer') + ' is'
+      : ids.length + ' deelnemers zijn';
+    const message = subject +
+      ' uit de selectie gehaald vanwege een gewijzigde inschrijving of toewijzing. Controleer de resterende selectie.';
+    if (notice.textContent !== message) notice.textContent = message;
+  }
   container.append(notice);
   if (initialSelection) for (const id of initialSelection) selection.toggle(id, true);
   const form = node('form', undefined, 'session-filters'); form.setAttribute('aria-label', 'Deelnemers zoeken en filteren');
@@ -353,7 +382,7 @@ function renderParticipants({ scope, state, response, sessionId, exampleTools, v
   const toolbar = node('div', undefined, 'participant-toolbar');
   const count = node('p'); count.setAttribute('role', 'status');
   const clear = node('button', 'Selectie wissen', 'clear-selection'); clear.type = 'button';
-  clear.onclick = () => { scope.assertCurrent(); notice.hidden = true; selection.clear(); render(); search.focus(); };
+  clear.onclick = () => { scope.assertCurrent(); selectionNotice([]); selection.clear(); render(); search.focus(); };
   const buttons = node('div', undefined, 'participant-actions');
   buttons.setAttribute('role', 'group'); buttons.setAttribute('aria-label', 'Acties voor geselecteerde deelnemers');
   const explanation = node('p', '', 'hint participant-action-hint'); explanation.id = 'participant-action-hint';
@@ -424,7 +453,7 @@ function renderParticipants({ scope, state, response, sessionId, exampleTools, v
     const eligible = rows.filter(isEnrolled);
     const checked = eligible.filter(row => selection.selected.has(row.participationId)).length;
     all.disabled = !eligible.length; all.checked = !!eligible.length && checked === eligible.length; all.indeterminate = checked > 0 && checked < eligible.length;
-    all.onchange = () => { scope.assertCurrent(); selection.visible(rows, all.checked); render(); document.querySelector('#participant-select-all')?.focus(); };
+    all.onchange = () => { scope.assertCurrent(); selectionNotice([]); selection.visible(rows, all.checked); render(); document.querySelector('#participant-select-all')?.focus(); };
     const selectHead = node('th'); selectHead.scope = 'col'; selectHead.append(all); headers.append(selectHead);
     for (const label of ['Studentnummer', 'Naam', 'Poging', 'Huidige beoordelaar', 'Inschrijving', 'Toewijzing', 'Geldigheid', 'Actie']) { const th = node('th', label); th.scope = 'col'; headers.append(th); }
     head.append(headers); const body = node('tbody');
@@ -439,8 +468,8 @@ function renderParticipants({ scope, state, response, sessionId, exampleTools, v
       const identity = row.student ? studentLabel(row.student, row.isResit) : 'deelnemer met ontbrekende brongegevens';
       checkbox.setAttribute('aria-label', `Selecteer ${identity}`);
       function updateSelection(isSelected) {
-        notice.hidden = true;
         scope.assertCurrent();
+        selectionNotice([]);
         selection.toggle(participationId, isSelected);
         const scrollLeft = scroll.scrollLeft;
         render();
@@ -513,12 +542,9 @@ function renderParticipants({ scope, state, response, sessionId, exampleTools, v
     }
     preserveView(roster, () => {
       const removed = reconcileSelection(items, data.items, context.selections);
-      if (removed.length) {
-        notice.textContent = (removed.length === 1 ? removed[0] + ' is' : removed.length + ' deelnemers zijn') +
-          ' uit de selectie gehaald vanwege een gewijzigde inschrijving of toewijzing. Controleer de resterende selectie.';
-        notice.hidden = false;
-      }
       ({ session, items, demoReferenceDate } = data);
+      // The previous notice may still be visible when a profile is withdrawn.
+      selectionNotice(removed.length ? removed : removedIds);
       selection = createParticipantSelection(items, context.selections);
       snapshot = assignmentScope(session, items, scope.user);
       roster.querySelector('.participant-meta').replaceWith(summary());

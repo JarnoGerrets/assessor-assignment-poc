@@ -202,8 +202,9 @@ async function behavior({ page, origin, mark }) {
   await page.waitForFunction(() => !!window.release);
   await page.evaluate(async () => {
     window.renamed = 'Nieuwe naam tijdens terugkeer';
-    await document.querySelector('.participation-details').refreshLive();
+    const refreshed = document.querySelector('.participation-details').refreshLive();
     window.release();
+    await refreshed;
   });
   assert.match(await list.first().textContent(), /Nieuwe naam tijdens terugkeer/);
   await page.evaluate(() => { delete window.renamed; });
@@ -237,5 +238,8 @@ async function behavior({ page, origin, mark }) {
   console.log('PASS late roster, details and history after changing screen, route, user and domain');
 }
 
-if (process.argv.includes('--behavior')) await runPreview('navigation', behavior);
-else for (const size of [31, 300]) await runPreview(`memory-${size}`, suite => measure(size, suite));
+if (process.argv.includes('--behavior')) {
+  const { validateLiveNavigation } = await import('./validate_navigation_browser.mjs');
+  await runPreview('navigation', behavior);
+  await runPreview('live-navigation', suite => validateLiveNavigation(suite, extendDemo));
+} else for (const size of [31, 300]) await runPreview(`memory-${size}`, suite => measure(size, suite));

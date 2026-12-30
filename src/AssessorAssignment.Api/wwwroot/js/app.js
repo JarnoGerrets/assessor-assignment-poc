@@ -87,11 +87,11 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       },
       sessionId: () => context.sessionId,
       dashboard: () => context.page === 'dashboard',
-      delay: () => page.lastElementChild?.liveDelay ?? 160,
+      delay: () => page.lastElementChild?.returningToParticipants ? 160 : page.lastElementChild?.liveDelay ?? 160,
       // Large result sets also have a screen lifetime within the same session route.
       view: () => {
         const screen = page.lastElementChild;
-        return screen?.liveDelay ? (screen.liveToken ??= Symbol()) : context.capture().signal;
+        return screen?.liveDelay && !screen.returningToParticipants ? (screen.liveToken ??= Symbol()) : context.capture().signal;
       },
       presencePage: page,
       report(message) {
@@ -105,10 +105,11 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
         const screen = page.lastElementChild;
         const dialog = document.querySelector('dialog[open]');
         if (dialog?.dataset.submitted) return false;
-        if (options.historyOnly) {
-          screen?.refreshHistory?.();
+        if (options.historyOnly && screen?.refreshHistory) {
+          screen.refreshHistory();
           return;
         }
+        if (options.historyOnly && !screen?.hasAttribute('data-opening-details')) return;
         if (screen?.refreshLive) {
           if (context.page === 'beoordelaars') await screen.refreshLive(retry);
           else return screen.refreshLive(options);

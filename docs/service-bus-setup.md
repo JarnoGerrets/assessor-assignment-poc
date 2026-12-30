@@ -1,40 +1,74 @@
-# Local Service Bus and isolated tests
+# Run an isolated local Service Bus test
 
-> Choose [live HTTP or full integration](../README.md#start-from-powershell) before starting hosts. The regular emulator uses ports 5672 and 5300. The isolated [D06 run](demo/exchange.md) uses 5673 and 5301. Keep their subscriptions and processes separate.
+The [development setup](setup.md#prepare-full-integration) starts the regular
+emulator on ports 5672 and 5300. The isolated test broker in
+[docker-compose.student-test.yml](../infrastructure/docker-compose.student-test.yml)
+uses AMQP port 5673 and health port 5301. It provisions the same topics and
+subscriptions with separate broker state. See the [hosting guide](service-bus-hosting.md)
+for topology and the [messaging contract](contracts/messaging.md) for what the
+handlers publish and consume.
 
-Use Docker Desktop with Linux containers, the .NET 10 SDK and PowerShell. The [README](../README.md) includes prerequisites. Run `.\setup.ps1` from the repository root for the regular broker. It requests acceptance of the emulator and SQL Server terms when generating an ignored infrastructure/.env. It retains existing credentials. Check `Invoke-RestMethod http://localhost:5300/health`. The script sets the emulator connection in the invoking process only. Use the README commands in each new window.
+## Prepare the isolated test broker
 
-| Topic | Subscription | Responsibility |
-|---|---|---|
-| student-events | assignment-service | StudentListener |
-| assessor-events | assignment-service | AssessorListener |
-| assignment-events | assessment-consumer | [AssignmentPublisher](assignment-publisher.md) sends the saved envelope to AssessmentConsumer |
-| assignment-feedback | assignment-service | [FeedbackListener](assignment-feedback.md) |
+1. Reserve ports 5673 and 5301. Choose an unused Compose project. The broker
+   restart test identifies the project by name and checks its container
+   labels and port. Use `poc26-feedback-bus` if you intend to run that test.
+2. Review the [emulator terms](https://learn.microsoft.com/en-us/azure/service-bus-messaging/test-locally-with-service-bus-emulator)
+   and [SQL Server terms](https://www.microsoft.com/en-us/sql-server/sql-server-downloads).
+   The test Compose file enables `ACCEPT_EULA=Y`.
+3. Generate a test-only SQL password and launch the isolated broker from
+   the repository root.
 
-For a smoke test start both source hosts and the API as in the README. Use a [targeted mutation](demo/mutations.md). Inspect the central completion log and the [database](phase-5.md). The no-argument publishers replay the fixed 900 and 100 events. These are optional. The consumer handles assignment-events only. For a development instance with the emulator variable set run `dotnet run --project .\mocks\AssessmentConsumer` and inspect /api/state on its listening address.
+   ```powershell
+   $env:POC06_SQL_PASSWORD = 'Test9!' + [guid]::NewGuid().ToString('N')
+   docker compose -p poc26-feedback-bus -f infrastructure/docker-compose.student-test.yml config --quiet
+   docker compose -p poc26-feedback-bus -f infrastructure/docker-compose.student-test.yml up -d
+   Invoke-RestMethod http://localhost:5301/health
+   ```
 
-## Isolated acceptance run
+4. Wait for `healthy`. The [D06 walkthrough](demo/README.md) and automated
+   harnesses use this broker. For interactive .NET hosts replace the
+   [development emulator endpoint](setup.md#start-the-live-application) with
+   `Endpoint=sb://localhost:5673` in the Service Bus connection string in
+   every participating terminal. Keep other publishers and consumers away
+   from this broker during a run.
 
-Use an unused Compose project and free ports 5673 and 5301. Check Docker Desktop first. This file sets ACCEPT_EULA=Y. Run only after accepting the Microsoft terms. Start with empty subscriptions. The script requires Python 3.10+ and the .NET SDK, including NuGet access for the file-based SDK probe.
+## Exercise publication, feedback and recovery
+
+Obtain a Release build and start the dedicated MariaDB test service as
+described in [testing](testing.md). The MariaDB helpers read the environment
+variables from the current terminal. When choosing a non-default MariaDB test
+project, export `COMPOSE_PROJECT_NAME` for both Compose and the Python
+commands. The Compose project named by the broker command remains separate.
 
 ```powershell
-. .\infrastructure\database.ps1
-docker compose -f infrastructure/docker-compose.mariadb-test.yml up -d --wait
-dotnet build -c Release
-$env:POC06_SQL_PASSWORD = 'Poc24!' + [guid]::NewGuid().ToString('N')
-docker compose -p poc26-feedback-bus -f infrastructure/docker-compose.student-test.yml config --quiet
-docker compose -p poc26-feedback-bus -f infrastructure/docker-compose.student-test.yml up -d
-# Wait for healthy before running the probe
-Invoke-RestMethod http://localhost:5301/health
-python -u tools/validate_events.py --restart-test-broker --restart-test-database
+python -u tools/validate_events.py
 ```
 
-The database flag restarts only the isolated test MariaDB between API instances. Run this separately from other database tests. The optional broker restart flag checks container identity and port and stops only the named isolated emulator after the normal load test. The API registers 300 more rows during the outage. The test starts the broker again and checks recovery with the same API and consumer. The emulator may lose queued messages on restart. Preserve outstanding work before stopping any shared environment.
+The harness starts temporary HTTP hosts, passes messages through the actual
+emulator, uses fresh database schemas and inspects durable feedback receipts.
+It checks failure and recovery with a 300-participant load. Add
+`--restart-test-broker` to stop and start only the checked broker container
+against the same running API and consumer. Add `--restart-test-database` to
+restart the MariaDB test service between API instances. Reserve both services
+for this run before exercising either restart. The [.NET SDK probe](../tools/BusProbe.cs)
+peeks at subscriptions and dead-letter queues and sends controlled student
+duplicates. The API remains the feedback receiver.
 
-The test uses temporary process directories, real HTTP processes, a loopback proxy and fresh databases. The [SDK probe](../tools/BusProbe.cs) peeks at all four subscriptions and their dead-letter queues and sends controlled student duplicates. The API is the only feedback receiver. The test compares durable receipts with the outgoing IDs, participations, revisions and consumer state. Only the API sends assignment events. Start with an empty assessment subscription, especially after a browser test without a consumer. The separate `python tools/validate_phase2.py` run deliberately disables messaging and checks pending rows. After inspecting the result, stop only this disposable project.
+Start each run with clean subscriptions. Messages left by a prior run can
+affect recovery and load results. Use the broker in a disposable test stack
+and check other sessions before stopping it. Emulator restart can lose queued
+messages, so keep observations of persisted application records separate from
+observations of broker state.
+
+For startup failures, use `docker compose -p poc26-feedback-bus -f infrastructure/docker-compose.student-test.yml logs --tail 100`.
+Check the free ports, Docker resources and SQL container initialization.
+After collecting safe diagnostics, use:
 
 ```powershell
-docker compose -p poc26-feedback-bus -f infrastructure/docker-compose.student-test.yml down -v
+docker compose -p poc26-feedback-bus -f infrastructure/docker-compose.student-test.yml stop
 ```
 
-For startup failures inspect `docker compose -p poc26-feedback-bus -f infrastructure/docker-compose.student-test.yml logs`, free ports and Docker memory. The development stack uses the separate infrastructure/docker-compose.yml. Stop it with `docker compose -f infrastructure/docker-compose.yml stop` only when other users and processes no longer need it.
+This leaves the named test stack in place. To reclaim its containers and
+networks when the run is complete, use `down` on the same project.
+The [hosting guide](hosting.md#health-and-recovery) covers operational health.

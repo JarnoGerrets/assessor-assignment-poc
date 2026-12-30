@@ -1,4 +1,4 @@
-// Run after a Release build with the isolated emulator on 5673. See docs/phase-4.md.
+// Run after a Release build with the isolated emulator on 5673. See docs/service-bus-setup.md.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';

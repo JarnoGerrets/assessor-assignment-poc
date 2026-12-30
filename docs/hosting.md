@@ -1,6 +1,12 @@
 # Stage the assessor assignment PoC
 
-Run one permanently active central API instance. Keep the two source hosts and AssessmentConsumer on the private network. The central API serves the frontend and SignalR at `/live/assignments`. Use the same images for local and external environments and inject environment configuration per component. Apply the [MariaDB migration procedure](mariadb-deployment.md) before app startup. The [Service Bus hosting guide](service-bus-hosting.md) covers topology and identity permissions. The [container guide](containers.md) describes the three start modes.
+Run one continuously active central API instance. Keep the two source hosts
+and AssessmentConsumer on the private network. The API serves the frontend
+and SignalR at `/live/assignments`. Use the same versioned images across
+environments and inject configuration per component. Follow the
+[MariaDB migration procedure](mariadb-deployment.md) before application startup.
+The [Service Bus hosting guide](service-bus-hosting.md) covers topology and identity
+permissions. For the Compose runner and Windesheim handoff, see [deployment](deployment.md).
 
 ## Runtime configuration
 
@@ -19,19 +25,30 @@ Provide settings through standard .NET configuration, for example environment va
 | `ServiceBus__ManagedIdentityClientId` | Messaging clients using a user-assigned identity | Use the client UUID for that component. Leave unset for system-assigned identity. |
 | `AssignmentFeedback__TimeoutSeconds` | Central API | Default `60`. Valid values are positive whole seconds. |
 | `Demo__TechnologyColleagues` | Central API | `false` default. `true` enables the extra technology demo identities. |
-| `Demo__ReferenceDate` | Central API | Unset to use the current date. Set a date such as `2026-12-14` for repeatable views. |
+| `Demo__ReferenceDate` | Central API | See [demonstration date](setup.md#demonstration-date) for the override and reset. |
 | `ReverseProxy__KnownProxies__0` | API behind the reverse proxy | Direct peer IP such as `192.0.2.10`. Add indexed entries via .NET configuration when there are several known peers. |
 | `AllowedHosts` | API behind the reverse proxy | Expected host names as a semicolon-delimited list, for example `assignments.example.invalid`. |
 | `ASPNETCORE_HTTPS_PORT` | Optional API redirection | Redirect port, usually `443` if enabled. A private HTTP upstream can let the reverse proxy enforce HTTPS. |
 | `ASPNETCORE_URLS` | Per component | `http://+:8080` in containers. Retain the matching network and port configuration. |
 
-The assessment consumer and standalone fixture publishers require messaging. The browser-only example mode requires no database, sources or broker. Invalid mandatory settings fail during startup with the setting name. Restrict administrative access to the injected environment and connection diagnostics.
+AssessmentConsumer and the one-shot fixture publishing commands require a broker.
+The browser-only example mode uses only packaged fixtures. Invalid mandatory
+settings fail during startup with the setting name. Restrict administrative
+access to the injected environment and connection diagnostics.
 
 For four user-assigned identities in Compose set `API_SERVICEBUS_CLIENT_ID`, `STUDENT_SERVICEBUS_CLIENT_ID`, `ASSESSOR_SERVICEBUS_CLIENT_ID`, and `CONSUMER_SERVICEBUS_CLIENT_ID` separately. Compose supplies each to its component as `ServiceBus__ManagedIdentityClientId`.
 
 ## HTTPS and the reverse proxy
 
-Terminate TLS at the proxy with a certificate for the public DNS hostname. Keep the API upstream private. Configure an exact `ReverseProxy__KnownProxies__0` for the hop which connects to Kestrel. The API accepts a single pair of `X-Forwarded-For` and `X-Forwarded-Proto` headers from trusted peers. Have the proxy overwrite those headers with the client address and observed scheme. Preserve the expected Host header and allow WebSocket upgrades and long-lived connections. Kestrel does its forwarded-header processing before HTTPS redirection. Leave the generic ASP.NET switch `ASPNETCORE_FORWARDEDHEADERS_ENABLED` unset.
+Terminate TLS at the proxy with a certificate for the application DNS name.
+Keep the API upstream private. Configure an exact
+`ReverseProxy__KnownProxies__0` for the hop that connects to Kestrel. The API
+accepts a single pair of `X-Forwarded-For` and `X-Forwarded-Proto` headers
+from trusted peers. Have the proxy overwrite those headers with the client
+address and observed scheme. Preserve the expected Host header and allow
+WebSocket upgrades and long-lived connections. Forwarded-header middleware
+runs before HTTPS redirection. Leave the generic forwarded-header switches
+unset and use the explicit trusted proxy list.
 
 The relevant Nginx directives fit inside the HTTPS virtual host. Set the certificate, TLS policy, DNS, access restrictions and upstream to the values of the hosting environment.
 
@@ -55,7 +72,11 @@ location / {
 }
 ```
 
-Configure the host to keep the API instance active regardless of browser traffic. The outbox publisher and feedback and source listeners run as background services. Use process liveness to restart a dead host. Readiness reports temporarily unavailable dependencies so an operator can repair or wait for them. On an API restart, browsers reconnect and rejoin their active sessions. MariaDB retains assignments, audit and revisions, outbox records and feedback receipts.
+Configure the host to keep the API instance active regardless of browser
+traffic. The outbox publisher and feedback and source listeners run as
+background services in full integration. On an API restart, browsers
+reconnect and rejoin their active sessions. MariaDB retains assignments,
+audit and revisions, outbox records and feedback receipts.
 
 ## Health and recovery
 
@@ -67,8 +88,25 @@ Configure the host to keep the API instance active regardless of browser traffic
 
 The readiness probe checks the database schema history, both sources' `/health` routes, and, in full integration, peeks the feedback subscription using the API's existing receive permission. Each probe has a four-second cancellation timeout. HTTP-only mode marks the broker disabled. Example mode marks all dependencies disabled.
 
-Temporary broker failure leaves the live host and local writes available while publication is retried and the durable outbox catches up. Temporary source failure affects the corresponding reads and writes that depend on authoritative facts. MariaDB outages affect persistent assignment work. At recovery, check readiness and review the application's transfer statuses. Health output carries no exception details or connection strings. During a schema upgrade, use the migration status command and perform the documented recovery procedure before restarting application rollout.
+Use liveness to decide whether to restart a failed process. Use readiness to
+identify temporary dependency failures. A broker failure leaves the live host
+and local writes available while publication is retried. A source outage
+affects reads and writes that need the corresponding facts. A MariaDB outage
+affects persistent assignment work. After recovery, check readiness and
+review transfer statuses. Inspect per-component logs in the configured runner
+or hosting platform. Use `docker compose logs` with the same project and
+overlay selection when running in Compose. Health responses use status
+labels and omit internal exception and connection details. Follow the
+[database recovery procedure](mariadb-deployment.md#recover-from-failure)
+before resuming a rollout after a failed migration.
 
 ## Windesheim verification
 
-Confirm the hosting form, private ingress and actual proxy addresses, WebSocket upgrade and reconnection behavior, idle lifecycle, MariaDB 11.4 endpoint and TLS trust, and a tested backup/restore path. Confirm the Azure namespace supports topics, that both broker network paths and managed identity endpoints are reachable, and that each component has the narrowest applicable data role. Check the available Windesheim source health and application routes and validate their contracts before replacing any simulated source. Use isolated fictitious test data for the external checks.
+Translate the Compose configuration into the chosen platform's settings for
+service discovery, secret injection, trusted proxy addresses, WebSocket
+lifecycle, continuous operation and one-shot tasks. Confirm that the
+environment provides MariaDB connectivity and TLS trust, broker and managed
+identity network access, and a backup and restore path. The
+[handoff checklist](deployment.md#windesheim-handoff) records which settings
+and services Windesheim must supply. Use isolated fictitious test data to
+verify the target.

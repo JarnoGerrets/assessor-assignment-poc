@@ -1,18 +1,12 @@
 import { createExampleAssignments } from './example-assignments.js';
-import { transferProblem } from './assignment-status.js';
+import { visibleParticipations } from './participant-selection.js';
 
-export function filterParticipations(items, { q = '', assignmentFilter = '', assessorId = '', transferIssues = false } = {}) {
+export function filterParticipations(items, filters = {}) {
+  const { assignmentFilter } = filters;
   if (assignmentFilter && !['assigned', 'notAssigned', 'withdrawn'].includes(assignmentFilter)) {
     throw new ApiError(400, { code: 'invalidRequest', message: 'Ongeldig deelnemerfilter.' });
   }
-  const search = q.trim().toLowerCase();
-  return items.filter(row => (!search || [row.student?.studentNumber, row.student?.displayName,
-    row.activeAssignment?.assessor?.displayName].some(value => value?.toLowerCase().includes(search))) &&
-    (!transferIssues || transferProblem(row)) &&
-    (!assessorId || row.activeAssignment?.assessor?.assessorId === assessorId) &&
-    (!assignmentFilter || (assignmentFilter === 'assigned' ? !!row.activeAssignment :
-      assignmentFilter === 'withdrawn' ? row.enrollmentStatus === 'withdrawn' :
-        row.enrollmentStatus === 'enrolled' && !row.activeAssignment)));
+  return visibleParticipations(items, filters);
 }
 
 export class ApiError extends Error {

@@ -1,5 +1,5 @@
 import { element } from './components.js';
-import { failureLabels } from './assignment-messages.js';
+import { failureLabels, proposalLabels } from './assignment-messages.js';
 import { assignmentDialog, assignmentPerson, sameCandidates, studentLabel } from './assignment-dialog.js';
 
 const labels = {
@@ -34,7 +34,7 @@ export function changeAvailability(rows, kind) {
 function eligibleCandidates(participation, snapshot, kind) {
   if (snapshot?.participationId !== participation.participationId || snapshot.purpose !== kind ||
       !Array.isArray(snapshot.items) || snapshot.totalCount !== snapshot.items.length) {
-    throw new Error('Ongeldige kandidatenlijst.');
+    throw new Error(proposalLabels.invalidCandidates);
   }
   if (snapshot.activeAssignmentId !== participation.activeAssignment.assignmentId || snapshot.currentRevision !== participation.revision) {
     throw new Error('De deelname of huidige toewijzing is gewijzigd. Open de deelnemerslijst of details opnieuw om de actuele gegevens te bekijken.');
@@ -57,9 +57,9 @@ export async function loadChangeCandidates(client, selection, purpose, signal) {
   }
 
   const group = await client.getSessionCandidates(first.sessionId, purpose, { signal });
-  if (!Array.isArray(group?.items) || group.totalCount !== group.items.length) throw new Error('Ongeldige kandidatenlijst.');
+  if (!Array.isArray(group?.items) || group.totalCount !== group.items.length) throw new Error(proposalLabels.invalidCandidates);
   const byId = new Map(group.items.map(snapshot => [snapshot?.participationId, snapshot]));
-  if (byId.size !== group.items.length || byId.has(undefined)) throw new Error('Ongeldige kandidatenlijst.');
+  if (byId.size !== group.items.length || byId.has(undefined)) throw new Error(proposalLabels.invalidCandidates);
 
   // Only the explicit selection participates in the intersection, regardless of response order.
   const lists = selection.map(row => {

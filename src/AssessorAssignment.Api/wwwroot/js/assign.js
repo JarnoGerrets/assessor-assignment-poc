@@ -1,5 +1,5 @@
 import { transferKind, transferLabels } from './assignment-status.js';
-import { failureLabels } from './assignment-messages.js';
+import { failureLabels, proposalLabels } from './assignment-messages.js';
 import { assignmentDialog, assignmentPerson, sameCandidates, studentLabel } from './assignment-dialog.js';
 
 export function resultMessage(result) {
@@ -65,7 +65,7 @@ export function openAssignment({ client, context, session, participation, onResu
       if (closed || signal.aborted || busy) return;
       const previous = select.value;
       if (response.participationId !== participation.participationId || response.purpose !== 'assign' ||
-          !Array.isArray(response.items)) throw new Error('Ongeldige kandidatenlijst.');
+          !Array.isArray(response.items)) throw new Error(proposalLabels.invalidCandidates);
       if (!response.unavailableReason && !response.activeAssignment && !select.disabled &&
           response.currentRevision === candidates?.currentRevision && sameCandidates(candidates?.items, response.items)) return;
       select.replaceChildren(new Option('Kies een beoordelaar', ''));

@@ -1,8 +1,8 @@
-import { failureLabels } from './assignment-messages.js';
+import { failureLabels, proposalLabels } from './assignment-messages.js';
 import { assignmentDialog, attemptLabel, studentLabel } from './assignment-dialog.js';
 import { element as node, disclosure, lineIcon } from './components.js';
-import { countAssignments, distribute, keepQuantities, proposalTransfers } from './distribute.js';
-import { assignmentItems, assignmentScope, groupCandidates, reconcileProposal, unknownWorkload, openParticipation } from './bulk-proposal.js';
+import { assignmentItems, assignmentScope, groupCandidates, reconcileProposal, openParticipation,
+  remainingGroup, chooseAssessor, selectAssessor, resetProposal, reviewProposal } from './bulk-proposal.js';
 
 function tableWithHeaders(labels) {
   const table = node('table');
@@ -44,7 +44,7 @@ export function openBulkAssignment({ client, context, session, participations, s
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal, scope.signal]);
   const original = participations.map(row => row.participationId);
-  let count = participations.length;
+  const count = participations.length;
   let showExisting = !snapshot.complete || snapshot.retained > 0;
   const { dialog, form, content: scrollArea, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
     title: 'Beoordelaars toewijzen', titleId: 'bulk-assignment-title', session, inlineContext: true,
@@ -93,8 +93,8 @@ export function openBulkAssignment({ client, context, session, participations, s
 
   let request, ready = false;
   const counters = new Map(), choices = new Map();
-  let selected = new Set(), manual = new Map(), quantities = new Map();
-  let candidates, assessors, eligibility, reviewRequired, proposal = new Map(), busy = false, submitted = false;
+  let state = { snapshot, participations, selected: new Set(), manual: new Map(), quantities: new Map() };
+  let assessors, busy = false, submitted = false;
   const close = () => { if (dialog.open) dialog.close(); };
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   dialog.addEventListener('close', () => {
@@ -111,9 +111,10 @@ export function openBulkAssignment({ client, context, session, participations, s
   cancel.onclick = close;
 
   function updateCounts() {
-    const counts = countAssignments(proposal);
-    const valid = !!assignmentItems(participations, proposal, candidates, selected, session.sessionId);
-    const transfer = valid && proposalTransfers(proposal, eligibility, selected, snapshot.existing, manual);
+    const { snapshot, selected, manual, quantities, blocked, warnings } = state;
+    const count = state.participations.length;
+    const reviewRequired = !!blocked || !!warnings.length;
+    const { counts, valid, missing, adjustment } = reviewProposal(state, session.sessionId);
     for (const [id, counter] of counters) {
       const { row, current, quantity, unselected, value, total, minus, plus } = counter;
       const existing = snapshot.existing.get(id) ?? 0;
@@ -128,14 +129,13 @@ export function openBulkAssignment({ client, context, session, participations, s
       }
       row.classList.toggle('is-selected', chosen);
       for (const [button, step] of [[minus, -1], [plus, 1]]) {
-        counter[step] = transfer && chosen ? transfer(id, step, other => !quantities.has(other)) : null;
+        counter[step] = adjustment(id, step);
         button.disabled = !counter[step];
         const reason = button.disabled ? 'Geen geldige verplaatsing met de huidige keuzes.' : '';
         button.title = reason || button.getAttribute('aria-label');
         button.setAttribute('aria-description', reason);
       }
     }
-    const missing = count - proposal.size;
     if (valid) progress.textContent = '';
     else if (!selected.size && assessors.size && !reviewRequired) progress.textContent = 'Selecteer minstens één beoordelaar.';
     else if (missing && count === 1) progress.textContent = 'Deze deelnemer heeft nog geen beoordelaar.';
@@ -149,17 +149,18 @@ export function openBulkAssignment({ client, context, session, participations, s
   }
 
   function syncChoice(id, choice) {
-    choice.value = proposal.get(id) ?? '';
+    choice.value = state.proposal.get(id) ?? '';
     choice.title = choice.selectedOptions[0].text;
   }
 
   function showProposal(next) {
-    proposal = next;
+    state = next;
     updateCounts();
     for (const [id, choice] of choices) syncChoice(id, choice);
   }
 
   function renderParticipants() {
+    const { participations, candidates, selected } = state;
     participantBody.replaceChildren();
     choices.clear();
     const query = search.value.trim().toLowerCase();
@@ -187,21 +188,13 @@ export function openBulkAssignment({ client, context, session, participations, s
       syncChoice(id, choice);
       choice.disabled = choice.options.length <= 1;
       choice.onchange = () => {
-        const assessor = choice.value;
-        if (!selected.has(assessor) || !entry.ids.has(assessor)) {
+        const change = chooseAssessor(state, id, choice.value);
+        if (change.error) {
           syncChoice(id, choice);
+          if (change.error === 'choiceConflict') progress.textContent = proposalLabels[change.error];
           return;
         }
-        const nextManual = new Map(manual).set(id, assessor);
-        const next = new Map(proposal).set(id, assessor);
-        const adjusted = keepQuantities(next, eligibility, selected, snapshot.existing, nextManual, quantities);
-        if (!adjusted) {
-          syncChoice(id, choice);
-          progress.textContent = 'Deze keuze past niet bij de handmatig ingestelde aantallen.';
-          return;
-        }
-        manual = nextManual;
-        showProposal(adjusted);
+        showProposal(change.next);
       };
       choices.set(id, choice);
       cell.append(choice);
@@ -214,42 +207,26 @@ export function openBulkAssignment({ client, context, session, participations, s
   }
 
   function changeSelection(id, checked) {
-    const nextSelected = new Set(selected);
-    const nextManual = new Map(manual);
-    const nextQuantities = new Map(quantities);
-    if (checked) nextSelected.add(id);
-    else {
-      nextSelected.delete(id);
-      nextQuantities.delete(id);
-      for (const [participant, assessor] of manual) if (assessor === id) nextManual.delete(participant);
-    }
-    const automatic = distribute(eligibility, nextSelected, snapshot.existing, nextManual);
-    const adjusted = keepQuantities(automatic, eligibility, nextSelected, snapshot.existing, nextManual, nextQuantities);
-    if (!adjusted) {
-      progress.textContent = 'Deze selectie past niet bij de eerder ingestelde aantallen.';
+    const change = selectAssessor(state, id, checked);
+    if (change.error) {
+      progress.textContent = proposalLabels[change.error];
       return false;
     }
-    if (nextManual.size < manual.size && !window.confirm('Deze keuze verwijdert handmatige toewijzingen. Doorgaan?')) return false;
-    const removedQuantity = quantities.has(id) && !checked;
-    selected = nextSelected;
-    manual = nextManual;
-    quantities = nextQuantities;
+    if (change.releasesManual && !window.confirm('Deze keuze verwijdert handmatige toewijzingen. Doorgaan?')) return false;
     choices.clear();
     const scrollTop = scrollArea.scrollTop;
-    showProposal(adjusted);
+    showProposal(change.next);
     if (details.open) renderParticipants();
     scrollArea.scrollTop = scrollTop;
-    if (removedQuantity && !progress.textContent) progress.textContent = `Het ingestelde aantal voor ${assessors.get(id)} is losgelaten.`;
+    if (change.releasesQuantity && !progress.textContent) progress.textContent = `Het ingestelde aantal voor ${assessors.get(id)} is losgelaten.`;
     return true;
   }
 
   search.oninput = renderParticipants;
-  details.ontoggle = () => { if (details.open && candidates) renderParticipants(); };
+  details.ontoggle = () => { if (details.open && state.candidates) renderParticipants(); };
   reset.onclick = () => {
     if (!window.confirm('Handmatige keuzes wissen en opnieuw evenredig verdelen?')) return;
-    manual.clear();
-    quantities.clear();
-    showProposal(distribute(eligibility, selected, snapshot.existing));
+    showProposal(resetProposal(state));
     controls.querySelector('input:checked')?.focus();
   };
   document.body.append(dialog);
@@ -266,7 +243,7 @@ export function openBulkAssignment({ client, context, session, participations, s
       const check = node('input');
       check.type = 'checkbox';
       check.value = id;
-      check.checked = selected.has(id);
+      check.checked = state.selected.has(id);
       label.append(check, node('span', name));
       row.insertCell().append(label);
       const current = showExisting ? row.insertCell() : null;
@@ -289,11 +266,10 @@ export function openBulkAssignment({ client, context, session, participations, s
         button.setAttribute('aria-label', `${action} nieuwe deelnemers voor ${name}`);
         button.append(lineIcon(path));
         button.onclick = () => {
-          const moves = counter[step];
-          if (!moves || submitted) return;
+          const adjust = counter[step];
+          if (!adjust || submitted) return;
           const hadFocus = document.activeElement === button;
-          quantities.set(id, (countAssignments(proposal).get(id) ?? 0) + step);
-          showProposal(new Map([...proposal, ...moves]));
+          showProposal(adjust());
           if (hadFocus && button.disabled) (other.disabled ? check : other).focus({ preventScroll: true });
         };
       }
@@ -303,7 +279,7 @@ export function openBulkAssignment({ client, context, session, participations, s
         check.click();
       };
       check.onchange = () => {
-        if (!changeSelection(id, check.checked)) check.checked = selected.has(id);
+        if (!changeSelection(id, check.checked)) check.checked = state.selected.has(id);
       };
     }
     controls.hidden = !assessors.size;
@@ -334,14 +310,13 @@ export function openBulkAssignment({ client, context, session, participations, s
       const nextSession = data?.session ?? session;
       if (nextSession.sessionId !== session.sessionId || (data && data.totalCount !== data.items.length))
         throw new Error('Ongeldige deelnemerslijst.');
-      const next = data ? assignmentScope(nextSession, data.items, scope.user) : snapshot;
-      if (!next.complete) throw new Error(unknownWorkload);
-      const open = new Map(next.remaining.map(row => [row.participationId, row]));
-      const rows = original.map(id => open.get(id)).filter(row => row &&
-        (!recoveryRevisions || row.revision === recoveryRevisions.get(row.participationId)));
+      const next = data ? assignmentScope(nextSession, data.items, scope.user) : state.snapshot;
+      if (!next.complete) throw new Error(proposalLabels.unknownWorkload);
+      const rows = remainingGroup(original, next, recoveryRevisions);
       const group = await client.getSessionCandidates(session.sessionId, 'assign', { signal: readSignal });
       if (readSignal.aborted || submitted) return;
       const loaded = groupCandidates(group, rows, next);
+      if (loaded.error) throw new Error(proposalLabels[loaded.error]);
       dialog.updateSession(nextSession);
       applySnapshot(next, rows, loaded);
     } catch (error) {
@@ -353,36 +328,29 @@ export function openBulkAssignment({ client, context, session, participations, s
   }
 
   function applySnapshot(next, rows, loaded) {
-    const state = reconcileProposal({ snapshot, participations, candidates, selected, manual, quantities, proposal },
-      next, rows, loaded, intended);
-    const { warnings } = state;
+    state = reconcileProposal(state, next, rows, loaded, intended);
+    const { warnings, blocked } = state;
     const focused = document.activeElement;
     const focusedChoice = [...choices].find(([, element]) => element === focused)?.[0];
     const focusedAssessor = focused.closest('tr')?.querySelector('input')?.value;
     const scrollTop = scrollArea.scrollTop;
     const summaryFocused = fields.firstElementChild.contains(focused);
     const expanded = fields.firstElementChild.open;
-    participations = rows;
-    snapshot = next;
-    count = rows.length;
-    showExisting = !!snapshot.retained;
-    fields.firstElementChild.replaceWith(scopeSummary(rows, scopeKind, snapshot));
+    const count = rows.length;
+    showExisting = !!next.retained;
+    fields.firstElementChild.replaceWith(scopeSummary(rows, scopeKind, next));
     fields.firstElementChild.open = expanded;
     confirm.textContent = count === 1 ? '1 deelnemer toewijzen' : count + ' deelnemers toewijzen';
-    candidates = loaded.candidates;
     assessors = new Map([...loaded.assessors].sort(([a, x], [b, y]) =>
       x.localeCompare(y, 'nl') || a.localeCompare(b)));
-    ({ eligibility, selected, manual, quantities } = state);
-    if (warnings.length) conflict(warnings.join(' '));
-    const blocked = [...candidates.values()].filter(entry => !entry.ids.size).length;
-    reviewRequired = !!blocked || !!warnings.length;
+    if (warnings.length) conflict(warnings.map(code => proposalLabels[code]).join(' '));
     status.textContent = !count ? 'Geen open deelnames meer in deze groep.' :
       blocked ? 'Voor ' + blocked + ' van de ' + count + ' deelnemers is geen beoordelaar beschikbaar.' : '';
     controls.disabled = details.inert = false;
     ready = true;
     choices.clear();
     renderAssessors();
-    showProposal(state.proposal);
+    updateCounts();
     if (details.open) renderParticipants();
     const counter = counters.get(focusedAssessor);
     const target = choices.get(focusedChoice) ?? (counter && (
@@ -396,6 +364,7 @@ export function openBulkAssignment({ client, context, session, participations, s
   form.onsubmit = async event => {
     event.preventDefault();
     if (submitted || !ready || !reviewed() || confirm.disabled || signal.aborted) return;
+    const { participations, proposal, candidates, selected } = state;
     const items = assignmentItems(participations, proposal, candidates, selected, session.sessionId);
     if (!items) return;
     dialog.dataset.submitted = 'true';

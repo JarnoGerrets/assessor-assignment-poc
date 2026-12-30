@@ -15,3 +15,17 @@ export const failureLabels = Object.freeze({
   missingTerminationReason: 'Vul een reden in.',
   duplicateParticipation: 'Deze deelname stond al in de opdracht.',
 });
+
+export const proposalLabels = Object.freeze({
+  unknownWorkload: 'Bestaande toewijzingen onbekend. Wijs deelnemers afzonderlijk toe of ververs de deelnemerslijst.',
+  incompleteCandidates: 'De kandidatenlijst is onvolledig.',
+  invalidCandidates: 'Ongeldige kandidatenlijst.',
+  staleAssignments: 'De toewijzingen zijn intussen gewijzigd. Ververs de deelnemerslijst en controleer de verdeling.',
+  participationsChanged: 'De inschrijving of toewijzing is gewijzigd. Controleer de resterende deelnemers.',
+  workloadChanged: 'De bestaande werkbelasting is gewijzigd.',
+  eligibilityChanged: 'De bevoegdheden zijn gewijzigd.',
+  choiceReleased: 'Een eerdere keuze is niet meer beschikbaar.',
+  quantitiesReleased: 'Niet alle ingestelde aantallen zijn nog mogelijk.',
+  choiceConflict: 'Deze keuze past niet bij de handmatig ingestelde aantallen.',
+  selectionConflict: 'Deze selectie past niet bij de eerder ingestelde aantallen.',
+});

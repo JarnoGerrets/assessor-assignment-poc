@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createContext } from '../../src/AssessorAssignment.Api/wwwroot/js/context.js';
 import { createClient, createExampleAdapter, createHttpAdapter } from '../../src/AssessorAssignment.Api/wwwroot/js/client.js';
-import { actionAvailability, createParticipantSelection } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
+import { actionAvailability } from '../../src/AssessorAssignment.Api/wwwroot/js/participant-roster.js';
+import { createParticipantSelection } from '../../src/AssessorAssignment.Api/wwwroot/js/participant-selection.js';
 import { loadChangeCandidates } from '../../src/AssessorAssignment.Api/wwwroot/js/change.js';
 
 const fixture = async name => JSON.parse(await readFile(new URL(`../../docs/examples/${name}.json`, import.meta.url)));

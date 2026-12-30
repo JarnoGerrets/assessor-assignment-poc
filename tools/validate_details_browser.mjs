@@ -175,18 +175,12 @@ await runPreview('details', async ({ page, origin, mark }) => {
   await focused(retryAction);
   await retryAction.press('Enter');
   await offer.press('Enter');
-  await focused(back);
-  assert.equal(await page.evaluate(() => test.retries), 1);
-  await page.evaluate(() => test.finishRetry());
-  await focused(back);
-  assert.equal(await page.evaluate(() => test.retries), 1);
-  await reviewRetry('double-key');
-  await offer.press('Enter');
-  await focused(back);
+  await focused(page.locator('.transfer-notice'));
   await page.keyboard.press('Enter');
-  await rows.first().waitFor();
-  await focused(rows.first().locator('button'));
+  await focused(page.locator('.transfer-notice'));
+  assert.equal(await page.evaluate(() => test.retries), 1);
   await page.evaluate(() => test.finishRetry());
+  await focused(back);
   assert.equal(await page.evaluate(() => test.retries), 1);
   for (const change of ['revision', 'event', 'confirmed', 'retryAllowed']) {
     await reviewRetry(change);

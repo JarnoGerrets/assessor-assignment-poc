@@ -28,6 +28,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
   const tools = element('div', null, 'transfer-tools');
   const notice = element('span', null, 'transfer-notice');
   notice.setAttribute('role', 'status');
+  notice.tabIndex = -1;
   const select = button('Alle herstelbare selecteren', () => selectAll(true));
   const clear = button('Selectie wissen', () => selectAll(false));
   const count = element('span');
@@ -106,8 +107,11 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     clear.disabled = retry.disabled = !selected;
     check.hidden = !client || busy || !items.some(item => item.kind === 'unavailable');
     panel.hidden = !summary.parentNode && tools.hidden && check.hidden && !notice.textContent;
-    if ((active === retry && (tools.hidden || retry.disabled)) || (active === check && check.hidden)) {
-      focusFallback?.focus({ preventScroll: true });
+    // A second Enter during submission must not activate Back and leave the result.
+    if (busy && active === retry) notice.focus({ preventScroll: true });
+    else if (!busy && (active === notice || (active === retry && (tools.hidden || retry.disabled)) ||
+        (active === check && check.hidden))) {
+      (active === notice && !tools.hidden && !retry.disabled ? retry : focusFallback)?.focus({ preventScroll: true });
     }
     review?.();
     if (!group) return;
@@ -167,7 +171,8 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
       dialog.remove();
       if (!scope.signal.aborted && !group && document.activeElement === document.body) {
         const back = screen.isConnected ? focusFallback : document.querySelector('.participation-details .back-button');
-        (screen.isConnected && !tools.hidden && !retry.disabled ? retry : back)?.focus({ preventScroll: true });
+        const target = screen.isConnected && !tools.hidden && !retry.disabled ? retry : back;
+        (busy && screen.isConnected ? notice : target)?.focus({ preventScroll: true });
       }
     };
     onConfirm(() => {

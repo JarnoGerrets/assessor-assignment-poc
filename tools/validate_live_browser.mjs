@@ -20,6 +20,7 @@ const database = (...args) => execFileSync(process.env.PYTHON || 'python',
   ['tools/test_database.py', ...args], { encoding: 'utf8', windowsHide: true }).trim();
 const schema = database('create');
 const issues = process.argv.includes('--transfer-issues');
+const bulkOnly = process.argv.includes('--bulk-only');
 const testBus = issues && process.env.POC40_BUS_PORT ? bus.replace(':5673;', ':' + Number(process.env.POC40_BUS_PORT) + ';') : bus;
 const processes = new Set();
 const errors = [];
@@ -175,8 +176,11 @@ async function largeBatch(session, candidate, measureTransfers) {
   const path = root + '/sessions/' + session.sessionId;
   const source = await (await fetch(student.url + path)).json();
   const template = (await (await fetch(student.url + path + '/participations')).json()).find(p => p.enrollmentStatus === 'enrolled');
-  const rows = Array.from({ length: 300 }, (_, i) => ({ ...template, participationId: crypto.randomUUID(),
-    studentId: crypto.randomUUID(), student: { ...template.student, studentNumber: 'LIVE-' + String(i).padStart(3, '0') } }));
+  // Repeat the same fixture on both sides of a refactoring, each time in a fresh schema.
+  let sequence = 0;
+  const nextId = () => bulkOnly ? 'f1520000-0000-4000-8000-' + String(++sequence).padStart(12, '0') : crypto.randomUUID();
+  const rows = Array.from({ length: 300 }, (_, i) => ({ ...template, participationId: nextId(),
+    studentId: nextId(), student: { ...template.student, studentNumber: 'LIVE-' + String(i).padStart(3, '0') } }));
   source.enrolledParticipationIds = rows.map(r => r.participationId);
   const studentReads = [];
   const original = student.url;
@@ -241,7 +245,7 @@ async function largeBatch(session, candidate, measureTransfers) {
 
     // Keep 300 real relationships and add a third enrolment after the two-row proposal opens.
     const addRow = i => {
-      const current = { ...template, participationId: crypto.randomUUID(), studentId: crypto.randomUUID(),
+      const current = { ...template, participationId: nextId(), studentId: nextId(),
         student: { ...template.student, studentNumber: 'NEW-' + i } };
       rows.push(current);
       source.enrolledParticipationIds.push(current.participationId);
@@ -275,7 +279,7 @@ async function largeBatch(session, candidate, measureTransfers) {
     rows.length = 300;
 
     // Fresh controlled roster for the partial result. The ordinary 300-row case above remains independent.
-    for (const item of rows) item.participationId = crypto.randomUUID();
+    for (const item of rows) item.participationId = nextId();
     source.enrolledParticipationIds = rows.map(r => r.participationId);
     await recoverLockedRow(rows, studentReads, session.sessionId);
   } finally { student.url = original; controlled.close(); }
@@ -333,12 +337,21 @@ async function recoverLockedRow(rows, studentReads, sessionId) {
     assert.deepEqual(result.summary, { totalSubmitted: 300, processedCount: 299, failedCount: 1,
       skippedCount: 0, unchangedCount: 0 });
     assert.equal(result.results[149].errorCode, 'temporaryWriteConflict');
+    assert.deepEqual(result.results.map(r => [r.participationId, r.status]), items.map((item, index) =>
+      [item.participationId, index === 149 ? 'failed' : 'processed']));
     await page.waitForSelector('.processing-results [data-failed]');
     assert.equal(await page.locator('.processing-results tbody input').count(), 1);
     await page.screenshot({ path: join(output, 'poc22-live-299.png') });
     assert.match(await page.innerText(row(blocked)), /LIVE-149.*gelijktijdige verwerking/s);
   } finally { database('recover', schema); }
 
+  const snapshot = roster => roster.filter(r => r.participationId !== blocked)
+    .map(r => [r.participationId, r.activeAssignment.assignmentId, r.revision]);
+  const partial = (await call('sessions/' + sessionId + '/participations')).items;
+  assert.equal(partial.length, 300);
+  assert.equal(partial.find(r => r.participationId === blocked).activeAssignment, null);
+  const successes = snapshot(partial);
+  assert.equal(successes.length, 299);
   stats.reads.length = 0;
   await page.check(row(blocked) + ' input');
   await page.click('.result-actions button:first-child');
@@ -357,7 +370,10 @@ async function recoverLockedRow(rows, studentReads, sessionId) {
   execFileSync(process.env.PYTHON || 'python', ['tools/test_database.py', 'verify-bulk', schema],
     { input: JSON.stringify(rows.map(r => r.participationId)), windowsHide: true });
   const actual = (await call('sessions/' + sessionId + '/participations')).items;
+  assert.deepEqual(snapshot(actual), successes);
   assert.deepEqual(actual.map(r => r.activeAssignment.assessor.assessorId), items.map(r => r.assessorId));
+  console.log('PASS 299 identical participation IDs, assignment IDs and revisions across recovery');
+  if (bulkOnly) console.log('Ordered bulk assignments', JSON.stringify(items));
   console.log('PASS 300 matching active assignments, audits, revisions and outbox rows');
   console.log('PASS S08 299/300, fresh roster and candidates, confirmed retry of row 150 only');
 }
@@ -532,6 +548,7 @@ async function run() {
   const [p, q, r, s, t, u, v] = enrolled;
   const extra = items.find(x => x.enrollmentStatus === 'withdrawn').participationId;
   const [a, b] = (await call('participations/' + p + '/candidates')).items;
+  if (bulkOnly) return largeBatch(session, a);
   const ap = A.page, bp = B.page;
   for (const page of [ap, bp]) {
     await page.click('a[href="#toetsmomenten/' + sid + '"].session-row-link');

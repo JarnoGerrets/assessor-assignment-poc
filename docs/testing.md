@@ -147,8 +147,16 @@ describes the separate, deployed-browser and restart tests.
 | Validate infrastructure | Render the development Compose specification with temporary configuration values. |
 | Browser regression tests | Run the example preview suites and negative controls in the pinned Ubuntu/Playwright image. Keep diagnostics on failure. |
 
-[Deploy Assessor Assignment](../.github/workflows/deployment.yml) is a separate
-manual workflow with target authorization and preflight. It builds or selects
-a version, verifies its image identity, migrates, starts the Compose release
-and checks health and smoke. Routine CI leaves the live emulator, browser
-rehearsal and external infrastructure checks to their dedicated procedures.
+The [release build](deployment.md#build-validate-and-deploy) uses
+`tools/deploy.py build` to build four application images from one Git commit
+and write a release manifest with their digests.
+
+The manual [Deploy Assessor Assignment](../.github/workflows/deployment.yml)
+workflow selects a previously validated image set from the digest-pinned
+manifest supplied in `DEPLOYMENT_RELEASE_JSON`. Both modes validate the
+deployment configuration. In authorized deploy mode, the workflow pulls and
+verifies the selected images, applies migrations and starts the Compose
+services. It checks the running images and application health and runs a
+functional smoke test.
+Routine CI leaves the live emulator, browser rehearsal and external
+infrastructure checks to their dedicated procedures.

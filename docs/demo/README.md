@@ -2,8 +2,12 @@
 
 Use [local setup](../setup.md) for the application mode listed below. Follow
 the [dedicated project procedure](../setup.md#use-alternative-ports-and-a-dedicated-project)
-with an unused project name and database port for each independent live route.
-Use the same project only when a route calls for comparison after restart.
+with an unused project name and database port for each fresh environment.
+Run D01, D02 and D05 in that order on the same Live HTTP project and MariaDB
+database. D02 adds a second assignment to the state created in D01. D05 uses
+both persisted assignments and checks that their IDs and revisions survive
+an API restart. To repeat the sequence from revision zero, start D01 on a
+fresh database.
 The example adapter is suitable for UI exploration and resets after reload.
 Live changes remain recorded across reloads. Terminating an assignment ends
 its relationship and preserves the audit and history. Replace
@@ -11,15 +15,15 @@ its relationship and preserves the audit and history. Replace
 
 Use the standard [synthetic data](../synthetic-dataset.md) and `Demo Technology` unless a route specifies another user. Set the API demonstration date to `2026-12-14` so the same sessions appear in the demo calendar. Times below are Europe/Amsterdam. Check `Demodatum` on S01, S02 and S03. For every run, record the application commit, mode, browser, starting counts and participating IDs. Record expected and actual results separately and keep stakeholder feedback outside the repository.
 
-| Route | Mode | Demonstrates |
-| --- | --- | --- |
-| [D01 First assignment](#d01-first-assignment) | Live HTTP | A qualified assessor is assigned and remains visible after reload. |
-| [D02 Candidate validation](#d02-candidate-validation) | Live HTTP | A second eligible assessor can be assigned and an invalid choice is rejected. |
-| [D03 Assignment management](#d03-assignment-management) | Live HTTP | Replace, correct or end an assignment, and inspect retained history. |
-| [D04 Partial bulk and recovery](#d04-partial-bulk-and-recovery) | Live HTTP | Successful rows persist while a failed row is recovered on its own. |
-| [D05 Domain scope and restart](#d05-domain-scope-and-restart) | Live HTTP | Other-domain access is denied and the same assignments survive restart. |
-| [D06 Messaging and source changes](#d06-messaging-and-source-changes) | Full integration | Publication, feedback, retry and automatic termination. |
-| [D07 Screen and collaboration review](#d07-screen-and-collaboration-review) | Live HTTP, with Full integration for live transfer recovery | Navigation, filters, group behavior, reviewer comparison and presence. |
+| Route | Mode | Required starting state | Previous scenarios | Environment |
+| --- | --- | --- | --- | --- |
+| [D01 First assignment](#d01-first-assignment) | Live HTTP | Standard fixture data and no assignments. | None. | Start a fresh isolated project and database. |
+| [D02 Candidate validation](#d02-candidate-validation) | Live HTTP | STU-0002 assigned. STU-0003 and STU-0004 unassigned. | D01. | Reuse the D01 project and database. |
+| [D03 Assignment management](#d03-assignment-management) | Live HTTP | Create the initial STU-0002 assignment using the D01 steps. | None. | Use a separate fresh project and database. |
+| [D04 Partial bulk and recovery](#d04-partial-bulk-and-recovery) | Live HTTP | Initially unassigned groups of 3 in ASM-001 and 20 in ASM-002. | None. | Use a separate fresh project and database. |
+| [D05 Domain scope and restart](#d05-domain-scope-and-restart) | Live HTTP | Both assignments from the January ASM-001 session are persisted. | D01 and D02. | Reuse the same project and database. Restart only the API. |
+| [D06 Messaging and source changes](#d06-messaging-and-source-changes) | Full integration | Standard source data, an empty database and an empty broker. | None. | Use a separate fresh project, database and isolated broker. |
+| [D07 Screen and collaboration review](#d07-screen-and-collaboration-review) | Live HTTP. Use Full integration for live transfer recovery. | Standard fixture data, the fixed demo date and `Demo__TechnologyColleagues=true`. | None required beforehand. Use the D01, D03 and D04 steps for S04–S08 and D06 for live transfer recovery. | Start a separate clean Live HTTP environment. Follow the referenced routes' environment requirements. |
 
 ## D01 First assignment
 
@@ -55,9 +59,9 @@ The request returns a failed row with `assessorNotQualified`, no new relationshi
 
 ## D03 Assignment management
 
-Use a fresh Live HTTP database and create D01's STU-0002 assignment. Use EMP-0002 as the replacement and EMP-0003 as the unqualified candidate for ASM-001.
+Use a fresh Live HTTP database and follow the D01 steps to create a new assignment for STU-0002 in that database. Use EMP-0002 as the replacement and EMP-0003 as the unqualified candidate for ASM-001.
 
-1. Open S06 and record the assignment ID, revision and creation audit. Open S05 and check that EMP-0003 is absent. Cancel and submit a controlled invalid replacement through `POST /api/assignments/replace` using the request shape in the [HTTP contract](../contracts/http-api.md), the occupied participation's current ID and revision, the ineligible assessor ID from D02, and a fresh key. Check that the existing relationship and revision are unchanged.
+1. Open S06 and record the assignment ID, revision and creation audit. Open S05 and check that EMP-0003 is absent. Cancel and submit a controlled invalid replacement through `POST /api/assignments/replace` using the request shape in the [HTTP contract](../contracts/http-api.md), the occupied participation's current ID and revision, the EMP-0003 ID listed in D02, and a fresh key. Check that the existing relationship and revision are unchanged.
 2. Reopen S05, select `Vervanging` for EMP-0002 and enter a reason. Check S08, then S06 history and audit. The original relationship ends at the instant the replacement starts. A new assignment ID appears at revision 2.
 3. Open S07, enter a termination reason and confirm. Check S08 and refresh S06. Both relationships remain in history, no active assignment remains and the fresh scenario reaches revision 3.
 4. To demonstrate `Correctie`, repeat on a separate initial relationship and select that option in S05. Check the distinct correction audit action and explanation.
@@ -133,7 +137,7 @@ Wait for the API's completion log for each source event ID before reversing a so
 Use a clean Live HTTP database with `Demo__TechnologyColleagues=true` on the API. Use the fixed date and Technology fixture data. For transfer retry with actual broker feedback, use D06 on Full integration. The [frontend guide](../frontend.md) describes the screen labels and provides current captures.
 
 1. In S01 follow the workload and attention cards into S02. Search and filter, open a scheduled test and a submission, and check S02 restoration after Back. Exercise direct links, keyboard navigation and a different user domain.
-2. In S03 filter by status, assessor or transfer issues, select rows with mouse and keyboard, and verify hidden selections remain visible in the count. Exercise S04–S08 through D01, D03 and D04. Check text, focus, cancellation, confirmation, history and recovery. Compare the observed screens to the agreed reference with the reviewer.
+2. In S03 filter by status, assessor or transfer issues, select rows with mouse and keyboard, and verify hidden selections remain visible in the count. Exercise S04–S08 through D01, D03 and D04, using each route's starting conditions. Check text, focus, cancellation, confirmation, history and recovery. Compare the observed screens to the agreed reference with the reviewer.
 3. Select `Bas` and `Jarno` in separate tabs and open the same session. Verify that each sees the other. Open another session or leave the session and verify the corresponding presence changes. Edit a proposal during a colleague's arrival, then have the colleague assign one of the proposed participants. The first change updates presence only. The assignment change requires review of the affected proposal.
 4. Open `Beoordelaars`. Search for a name or personnel number, choose ASM-001 in `Bevoegd voor`, sort by `Actieve toewijzingen` and expand an assessor's qualifications. In a separate tab make a relevant local assignment change and check the refreshed overview.
 5. Review a larger cohort. In the standard data use the 29 enrolled Database Design roster and record the selection size. For the dedicated 300-participant test use the [testing guide](../testing.md) and record its synthetic dataset separately. Where an independent reviewer uses the example adapter, mark their results as frontend-only.

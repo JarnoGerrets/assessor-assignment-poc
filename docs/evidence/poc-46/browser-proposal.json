@@ -1,0 +1,35 @@
+{
+  "commit": "231f335532f1f545491a184148c7510ec023275d",
+  "startedAt": "2026-12-30T01:39:54.924Z",
+  "finishedAt": "2026-12-30T01:40:10.289Z",
+  "processElapsedSeconds": 19.1456302,
+  "exitCode": 0,
+  "scopedUpdate": {
+    "sameDomainHints": 1,
+    "sameDomainRosterGets": 1,
+    "otherDomainHints": 0,
+    "otherDomainApiGets": 0,
+    "inputPreserved": true
+  },
+  "proposal": {
+    "startingRows": 2,
+    "rowsAfterCompetingWrite": 1,
+    "presenceOnlyApiGets": 0,
+    "reviewRequired": true
+  },
+  "competingBrowserCommand": {
+    "endpoint": "/api/assignments",
+    "request": {
+      "participationId": "18f27933-f57a-c7d2-3120-cac3d1082eeb",
+      "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+      "expectedRevision": 2
+    },
+    "assignmentId": "302e7cf1-0aad-438b-ac1a-0582bd3df064",
+    "revision": 3,
+    "eventId": "235e0ea5-3b08-4c1f-83df-3c69296eeaa8",
+    "transfer": "confirmed",
+    "responseMs": 51,
+    "confirmedMs": 300,
+    "screen": "Beoordelaar succesvol toegewezen"
+  }
+}

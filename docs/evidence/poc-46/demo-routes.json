@@ -1,0 +1,842 @@
+{
+  "commit": "231f335532f1f545491a184148c7510ec023275d",
+  "startedAt": "2026-12-30T01:50:20.376Z",
+  "routes": [
+    {
+      "id": "D01",
+      "enrollment": 9,
+      "startingAssignments": 0,
+      "first": {
+        "rowIndex": 0,
+        "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+        "student": {
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "studentNumber": "STU-0002",
+          "displayName": "Student 002"
+        },
+        "status": "processed",
+        "errorCode": null,
+        "message": "Assignment change registered.",
+        "assignmentId": "0a19030a-5ec6-499b-a8f8-2a59adddb564",
+        "currentRevision": 1,
+        "transfer": {
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "revision": 1,
+          "eventId": "d682725b-03d7-479b-bf64-5d0ac8c580ea",
+          "status": "pendingPublication",
+          "lastUpdatedAt": "2026-12-30T01:50:26.3419228+00:00",
+          "feedbackReceivedAt": null,
+          "errorCode": null,
+          "errorMessage": null,
+          "retryAllowed": false
+        },
+        "responseMs": 281
+      },
+      "history": {
+        "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+        "student": {
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "studentNumber": "STU-0002",
+          "displayName": "Student 002"
+        },
+        "revision": 1,
+        "assignments": [
+          {
+            "assignmentId": "0a19030a-5ec6-499b-a8f8-2a59adddb564",
+            "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+            "assessor": {
+              "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+              "employeeNumber": "EMP-0001",
+              "displayName": "Assessor 001"
+            },
+            "startedAt": "2026-12-30T01:50:26.3419228+00:00",
+            "assignedBy": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "endedAt": null,
+            "endedBy": null,
+            "endReason": null
+          }
+        ],
+        "audit": [
+          {
+            "auditId": "1ea73761-adf8-45ee-9f59-60aa4a3c093c",
+            "assignmentId": "0a19030a-5ec6-499b-a8f8-2a59adddb564",
+            "action": "created",
+            "actor": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "occurredAt": "2026-12-30T01:50:26.3419228+00:00",
+            "reason": null,
+            "sourceEventId": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "D02",
+      "second": {
+        "rowIndex": 0,
+        "participationId": "a8787ba0-9527-b9dc-3f89-ca788895a9b0",
+        "student": {
+          "studentId": "857a36db-d58f-0f46-2d27-93a7982179c4",
+          "studentNumber": "STU-0003",
+          "displayName": "Student 003"
+        },
+        "status": "processed",
+        "errorCode": null,
+        "message": "Assignment change registered.",
+        "assignmentId": "3bfb72bb-89a5-4e98-b498-5880d91ca50b",
+        "currentRevision": 1,
+        "transfer": {
+          "participationId": "a8787ba0-9527-b9dc-3f89-ca788895a9b0",
+          "revision": 1,
+          "eventId": "a347e994-3543-4e09-825e-5c02bf836b70",
+          "status": "pendingPublication",
+          "lastUpdatedAt": "2026-12-30T01:50:27.0509892+00:00",
+          "feedbackReceivedAt": null,
+          "errorCode": null,
+          "errorMessage": null,
+          "retryAllowed": false
+        },
+        "responseMs": 58
+      },
+      "history": {
+        "participationId": "a8787ba0-9527-b9dc-3f89-ca788895a9b0",
+        "student": {
+          "studentId": "857a36db-d58f-0f46-2d27-93a7982179c4",
+          "studentNumber": "STU-0003",
+          "displayName": "Student 003"
+        },
+        "revision": 1,
+        "assignments": [
+          {
+            "assignmentId": "3bfb72bb-89a5-4e98-b498-5880d91ca50b",
+            "participationId": "a8787ba0-9527-b9dc-3f89-ca788895a9b0",
+            "assessor": {
+              "assessorId": "66226c11-a175-64c4-743e-83e512eb3df0",
+              "employeeNumber": "EMP-0002",
+              "displayName": "Assessor 002"
+            },
+            "startedAt": "2026-12-30T01:50:27.0509892+00:00",
+            "assignedBy": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "endedAt": null,
+            "endedBy": null,
+            "endReason": null
+          }
+        ],
+        "audit": [
+          {
+            "auditId": "7b62c87d-4a78-4770-858f-a576596c5cc2",
+            "assignmentId": "3bfb72bb-89a5-4e98-b498-5880d91ca50b",
+            "action": "created",
+            "actor": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "occurredAt": "2026-12-30T01:50:27.0509892+00:00",
+            "reason": null,
+            "sourceEventId": null
+          }
+        ]
+      },
+      "rejected": {
+        "rowIndex": 0,
+        "participationId": "392f9d4e-f132-fa04-4ce2-ce98e6b502f7",
+        "student": {
+          "studentId": "5ac4fd2f-d2ae-78d7-df5f-8c5dca99108d",
+          "studentNumber": "STU-0004",
+          "displayName": "Student 004"
+        },
+        "status": "failed",
+        "errorCode": "assessorNotQualified",
+        "message": "The assessor is not qualified for this assessment.",
+        "assignmentId": null,
+        "currentRevision": 0,
+        "transfer": {
+          "participationId": "392f9d4e-f132-fa04-4ce2-ce98e6b502f7",
+          "revision": 0,
+          "eventId": null,
+          "status": "notApplicable",
+          "lastUpdatedAt": null,
+          "feedbackReceivedAt": null,
+          "errorCode": null,
+          "errorMessage": null,
+          "retryAllowed": false
+        }
+      }
+    },
+    {
+      "id": "D05",
+      "businessResponse": 404,
+      "restoredBusinessSession": "1b6a25c0-949f-368d-ab4a-15d433162754",
+      "assignments": [
+        {
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "revision": 1,
+          "assignmentId": "0a19030a-5ec6-499b-a8f8-2a59adddb564",
+          "eventId": "d682725b-03d7-479b-bf64-5d0ac8c580ea"
+        },
+        {
+          "participationId": "a8787ba0-9527-b9dc-3f89-ca788895a9b0",
+          "revision": 1,
+          "assignmentId": "3bfb72bb-89a5-4e98-b498-5880d91ca50b",
+          "eventId": "a347e994-3543-4e09-825e-5c02bf836b70"
+        }
+      ],
+      "unchangedFullTables": [
+        "AssignmentAuditLogs",
+        "AssignmentRevisions",
+        "Assignments",
+        "FeedbackReceipts",
+        "OutboxMessages",
+        "__EFMigrationsHistory"
+      ],
+      "sourcesKeptRunning": true
+    },
+    {
+      "id": "D03",
+      "original": {
+        "rowIndex": 0,
+        "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+        "student": {
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "studentNumber": "STU-0002",
+          "displayName": "Student 002"
+        },
+        "status": "processed",
+        "errorCode": null,
+        "message": "Assignment change registered.",
+        "assignmentId": "4c814fd8-3c52-4307-ab50-ea436aeb6e61",
+        "currentRevision": 1,
+        "transfer": {
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "revision": 1,
+          "eventId": "7865b67c-0311-4927-8124-87271d420d50",
+          "status": "pendingPublication",
+          "lastUpdatedAt": "2026-12-30T01:50:38.1259476+00:00",
+          "feedbackReceivedAt": null,
+          "errorCode": null,
+          "errorMessage": null,
+          "retryAllowed": false
+        },
+        "responseMs": 236
+      },
+      "replaced": {
+        "rowIndex": 0,
+        "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+        "student": {
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "studentNumber": "STU-0002",
+          "displayName": "Student 002"
+        },
+        "status": "processed",
+        "errorCode": null,
+        "message": "Assignment change registered.",
+        "assignmentId": "cf1c5c8e-5c08-4161-b159-0847726b1695",
+        "currentRevision": 2,
+        "transfer": {
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "revision": 2,
+          "eventId": "5b3fe02d-3e97-440f-928e-0c51d4273fc4",
+          "status": "pendingPublication",
+          "lastUpdatedAt": "2026-12-30T01:50:39.0679329+00:00",
+          "feedbackReceivedAt": null,
+          "errorCode": null,
+          "errorMessage": null,
+          "retryAllowed": false
+        },
+        "responseMs": 75
+      },
+      "invalid": {
+        "rowIndex": 0,
+        "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+        "student": {
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "studentNumber": "STU-0002",
+          "displayName": "Student 002"
+        },
+        "status": "failed",
+        "errorCode": "assessorNotQualified",
+        "message": "The assessor is not qualified for this assessment.",
+        "assignmentId": "4c814fd8-3c52-4307-ab50-ea436aeb6e61",
+        "currentRevision": 1,
+        "transfer": {
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "revision": 1,
+          "eventId": "7865b67c-0311-4927-8124-87271d420d50",
+          "status": "pendingPublication",
+          "lastUpdatedAt": "2026-12-30T01:50:38.1259476+00:00",
+          "feedbackReceivedAt": null,
+          "errorCode": null,
+          "errorMessage": null,
+          "retryAllowed": false
+        }
+      },
+      "conflict": {
+        "rowIndex": 0,
+        "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+        "student": {
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "studentNumber": "STU-0002",
+          "displayName": "Student 002"
+        },
+        "status": "failed",
+        "errorCode": "revisionConflict",
+        "message": "The participation has changed. Refresh and try again.",
+        "assignmentId": "cf1c5c8e-5c08-4161-b159-0847726b1695",
+        "currentRevision": 2,
+        "transfer": {
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "revision": 2,
+          "eventId": "5b3fe02d-3e97-440f-928e-0c51d4273fc4",
+          "status": "pendingPublication",
+          "lastUpdatedAt": "2026-12-30T01:50:39.0679329+00:00",
+          "feedbackReceivedAt": null,
+          "errorCode": null,
+          "errorMessage": null,
+          "retryAllowed": false
+        }
+      },
+      "ended": {
+        "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+        "student": {
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "studentNumber": "STU-0002",
+          "displayName": "Student 002"
+        },
+        "revision": 3,
+        "assignments": [
+          {
+            "assignmentId": "4c814fd8-3c52-4307-ab50-ea436aeb6e61",
+            "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+            "assessor": {
+              "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+              "employeeNumber": "EMP-0001",
+              "displayName": "Assessor 001"
+            },
+            "startedAt": "2026-12-30T01:50:38.1259476+00:00",
+            "assignedBy": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "endedAt": "2026-12-30T01:50:39.0679329+00:00",
+            "endedBy": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "endReason": "Andere beoordelaar beschikbaar"
+          },
+          {
+            "assignmentId": "cf1c5c8e-5c08-4161-b159-0847726b1695",
+            "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+            "assessor": {
+              "assessorId": "66226c11-a175-64c4-743e-83e512eb3df0",
+              "employeeNumber": "EMP-0002",
+              "displayName": "Assessor 002"
+            },
+            "startedAt": "2026-12-30T01:50:39.0679329+00:00",
+            "assignedBy": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "endedAt": "2026-12-30T01:50:39.4371405+00:00",
+            "endedBy": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "endReason": "Einde van de opdracht"
+          }
+        ],
+        "audit": [
+          {
+            "auditId": "e202c060-6c7b-49b7-b67f-fc064b3ee1b2",
+            "assignmentId": "4c814fd8-3c52-4307-ab50-ea436aeb6e61",
+            "action": "created",
+            "actor": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "occurredAt": "2026-12-30T01:50:38.1259476+00:00",
+            "reason": null,
+            "sourceEventId": null
+          },
+          {
+            "auditId": "97713ad2-fa4f-45fd-9a2c-36a5808f8685",
+            "assignmentId": "cf1c5c8e-5c08-4161-b159-0847726b1695",
+            "action": "replaced",
+            "actor": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "occurredAt": "2026-12-30T01:50:39.0679329+00:00",
+            "reason": "Andere beoordelaar beschikbaar",
+            "sourceEventId": null
+          },
+          {
+            "auditId": "d704e33b-457f-4863-b2a0-3babd9864e5a",
+            "assignmentId": "cf1c5c8e-5c08-4161-b159-0847726b1695",
+            "action": "terminated",
+            "actor": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "occurredAt": "2026-12-30T01:50:39.4371405+00:00",
+            "reason": "Einde van de opdracht",
+            "sourceEventId": null
+          }
+        ]
+      },
+      "corrected": {
+        "participationId": "a8787ba0-9527-b9dc-3f89-ca788895a9b0",
+        "student": {
+          "studentId": "857a36db-d58f-0f46-2d27-93a7982179c4",
+          "studentNumber": "STU-0003",
+          "displayName": "Student 003"
+        },
+        "revision": 2,
+        "assignments": [
+          {
+            "assignmentId": "57534618-86cd-4db3-acd2-062916f74c28",
+            "participationId": "a8787ba0-9527-b9dc-3f89-ca788895a9b0",
+            "assessor": {
+              "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162",
+              "employeeNumber": "EMP-0001",
+              "displayName": "Assessor 001"
+            },
+            "startedAt": "2026-12-30T01:50:39.8543561+00:00",
+            "assignedBy": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "endedAt": "2026-12-30T01:50:40.093283+00:00",
+            "endedBy": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "endReason": "Onjuiste eerste keuze"
+          },
+          {
+            "assignmentId": "96d33827-299f-4a59-b773-3be484184cf9",
+            "participationId": "a8787ba0-9527-b9dc-3f89-ca788895a9b0",
+            "assessor": {
+              "assessorId": "66226c11-a175-64c4-743e-83e512eb3df0",
+              "employeeNumber": "EMP-0002",
+              "displayName": "Assessor 002"
+            },
+            "startedAt": "2026-12-30T01:50:40.093283+00:00",
+            "assignedBy": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "endedAt": null,
+            "endedBy": null,
+            "endReason": null
+          }
+        ],
+        "audit": [
+          {
+            "auditId": "9d24f2f7-2b8b-4c4b-a90f-8889bfb3bbdb",
+            "assignmentId": "57534618-86cd-4db3-acd2-062916f74c28",
+            "action": "created",
+            "actor": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "occurredAt": "2026-12-30T01:50:39.8543561+00:00",
+            "reason": null,
+            "sourceEventId": null
+          },
+          {
+            "auditId": "7229526f-285f-409d-bfc1-f5dd279f00bf",
+            "assignmentId": "96d33827-299f-4a59-b773-3be484184cf9",
+            "action": "corrected",
+            "actor": {
+              "type": "demoUser",
+              "userId": "9f651752-0e86-5514-a4d0-a59b9357e9c3",
+              "displayName": "Demo Technology"
+            },
+            "occurredAt": "2026-12-30T01:50:40.093283+00:00",
+            "reason": "Onjuiste eerste keuze",
+            "sourceEventId": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "D04 (3)",
+      "sessionId": "a84bdec6-4d71-0327-872f-1dfbfdd0fe4e",
+      "startingEnrollment": 9,
+      "items": [
+        {
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "expectedRevision": 0,
+          "assessorId": "8c9cacc4-494c-059c-0090-56315d720bec"
+        },
+        {
+          "participationId": "a8787ba0-9527-b9dc-3f89-ca788895a9b0",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "392f9d4e-f132-fa04-4ce2-ce98e6b502f7",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        }
+      ],
+      "unqualifiedAssessor": {
+        "id": "8c9cacc4-494c-059c-0090-56315d720bec",
+        "employeeNumber": "EMP-0003",
+        "certified": true,
+        "qualified": false
+      },
+      "outcome": {
+        "totalSubmitted": 3,
+        "processedCount": 2,
+        "unchangedCount": 0,
+        "skippedCount": 0,
+        "failedCount": 1
+      },
+      "bulkResponseMs": 233,
+      "retried": {
+        "rowIndex": 0,
+        "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+        "student": {
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "studentNumber": "STU-0002",
+          "displayName": "Student 002"
+        },
+        "status": "processed",
+        "errorCode": null,
+        "message": "Assignment change registered.",
+        "assignmentId": "bc88d37e-35e3-4855-850d-140c9d8afde4",
+        "currentRevision": 1,
+        "transfer": {
+          "participationId": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+          "revision": 1,
+          "eventId": "0b154bbc-2620-420b-993a-5e83f6db644b",
+          "status": "pendingPublication",
+          "lastUpdatedAt": "2026-12-30T01:50:45.3105347+00:00",
+          "feedbackReceivedAt": null,
+          "errorCode": null,
+          "errorMessage": null,
+          "retryAllowed": false
+        },
+        "responseMs": 44
+      },
+      "preserved": [
+        {
+          "participationId": "a8787ba0-9527-b9dc-3f89-ca788895a9b0",
+          "revision": 1,
+          "assignmentId": "81087ccc-b907-4382-9f1e-aad2b3725f7e",
+          "eventId": "dd0e2556-b397-498c-a3ed-0e3dab067c7a"
+        },
+        {
+          "participationId": "392f9d4e-f132-fa04-4ce2-ce98e6b502f7",
+          "revision": 1,
+          "assignmentId": "ae6bbf83-55c8-48a4-a317-e367aac1031c",
+          "eventId": "2c22a9c8-4d10-46d0-8dc2-5edc5e631feb"
+        }
+      ]
+    },
+    {
+      "id": "D04 (20)",
+      "sessionId": "237d0400-a552-528f-c5c3-b0015773b838",
+      "startingEnrollment": 29,
+      "items": [
+        {
+          "participationId": "898fb7cc-de2e-fa9b-a537-eadb13e93cd3",
+          "expectedRevision": 0,
+          "assessorId": "7c8475e0-f8f9-6e6f-024b-72c03410bf1c"
+        },
+        {
+          "participationId": "18f27933-f57a-c7d2-3120-cac3d1082eeb",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "8e9cf2d2-7da4-16f2-20e0-9e307f3aca1e",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "ddfe3566-42ce-d617-c731-65af6b1d3bd2",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "463fee20-3ea4-add0-2e94-0c9c943a3b38",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "1027f337-abfa-0dd2-5b97-a1c01d9c3316",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "c1cc1f35-67cc-dd9b-1474-a2dd07ffb41f",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "17322183-8954-b93f-25e5-dc2784e05cfe",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "cf1463c2-c982-1625-0a18-c0c558736465",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "7d557df3-e64a-8d1a-0285-d6e809574bc8",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "360b7ce6-cf76-765c-353e-95f0c7e8d7f5",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "20cca20a-163f-e066-25cb-ccf5767faf58",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "01a1e0c7-2a7a-bb93-9248-76b4924d8d6c",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "27459f3f-e58f-1a01-81e1-d8e0381ea409",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "536af532-f83f-eab0-5331-f02c43efeab1",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "bb4ac661-f38a-3e41-fa8f-7df9976aa887",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "8df4f3fe-d659-aa97-d074-b9a805a49e1f",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "f89f2409-0a17-c101-c969-f3a93cdd3ae8",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "3a448bbd-a988-5c72-df52-a9f71466f9af",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        },
+        {
+          "participationId": "4e097130-5aa8-b970-3fea-87dc9e0353b0",
+          "expectedRevision": 0,
+          "assessorId": "72b0aaa0-c725-e98e-7994-baa900ff8162"
+        }
+      ],
+      "unqualifiedAssessor": {
+        "id": "7c8475e0-f8f9-6e6f-024b-72c03410bf1c",
+        "employeeNumber": "EMP-0004",
+        "certified": true,
+        "qualified": false
+      },
+      "outcome": {
+        "totalSubmitted": 20,
+        "processedCount": 19,
+        "unchangedCount": 0,
+        "skippedCount": 0,
+        "failedCount": 1
+      },
+      "bulkResponseMs": 255,
+      "retried": {
+        "rowIndex": 0,
+        "participationId": "898fb7cc-de2e-fa9b-a537-eadb13e93cd3",
+        "student": {
+          "studentId": "07a6f4c6-f0ff-13fc-0fdd-95aa1a6ddbeb",
+          "studentNumber": "STU-0002",
+          "displayName": "Student 002"
+        },
+        "status": "processed",
+        "errorCode": null,
+        "message": "Assignment change registered.",
+        "assignmentId": "1ab3c5c7-6aa1-433a-9bf2-57fb432311a8",
+        "currentRevision": 1,
+        "transfer": {
+          "participationId": "898fb7cc-de2e-fa9b-a537-eadb13e93cd3",
+          "revision": 1,
+          "eventId": "c81dc60a-3386-4028-9a98-15b2571e55eb",
+          "status": "pendingPublication",
+          "lastUpdatedAt": "2026-12-30T01:50:46.8562624+00:00",
+          "feedbackReceivedAt": null,
+          "errorCode": null,
+          "errorMessage": null,
+          "retryAllowed": false
+        },
+        "responseMs": 45
+      },
+      "preserved": [
+        {
+          "participationId": "18f27933-f57a-c7d2-3120-cac3d1082eeb",
+          "revision": 1,
+          "assignmentId": "6223f81a-de34-47be-b4d4-7a7a75c2a7de",
+          "eventId": "8ae122ac-c1d9-4930-8473-f9d614897bf9"
+        },
+        {
+          "participationId": "8e9cf2d2-7da4-16f2-20e0-9e307f3aca1e",
+          "revision": 1,
+          "assignmentId": "d770b92c-e9b8-4429-ba29-02903d8a7b74",
+          "eventId": "00fe75c6-7cef-4959-b532-7468220c9fd3"
+        },
+        {
+          "participationId": "ddfe3566-42ce-d617-c731-65af6b1d3bd2",
+          "revision": 1,
+          "assignmentId": "91074d94-bb2c-45b1-a828-e0dcda0764de",
+          "eventId": "3e36f30b-5442-4334-b86a-9366fc0bd2ec"
+        },
+        {
+          "participationId": "463fee20-3ea4-add0-2e94-0c9c943a3b38",
+          "revision": 1,
+          "assignmentId": "8175f708-143b-4119-ac4a-decb3ac10368",
+          "eventId": "81406d72-373d-4c5d-bc74-7bac7be024a6"
+        },
+        {
+          "participationId": "1027f337-abfa-0dd2-5b97-a1c01d9c3316",
+          "revision": 1,
+          "assignmentId": "3ef6caf3-ea5d-403f-b5dc-c0eef123892d",
+          "eventId": "336c38b8-a641-472f-9fb2-29bcb2e5c9d3"
+        },
+        {
+          "participationId": "c1cc1f35-67cc-dd9b-1474-a2dd07ffb41f",
+          "revision": 1,
+          "assignmentId": "04e670e1-c1c2-44d7-b08c-4c3a46b9e40d",
+          "eventId": "cd690a9b-c9ea-4e30-9074-50ddd34c6a8a"
+        },
+        {
+          "participationId": "17322183-8954-b93f-25e5-dc2784e05cfe",
+          "revision": 1,
+          "assignmentId": "74597c4a-9975-483b-9909-277af96946e4",
+          "eventId": "b152b553-683f-4ba3-86a4-6c85ff46a99c"
+        },
+        {
+          "participationId": "cf1463c2-c982-1625-0a18-c0c558736465",
+          "revision": 1,
+          "assignmentId": "67bd8db9-b4dc-4025-b2eb-b9dce0a433c5",
+          "eventId": "cbb06ad7-8407-4070-b69e-aea0c2900506"
+        },
+        {
+          "participationId": "7d557df3-e64a-8d1a-0285-d6e809574bc8",
+          "revision": 1,
+          "assignmentId": "8bd1c24f-5fbb-48de-b97e-a2a7fa457276",
+          "eventId": "3608971f-5d7d-48a6-9a2f-b59b4f45baa8"
+        },
+        {
+          "participationId": "360b7ce6-cf76-765c-353e-95f0c7e8d7f5",
+          "revision": 1,
+          "assignmentId": "29afa252-51bf-4044-a6c2-8948fce0992c",
+          "eventId": "aa78bc69-4c3f-4673-9f39-a5d580efd10f"
+        },
+        {
+          "participationId": "20cca20a-163f-e066-25cb-ccf5767faf58",
+          "revision": 1,
+          "assignmentId": "a6c7fac4-92bb-442b-b792-7fb81803b11f",
+          "eventId": "4cd68c53-98c8-4aa1-bd53-e769a5d9cfc9"
+        },
+        {
+          "participationId": "01a1e0c7-2a7a-bb93-9248-76b4924d8d6c",
+          "revision": 1,
+          "assignmentId": "cee346d3-78b4-4510-8237-17f4e971f34a",
+          "eventId": "27b28636-f1b9-4169-b414-13b1b2b21d43"
+        },
+        {
+          "participationId": "27459f3f-e58f-1a01-81e1-d8e0381ea409",
+          "revision": 1,
+          "assignmentId": "5f2af4eb-9bcc-4c74-bae6-1fc252ba92d1",
+          "eventId": "64e26d5d-cc34-4c3a-9629-2f25dad6e245"
+        },
+        {
+          "participationId": "536af532-f83f-eab0-5331-f02c43efeab1",
+          "revision": 1,
+          "assignmentId": "219e1d56-44bb-4d9c-8e19-fb0c302f9033",
+          "eventId": "879bd165-4aa5-4113-85f2-c1b4e4540725"
+        },
+        {
+          "participationId": "bb4ac661-f38a-3e41-fa8f-7df9976aa887",
+          "revision": 1,
+          "assignmentId": "bdcb46ea-6868-4e58-90a3-3fc694f81408",
+          "eventId": "9e27f6d8-20b0-472f-aa67-adc912a6b0b8"
+        },
+        {
+          "participationId": "8df4f3fe-d659-aa97-d074-b9a805a49e1f",
+          "revision": 1,
+          "assignmentId": "cbf0959e-8339-4b16-9846-5e157ea02c9f",
+          "eventId": "67561261-b77c-464a-a6e9-3513e2f44f7b"
+        },
+        {
+          "participationId": "f89f2409-0a17-c101-c969-f3a93cdd3ae8",
+          "revision": 1,
+          "assignmentId": "775e31f5-54b5-4b68-bb0e-2bd511a17053",
+          "eventId": "d499a0de-5c79-4ac9-b0f1-43f7986d39dc"
+        },
+        {
+          "participationId": "3a448bbd-a988-5c72-df52-a9f71466f9af",
+          "revision": 1,
+          "assignmentId": "5be07e1a-88d8-444e-adfe-e287ddee9077",
+          "eventId": "a2296cca-9d6f-43da-baf7-019d74cfca64"
+        },
+        {
+          "participationId": "4e097130-5aa8-b970-3fea-87dc9e0353b0",
+          "revision": 1,
+          "assignmentId": "0f18eed3-cedd-46b9-8a10-9976e8c100a1",
+          "eventId": "061a34d0-b06d-4de4-bce0-df67f3a3da1c"
+        }
+      ]
+    },
+    {
+      "id": "D07",
+      "assignment": "3aab019d-61a0-d17b-28e3-996e779fb2da",
+      "hiddenSelections": 2,
+      "proposalBefore": 2,
+      "proposalAfter": 1,
+      "presenceOnlyGets": 0,
+      "bulkRoster": 29,
+      "assessorWorkload": [
+        1,
+        2
+      ],
+      "usersAfterReset": 5
+    }
+  ],
+  "chromium": "145.0.7632.6",
+  "finishedAt": "2026-12-30T01:50:59.847Z"
+}

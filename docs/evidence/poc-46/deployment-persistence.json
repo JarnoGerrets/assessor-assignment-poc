@@ -1,0 +1,64 @@
+{
+  "commit": "231f335532f1f545491a184148c7510ec023275d",
+  "project": "assessor-p46-rehearsal",
+  "started_at": "2026-12-30T02:30:25.5030598+01:00",
+  "elapsed_seconds": 26.4765368,
+  "exit_code": 0,
+  "restored_readiness_at": {
+    "mariadb": "2026-12-30T02:30:37.7683572+01:00",
+    "assessment-consumer": "2026-12-30T02:30:43.6737359+01:00",
+    "api": "2026-12-30T02:30:49.0104159+01:00"
+  },
+  "before": {
+    "AssignmentAuditLogs": {
+      "rows": 7,
+      "sha256": "dcb6ded0014ca53a8028ee3bcdaf14065edb4d774267e59e874d66e004f98874"
+    },
+    "AssignmentRevisions": {
+      "rows": 1,
+      "sha256": "efade1b4b2aa26408b1eca541599589638504bebb2946122b4ab7a601cf4625d"
+    },
+    "Assignments": {
+      "rows": 4,
+      "sha256": "8c75a6b78cda5cdff2d1f50e0dbfd6dd391588e716d01ad190c95a22f68ca106"
+    },
+    "FeedbackReceipts": {
+      "rows": 5,
+      "sha256": "39a3a0045cd74582edccf45a04037d1e28e446776efb073b798e4ee289c73e9a"
+    },
+    "OutboxMessages": {
+      "rows": 7,
+      "sha256": "9ded292ed82e8960add25f378d6930405759396b8f9534360c38a674a77a9407"
+    },
+    "__EFMigrationsHistory": {
+      "rows": 3,
+      "sha256": "fd5c82f4d890a545293fa94923d821cc991f049e058ea4726aea0da3cc0b89c7"
+    }
+  },
+  "after": {
+    "AssignmentAuditLogs": {
+      "rows": 7,
+      "sha256": "dcb6ded0014ca53a8028ee3bcdaf14065edb4d774267e59e874d66e004f98874"
+    },
+    "AssignmentRevisions": {
+      "rows": 1,
+      "sha256": "efade1b4b2aa26408b1eca541599589638504bebb2946122b4ab7a601cf4625d"
+    },
+    "Assignments": {
+      "rows": 4,
+      "sha256": "8c75a6b78cda5cdff2d1f50e0dbfd6dd391588e716d01ad190c95a22f68ca106"
+    },
+    "FeedbackReceipts": {
+      "rows": 5,
+      "sha256": "39a3a0045cd74582edccf45a04037d1e28e446776efb073b798e4ee289c73e9a"
+    },
+    "OutboxMessages": {
+      "rows": 7,
+      "sha256": "9ded292ed82e8960add25f378d6930405759396b8f9534360c38a674a77a9407"
+    },
+    "__EFMigrationsHistory": {
+      "rows": 3,
+      "sha256": "fd5c82f4d890a545293fa94923d821cc991f049e058ea4726aea0da3cc0b89c7"
+    }
+  }
+}

@@ -1,8 +1,10 @@
 # Technical evidence
 
-Start with the [POC-45 validation record](poc-45-validation.md) for the
-integrated baseline and [Testing](../testing.md) for current reproduction
-commands. The records below identify the scope and revision of earlier work
+Start with the [POC-46 technical verification report](poc-46/README.md) for
+the final integrated delivery assessment and
+[Testing](../testing.md) for reproduction commands. The
+[POC-45 validation record](poc-45-validation.md) covers the documentation
+handoff. The records below identify the scope and revision of earlier work
 by Bas and Jarno. Comparison reports and measurements in the archive describe
 the application and test environment used at the time. The
 [documentation inventory](../inventory.md) lists the original paths.

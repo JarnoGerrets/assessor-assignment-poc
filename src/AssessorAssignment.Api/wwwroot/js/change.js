@@ -1,4 +1,5 @@
-import { failureLabels } from './results.js';
+import { element } from './components.js';
+import { failureLabels } from './assignment-messages.js';
 import { assignmentDialog, assignmentPerson, sameCandidates, studentLabel } from './assignment-dialog.js';
 
 const labels = {
@@ -90,10 +91,9 @@ export function openAssignmentChange({ client, context, session, participations,
   });
   dialog.classList.add('change-dialog');
   const add = (tag, text, parent) => {
-    const element = document.createElement(tag);
-    if (text) element.textContent = text;
-    parent.append(element);
-    return element;
+    const child = element(tag, text);
+    parent.append(child);
+    return child;
   };
   const controls = add('fieldset', '', content);
   controls.className = 'change-controls';

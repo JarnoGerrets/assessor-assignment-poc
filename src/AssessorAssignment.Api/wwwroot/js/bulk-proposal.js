@@ -1,5 +1,4 @@
 import { countAssignments, distribute, keepQuantities } from './distribute.js';
-import { failureLabels } from './results.js';
 
 export const unknownWorkload = 'Bestaande toewijzingen onbekend. Wijs deelnemers afzonderlijk toe of ververs de deelnemerslijst.';
 const validRevision = value => (Number.isSafeInteger(value) && value >= 0) ||
@@ -66,8 +65,7 @@ export function groupCandidates(group, rows, snapshot) {
       assessors.set(item.assessorId, item.displayName);
       ids.add(item.assessorId);
     }
-    const reason = failureLabels[response.unavailableReason] || 'Geen bevoegde beoordelaar beschikbaar.';
-    candidates.set(row.participationId, { ids, revision: response.currentRevision, reason });
+    candidates.set(row.participationId, { ids, revision: response.currentRevision, unavailableReason: response.unavailableReason });
   }
   return { candidates, assessors };
 }

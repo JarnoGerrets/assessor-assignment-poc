@@ -5,7 +5,7 @@ import { openBulkAssignment } from './bulk-assignment.js';
 import { attemptLabel, studentLabel } from './assignment-dialog.js';
 import { assignmentScope, unknownWorkload } from './bulk-proposal.js';
 import { changeAvailability, openAssignmentChange, openParticipationChange } from './change.js';
-import { backButton, disclosure, emptyState, errorState, loadingState } from './components.js';
+import { element as node, backButton, disclosure, emptyState, errorState, loadingState } from './components.js';
 import { filterParticipations } from './client.js';
 import { participantRoute, sessionTime } from './moments.js';
 import { loadDetails } from './details.js';
@@ -13,12 +13,6 @@ import { assignmentProgress, enrollmentStatus, statusLabel, transferProblem, tra
 import { demoDateLabel } from './demo-date.js';
 
 const actionLabels = { assign: 'Toewijzen', replace: 'Beoordelaar wijzigen', terminate: 'Beëindigen' };
-const node = (tag, text, className) => {
-  const result = document.createElement(tag);
-  if (text !== undefined) result.textContent = text;
-  if (className) result.className = className;
-  return result;
-};
 const isEnrolled = row => row.enrollmentStatus === 'enrolled';
 // A temporarily missing profile must not silently drop a selected active relationship.
 const selectable = row => !!row && (isEnrolled(row) || !!row.activeAssignment?.assignmentId);

@@ -1,14 +1,8 @@
+import { failureLabels } from './assignment-messages.js';
 import { assignmentDialog, attemptLabel, studentLabel } from './assignment-dialog.js';
-import { disclosure, lineIcon } from './components.js';
+import { element as node, disclosure, lineIcon } from './components.js';
 import { countAssignments, distribute, keepQuantities, proposalTransfers } from './distribute.js';
 import { assignmentItems, assignmentScope, groupCandidates, reconcileProposal, unknownWorkload, openParticipation } from './bulk-proposal.js';
-
-const node = (tag, text, className) => {
-  const element = document.createElement(tag);
-  if (text) element.textContent = text;
-  if (className) element.className = className;
-  return element;
-};
 
 function tableWithHeaders(labels) {
   const table = node('table');
@@ -180,7 +174,7 @@ export function openBulkAssignment({ client, context, session, participations, s
       tr.insertCell().textContent = row.student ? [name, attemptLabel(row.isResit)].filter(Boolean).join(' · ') : name;
       const cell = tr.insertCell();
       if (!entry.ids.size) {
-        cell.textContent = entry.reason;
+        cell.textContent = failureLabels[entry.unavailableReason] || 'Geen bevoegde beoordelaar beschikbaar.';
         continue;
       }
       const choice = node('select');

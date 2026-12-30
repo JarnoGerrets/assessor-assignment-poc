@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import { transferLabels } from '../../src/AssessorAssignment.Api/wwwroot/js/assignment-status.js';
-import {confirmedAssessors, createRecoverySelection, failureLabels} from '../../src/AssessorAssignment.Api/wwwroot/js/results.js';
+import { failureLabels } from '../../src/AssessorAssignment.Api/wwwroot/js/assignment-messages.js';
+import {confirmedAssessors, createRecoverySelection} from '../../src/AssessorAssignment.Api/wwwroot/js/results.js';
 const fixture=async name=>JSON.parse(await readFile(new URL(`../../docs/examples/${name}.json`,import.meta.url)));
 test('mixed operation preserves agreed summary and only failed IDs can enter recovery',async()=>{
  const result=await fixture('bulk-result'); const s=createRecoverySelection(result);

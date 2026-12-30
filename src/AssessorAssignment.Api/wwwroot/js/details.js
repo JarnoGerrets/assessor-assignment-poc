@@ -1,19 +1,12 @@
 import { transferView } from './transfer-view.js';
 import { changeAvailability, missingStudentProfile, openParticipationChange } from './change.js';
-import { backButton, detailFact, disclosure, errorState } from './components.js';
+import { element as node, backButton, detailFact, disclosure, errorState } from './components.js';
 import { sessionTime } from './moments.js';
 import { enrollmentStatus, statusLabel, validityStatus } from './assignment-status.js';
 
 const dateTime = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Europe/Amsterdam' });
 const actions = { change: 'Beoordelaar wijzigen', terminate: 'Beëindigen' };
 const auditActions = { created: 'Toegewezen', replaced: 'Vervangen', corrected: 'Gecorrigeerd', terminated: 'Beëindigd' };
-
-function node(tag, text, className) {
-  const element = document.createElement(tag);
-  if (text !== undefined) element.textContent = text;
-  if (className) element.className = className;
-  return element;
-}
 
 function timestamp(value) {
   const date = new Date(value);

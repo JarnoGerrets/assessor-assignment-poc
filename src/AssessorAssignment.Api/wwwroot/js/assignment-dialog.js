@@ -1,11 +1,5 @@
+import { element as node } from './components.js';
 import { sessionTime } from './moments.js';
-
-function node(tag, text, className) {
-  const element = document.createElement(tag);
-  if (text) element.textContent = text;
-  if (className) element.className = className;
-  return element;
-}
 
 export function sameCandidates(previous, next) {
   return previous?.length === next.length && next.every((item, index) =>

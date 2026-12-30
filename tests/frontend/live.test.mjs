@@ -92,6 +92,35 @@ test('a queued profile refresh survives transfer hints, and reconnect catches up
   } finally { dispose(); }
 });
 
+test('successful navigation consumes a queued retry without suppressing a real change', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  for (const hint of [false, true]) {
+    const reads = [];
+    const live = connectLive({
+      userId: 'demo', sessionId: () => 'session', signalR: null, report() {},
+      async read(_, options) {
+        reads.push([options.historyOnly, options.refreshHistory]);
+        if (reads.length === 1) throw Object.assign(new Error('Unavailable'), { status: 503 });
+      },
+    });
+    try {
+      live.request();
+      t.mock.timers.tick(160);
+      await flush();
+      // The retry has fired, but the queue is still collecting live changes.
+      t.mock.timers.tick(1000);
+      t.mock.timers.tick(110);
+      assert.equal(reads.length, 1);
+      live.rosterApplied();
+      if (hint) live.request(0, false);
+      t.mock.timers.tick(50);
+      await flush();
+      assert.deepEqual(reads, hint ? [[false, true], [false, false]] : [[false, true]]);
+    } finally { live.dispose(); }
+  }
+});
+
 test('a burst during delayed HTTP runs exactly one trailing read and never overlaps', async () => {
   let calls = 0, release;
   const slow = new Promise(resolve => release = resolve);

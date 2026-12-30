@@ -48,8 +48,7 @@ public sealed class CandidateQueries(AssignmentDbContext context, IStudentSource
             return ([], []);
 
         var first = rows[0];
-        if (rows.Any(r => r.AssessmentId != first.AssessmentId || r.SessionStatus != first.SessionStatus))
-            throw new SourceException(SourceFailure.InconsistentData);
+        ParticipationQueries.EnsureConsistentSession(rows, first.AssessmentId, first.SessionStatus);
 
         var eligible = await GetEligibleAsync(first, token);
         await using var snapshot = await context.Database.BeginTransactionAsync(token);

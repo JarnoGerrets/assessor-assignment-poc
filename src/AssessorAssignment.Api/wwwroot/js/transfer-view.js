@@ -199,7 +199,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     await refresh().catch(showFailure);
   }
 
-  async function refresh() {
+  async function refresh(options) {
     if (busy || signal.aborted) return;
     clearTimeout(initialRead);
     reading?.abort();
@@ -228,7 +228,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     observeRoster(items, roster);
     items.forEach(draw);
     update();
-    onRoster?.(roster);
+    onRoster?.(roster, options);
     if (dialog?.open) await dialog.refreshLive?.(roster);
   }
 

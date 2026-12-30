@@ -71,13 +71,15 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
   let requested;
   const currentView = target => target && target.view === view() && target.session === sessionId()
     && target.dashboard === dashboard();
-  function request(minInterval = 0) {
+  function request(minInterval = 0, refreshHistory = true) {
     if (!currentView(requested)) {
       queue.reset();
       clearTimeout(readRetry);
       failures = 0;
-      requested = { view: view(), session: sessionId(), dashboard: dashboard() };
+      requested = { view: view(), session: sessionId(), dashboard: dashboard(), refreshHistory: false };
     }
+    // A transfer hint must not overwrite a queued profile change or reconnect.
+    requested.refreshHistory ||= refreshHistory;
     queue.request(minInterval);
   }
   const queue = refreshQueue(async () => {
@@ -85,7 +87,9 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     if (!currentView(target)) return;
     clearTimeout(readRetry);
     const current = generation;
-    try { await read(request); }
+    const refreshHistory = target.refreshHistory;
+    target.refreshHistory = false;
+    try { await read(request, { refreshHistory }); }
     catch (error) {
       if (current === generation && currentView(target)) throw error;
       return;
@@ -116,7 +120,9 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     if (!registered?.()) request();
   };
   const changed = change => {
-    if (!signal.aborted && (assessors() ? concernsAssessors(change) : concernsSession(change, sessionId()))) request(dashboard() ? 3000 : 0);
+    if (signal.aborted || !(assessors() ? concernsAssessors(change) : concernsSession(change, sessionId()))) return;
+    const profiles = change.kind === 'roster' || change.assessors === true || !change.sessionIds?.length;
+    request(dashboard() ? 3000 : 0, profiles);
   };
   const connection = signalR && new signalR.HubConnectionBuilder()
     .withUrl('/live/assignments?' + new URLSearchParams({ userId }))
@@ -161,14 +167,17 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     start();
   } else lost();
 
-  return () => {
-    events.abort();
-    clearTimeout(retry);
-    clearTimeout(readRetry);
-    queue.dispose();
-    connection?.off('Ready', ready);
-    connection?.off('Changed', changed);
-    return connection?.stop();
+  return {
+    request,
+    dispose() {
+      events.abort();
+      clearTimeout(retry);
+      clearTimeout(readRetry);
+      queue.dispose();
+      connection?.off('Ready', ready);
+      connection?.off('Changed', changed);
+      return connection?.stop();
+    },
   };
 }
 

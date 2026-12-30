@@ -76,6 +76,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     live = connectLive({
       userId: currentUser.userId,
       assessors: () => context.page === 'beoordelaars',
+      details: () => page.lastElementChild?.matches('.participation-details, [data-opening-details]'),
       // Start HTTP immediately on connection failure. Ready will catch up after recovery.
       disconnected: () => release?.(),
       registered() {

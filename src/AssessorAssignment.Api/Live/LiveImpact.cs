@@ -102,6 +102,6 @@ public sealed class LiveImpact(IStudentSource students, IAssessorSource assessor
 
         if (sessions.Count == 0) return affectsAssessors ? new("assessors", []) : null;
         return new(!overview ? "roster" : local ? "assignment" : "source", sessions.ToArray(),
-            affectsAssessors && !local);
+            affectsAssessors);
     }
 }

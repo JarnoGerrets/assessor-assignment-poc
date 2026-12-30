@@ -78,6 +78,12 @@ public sealed partial class AssignmentTests
         Assert.Equal("roster", update!.Kind);
         Assert.Equal(_sessionId, Assert.Single(update.SessionIds));
         Assert.Equal(2, _api.Sources.Paths.Count);
+        var combined = await impact.ResolveAsync(domain, new HashSet<ScreenChange>(changes)
+        {
+            new ScreenChange.Assignment(domain, _sessionId)
+        }, default);
+        Assert.Equal("assignment", combined!.Kind);
+        Assert.True(combined.Assessors);
         _api.Sources.AssessorQualifications.Clear();
         changes.Add(new ScreenChange.Qualification(_assessorId, _assessmentId));
         Assert.Equal(_sessionId, Assert.Single((await impact.ResolveAsync(domain, changes, default))!.SessionIds));

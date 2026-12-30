@@ -65,7 +65,7 @@ test('a queued profile refresh survives transfer hints, and reconnect catches up
   }
   let next;
   const { dispose } = connectLive({
-    userId: 'demo', sessionId: () => 'current', delay: 0, report() {},
+    userId: 'demo', sessionId: () => 'current', details: () => true, delay: 0, report() {},
     signalR: { HubConnectionBuilder, LogLevel: {} },
     read: (_, options) => next(options.refreshHistory),
   });
@@ -80,6 +80,8 @@ test('a queued profile refresh survives transfer hints, and reconnect catches up
   try {
     assert.equal(await read(transfer), false);
     assert.equal(await read(() => hint({ kind: 'roster', assessors: true }), transfer), true);
+    assert.equal(await read(() => hint({ kind: 'assignment', assessors: true })), true);
+    assert.equal(await read(() => hint({ kind: 'assessors', sessionIds: [] }), transfer), true);
     assert.equal(await read(transfer), false);
     assert.equal(await read(() => handlers.get('Ready')(true)), true);
   } finally { dispose(); }

@@ -50,7 +50,7 @@ export function concernsAssessors(change) {
     !change.sessionIds?.length;
 }
 
-export function connectLive({ userId, sessionId, dashboard = () => false, assessors = () => false, view = sessionId,
+export function connectLive({ userId, sessionId, dashboard = () => false, assessors = () => false, details = () => false, view = sessionId,
   registered, disconnected, read, report, delay, presencePage, signalR = globalThis.signalR }) {
   const events = new AbortController();
   const { signal } = events;
@@ -120,7 +120,10 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     if (!registered?.()) request();
   };
   const changed = change => {
-    if (signal.aborted || !(assessors() ? concernsAssessors(change) : concernsSession(change, sessionId()))) return;
+    if (signal.aborted) return;
+    // Closed sessions have no candidate links. Their histories still show current profile names.
+    const historical = change.kind === 'assessors' && !change.sessionIds?.length && details();
+    if (!historical && !(assessors() ? concernsAssessors(change) : concernsSession(change, sessionId()))) return;
     const profiles = change.kind === 'roster' || change.assessors === true || !change.sessionIds?.length;
     request(dashboard() ? 3000 : 0, profiles);
   };

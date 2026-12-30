@@ -1,4 +1,5 @@
 using AssessorAssignment.Contracts.Sources;
+using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
 using AssessorAssignment.Infrastructure.Queries.Models;
@@ -11,12 +12,6 @@ public sealed record SessionRoster(SessionOverview Session, List<ParticipationOv
 
 public sealed class ParticipationQueries(AssignmentDbContext context, IStudentSource students, IAssessorSource assessors)
 {
-    internal static void EnsureConsistentSession(ParticipationFacts[] rows, Guid assessmentId, SessionState status)
-    {
-        if (rows.Any(row => row.AssessmentId != assessmentId || row.SessionStatus != status))
-            throw new SourceException(SourceFailure.InconsistentData);
-    }
-
     public async Task<SessionRoster> GetRosterForParticipationAsync(Guid domainId, Guid participationId, CancellationToken token)
     {
         var participation = await students.GetParticipationAsync(domainId, participationId, token);
@@ -31,7 +26,7 @@ public sealed class ParticipationQueries(AssignmentDbContext context, IStudentSo
         var enrolled = rows.Where(p => p.EnrollmentStatus == EnrollmentState.Enrolled).Select(p => p.ParticipationId);
         if (!session.EnrolledParticipationIds.ToHashSet().SetEquals(enrolled))
             throw new SourceException(SourceFailure.InconsistentData);
-        EnsureConsistentSession(rows, assessmentId, session.Status);
+        AssignmentValidator.EnsureConsistentSession(rows, assessmentId, session.Status);
 
         CandidateFacts[] candidates = rows.Length == 0 ? [] :
             await assessors.GetCandidatesAsync(domainId, assessmentId, token);

@@ -251,6 +251,7 @@ public sealed partial class AssignmentTests
             scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
             scope.ServiceProvider.GetRequiredService<TransferMapper>(),
             scope.ServiceProvider.GetRequiredService<ScreenChanges>(),
+            TimeProvider.System,
             NullLogger<FeedbackTimeoutNotifier>.Instance);
         await notifier.StartAsync(default);
         await using var db = _api.CreateContext();

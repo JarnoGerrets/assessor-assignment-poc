@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="AssessorAssignment.Tests" />
     <ProjectReference Include="..\AssessorAssignment.Contracts\AssessorAssignment.Contracts.csproj" />
     <ProjectReference Include="..\AssessorAssignment.Domain\AssessorAssignment.Domain.csproj" />
     <ProjectReference Include="..\AssessorAssignment.ServiceBus\AssessorAssignment.ServiceBus.csproj" />

@@ -1,4 +1,6 @@
 using AssessorAssignment.Contracts.Sources;
+using AssessorAssignment.Domain.Enums;
+using AssessorAssignment.Domain.Services;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Queries.Models;
 using AssessorAssignment.Infrastructure.Sources;
@@ -102,9 +104,11 @@ public sealed class SessionQueries(AssignmentDbContext context, IStudentSource s
 
             assigned++;
             var key = new QualificationKey(assessorId, session.Assessment.AssessmentId);
-            if (!qualifications.TryGetValue(key, out var facts) || facts.IsQualified is null)
+            var facts = qualifications.GetValueOrDefault(key);
+            var result = AssignmentEligibilityService.ValidateIncumbent(facts?.IsCertified, facts?.IsQualified);
+            if (result == AssignmentEligibilityResult.MissingData)
                 incomplete = true;
-            else if (facts.IsCertified && facts.IsQualified == true)
+            else if (result == AssignmentEligibilityResult.Eligible)
                 valid++;
             else invalid = true;
         }

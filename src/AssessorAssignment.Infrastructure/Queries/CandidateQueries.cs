@@ -1,4 +1,7 @@
 using AssessorAssignment.Contracts.Sources;
+using AssessorAssignment.Domain.Enums;
+using AssessorAssignment.Domain.Services;
+using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Queries.Models;
 using AssessorAssignment.Infrastructure.Sources;
@@ -48,7 +51,7 @@ public sealed class CandidateQueries(AssignmentDbContext context, IStudentSource
             return ([], []);
 
         var first = rows[0];
-        ParticipationQueries.EnsureConsistentSession(rows, first.AssessmentId, first.SessionStatus);
+        AssignmentValidator.EnsureConsistentSession(rows, first.AssessmentId, first.SessionStatus);
 
         var eligible = await GetEligibleAsync(first, token);
         await using var snapshot = await context.Database.BeginTransactionAsync(token);
@@ -80,7 +83,8 @@ public sealed class CandidateQueries(AssignmentDbContext context, IStudentSource
     }
 
     internal static bool IsEligible(CandidateFacts candidate) =>
-        candidate.Assessor.IsCertified && candidate.IsQualified == true;
+        AssignmentEligibilityService.ValidateAssessor(candidate.Assessor.IsCertified, candidate.IsQualified)
+            == AssignmentEligibilityResult.Eligible;
 
     internal async Task<Dictionary<QualificationKey, QualificationFacts>> GetEligibilityAsync(
         Guid domainId, IEnumerable<QualificationKey> pairs, CancellationToken token)

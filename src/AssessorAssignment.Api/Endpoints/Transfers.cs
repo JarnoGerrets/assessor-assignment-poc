@@ -28,7 +28,7 @@ public static class Transfers
     }
 
     private static async Task<IResult> GetAsync(string participationId, HttpContext context,
-        IStudentSource students, AssignmentDbContext db, TransferMapper transfers, CancellationToken token)
+        IStudentSource students, AssignmentDbContext db, TransferMapper transfers, TimeProvider clock, CancellationToken token)
     {
         if (!Guid.TryParseExact(participationId, "D", out var id) || id == Guid.Empty || context.Request.Query.Count > 0)
             return ApiErrors.InvalidRequest();
@@ -44,12 +44,12 @@ public static class Transfers
                              orderby message.CreatedAt descending
                              select new { revision.Revision, Message = message })
             .AsNoTracking().FirstOrDefaultAsync(token);
-        return Results.Ok(transfers.Map(id, current?.Revision ?? 0, current?.Message, DateTimeOffset.UtcNow));
+        return Results.Ok(transfers.Map(id, current?.Revision ?? 0, current?.Message, clock.GetUtcNow()));
     }
 
     private static async Task<IResult> RetryAsync(string participationId, HttpContext context,
         IStudentSource students, AssignmentDbContext db, TransferMapper transfers, ScreenChanges changes,
-        OutboxSignal outbox, CancellationToken token)
+        OutboxSignal outbox, TimeProvider clock, CancellationToken token)
     {
         if (!Guid.TryParseExact(participationId, "D", out var id) || id == Guid.Empty || context.Request.Query.Count > 0
             || !AssignmentEndpoints.TryGetRequestId(context.Request, out _)
@@ -66,7 +66,7 @@ public static class Transfers
         var facts = await students.GetParticipationAsync(user.Domain.DomainId, id, token);
         await using var tx = await db.Database.BeginTransactionAsync(token);
         var (revision, message) = await db.LockTransferAsync(id, token);
-        var now = DateTimeOffset.UtcNow;
+        var now = clock.GetUtcNow();
         if (revision != request.ExpectedRevision)
             return ApiErrors.Conflict("revisionConflict", "The participation has changed. Refresh and try again.");
         if (message is null || message.EventId != request.OriginalEventId

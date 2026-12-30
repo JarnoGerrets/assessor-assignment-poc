@@ -6,9 +6,29 @@ These rules describe the live API and browser. The browser's example mode uses f
 
 - The API resolves the selected demo user from `X-Demo-User-Id` and uses the user's domain when calling the sources. The domain comes from the configured demo directory. An unknown or out-of-domain participation is unavailable to the user. For a bulk command, its row reports `resourceNotFound` without student details, assignment state, revision or transfer details.
 - The unit of work is the participation in a particular assessment session. The same student can have separate participations, including a resit. Each participation has at most one active assignment.
-- Create, replace and correct require a student profile, an enrolled participation and a scheduled session. Cancelled and completed sessions reject those actions. The selected assessor must be available in the scoped source lookup, certified and explicitly qualified for the assessment. Missing qualification does not make an assessor eligible.
-- Candidate lists are specific to the requested purpose. Initial assignment needs an open participation. Replacement and correction need an active relationship, and exclude the incumbent from the candidate list. Confirmation looks up current source facts again and validates the expected local state.
-- Termination can close an active assignment even if the participation was withdrawn or the session was completed or cancelled. The roster and details offer termination when the relationship is active, the student profile is present and the source states are recognized. An unavailable assessor profile alone does not block termination. The API checks the current source facts again on submission. A student profile lost in the meantime gives `missingSourceData` for that participation.
+
+### Decision matrix
+
+The roster and details show actions for the current snapshot. The table assumes a visible participation, a student profile, enrollment in a scheduled session, a certified assessor explicitly qualified for this assessment, matching local state and a valid reason where required. Each row changes the stated facts only. An alternative is an eligible assessor other than the incumbent. Transfer retry is independent.
+
+| Facts | Actions when open | Actions with an active assignment | API result on confirmation |
+| --- | --- | --- | --- |
+| An alternative is available | `assign` | `replace`, `correct`, `terminate` | Each offered action returns `processed`. Without an active assignment the three change actions return `noActiveAssignment`. |
+| Incumbent is the only eligible assessor | — | `terminate` | Create with that assessor returns `unchanged`. Replace or correct with the incumbent returns `invalidReplacementCandidate`. Create with a different assessor returns `assignmentAlreadyExists`. |
+| Withdrawn | None | `terminate` | Create on an open row, replace or correct returns `participationNotEnrolled`. Termination succeeds. |
+| Cancelled or completed session | None | `terminate` | Create on an open row, replace or correct returns `sessionCancelled` or `sessionCompleted`. Termination succeeds. |
+| Student profile missing or enrollment or session state unrecognized | None | None | All four commands return `missingSourceData`. |
+| Only proposed assessor missing from the scoped lookup | None | `terminate` | Selecting that assessor for an open row or as a successor returns `assessorNotFound`. |
+| Only proposed assessor uncertified | None | `terminate` | Selecting that assessor returns `assessorNotCertified`, even if qualification is also missing. |
+| Only proposed assessor has a negative or missing qualification | None | `terminate` | Selecting that assessor returns `assessorNotQualified`. |
+| Incumbent profile or qualification missing, alternative available | — | `replace`, `correct`, `terminate` | Validity is `unavailable`. Each offered action succeeds. Termination needs no assessor lookup. |
+| Revision changed since selection or active ID differs from the expected ID | Snapshot may still show `assign` | Snapshot may still show change actions | A stale revision or mismatched active ID returns `revisionConflict`. |
+
+Candidate lookup checks the purpose against the current relationship first and excludes the incumbent. It treats an unrecognized enrollment as not enrolled. Confirmation requires recognized states and reloads the source facts before the row transactions. Assignment checks require a scheduled session, while termination needs only the student profile and recognized states. An explicit loss of eligibility makes an enrolled incumbent invalid. Missing qualification evidence leaves validity unknown even though it excludes that assessor from selection.
+
+For competing row errors, `missingSourceData` takes priority. The writer then checks the revision and relationship under the row lock, followed by the reason and any attempt to replace the incumbent with themselves. Remaining source errors follow in order of assessor visibility, enrollment, session status, certification and qualification. Repeating an initial assignment returns `unchanged` only if it still passes those checks. Source changes after preparation can race a commit. The [source freshness limits](architecture.md) still apply.
+
+The [decision tests](../tests/AssessorAssignment.Tests/Infrastructure/AssignmentValidatorTests.cs) compare screen actions with source checks. API tests cover [changes after selection](../tests/AssessorAssignment.Tests/Api/AssignmentTests.Source.cs), [termination exceptions](../tests/AssessorAssignment.Tests/Api/AssignmentTests.Terminate.cs) and [error precedence](../tests/AssessorAssignment.Tests/Api/AssignmentTests.Writer.cs).
 
 ## Assignment and changes
 

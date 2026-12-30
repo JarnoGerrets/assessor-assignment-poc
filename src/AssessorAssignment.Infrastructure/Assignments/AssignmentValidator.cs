@@ -1,26 +1,34 @@
 using AssessorAssignment.Contracts.Sources;
 using AssessorAssignment.Domain.Enums;
-using AssessorAssignment.Domain.Models;
 using AssessorAssignment.Domain.Services;
 using AssessorAssignment.Infrastructure.Assignments.Models;
 using AssessorAssignment.Infrastructure.Queries.Models;
+using AssessorAssignment.Infrastructure.Sources;
 
 namespace AssessorAssignment.Infrastructure.Assignments;
 
-public sealed class AssignmentValidator(AssignmentEligibilityService eligibility)
+public static class AssignmentValidator
 {
-    public string? ValidateParticipation(ParticipationFacts facts)
+    internal static void EnsureConsistentSession(ParticipationFacts[] rows, Guid assessmentId, SessionState status)
     {
-        if (facts.Student is null)
-            return "missingSourceData";
-
-        return ErrorCode(eligibility.ValidateParticipation(
-            facts.EnrollmentStatus == EnrollmentState.Enrolled, Status(facts.SessionStatus)));
+        if (rows.Any(row => row.AssessmentId != assessmentId || row.SessionStatus != status))
+            throw new SourceException(SourceFailure.InconsistentData);
     }
 
-    internal string? ValidateSource(ParticipationFacts facts, QualificationFacts? candidate, bool terminating)
+    public static bool HasRequiredData(bool hasStudent, EnrollmentState enrollment, SessionState status) =>
+        hasStudent && Enum.IsDefined(enrollment) && Enum.IsDefined(status);
+
+    public static string? ValidateParticipation(ParticipationFacts facts) =>
+        ValidateParticipation(facts.Student is not null, facts.EnrollmentStatus, facts.SessionStatus);
+
+    public static string? ValidateParticipation(bool hasStudent, EnrollmentState enrollment, SessionState status) =>
+        hasStudent
+            ? ErrorCode(AssignmentEligibilityService.ValidateParticipation(enrollment == EnrollmentState.Enrolled, Status(status)))
+            : "missingSourceData";
+
+    internal static string? ValidateSource(ParticipationFacts facts, QualificationFacts? candidate, bool terminating)
     {
-        if (facts.Student is null || !Enum.IsDefined(facts.EnrollmentStatus) || !Enum.IsDefined(facts.SessionStatus))
+        if (!HasRequiredData(facts.Student is not null, facts.EnrollmentStatus, facts.SessionStatus))
             return "missingSourceData";
 
         if (terminating)
@@ -29,14 +37,8 @@ public sealed class AssignmentValidator(AssignmentEligibilityService eligibility
         if (candidate is null)
             return "assessorNotFound";
 
-        return ErrorCode(eligibility.Validate(new AssignmentEligibilityContext
-        {
-            IsEnrolled = facts.EnrollmentStatus == EnrollmentState.Enrolled,
-            SessionStatus = Status(facts.SessionStatus),
-            IsCertified = candidate.IsCertified,
-            IsQualifiedForAssessment = candidate.IsQualified == true,
-            HasActiveAssignment = false
-        }));
+        return ValidateParticipation(facts) ??
+            ErrorCode(AssignmentEligibilityService.ValidateAssessor(candidate.IsCertified, candidate.IsQualified));
     }
 
     // Preserve public error precedence, including conflicts before candidate rejection.

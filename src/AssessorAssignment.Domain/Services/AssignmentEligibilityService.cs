@@ -1,46 +1,36 @@
 ﻿using AssessorAssignment.Domain.Enums;
-using AssessorAssignment.Domain.Models;
 
 namespace AssessorAssignment.Domain.Services;
 
-public sealed class AssignmentEligibilityService
+public static class AssignmentEligibilityService
 {
-    public AssignmentEligibilityResult ValidateParticipation(bool isEnrolled, SessionStatus sessionStatus, bool allowCompletedSessions = false)
+    public static AssignmentEligibilityResult ValidateParticipation(bool isEnrolled, SessionStatus sessionStatus)
     {
         if (!isEnrolled)
             return AssignmentEligibilityResult.NotEnrolled;
 
-        if (sessionStatus == SessionStatus.Cancelled)
-            return AssignmentEligibilityResult.SessionCancelled;
-
-        if (sessionStatus == SessionStatus.Completed && !allowCompletedSessions)
-            return AssignmentEligibilityResult.SessionCompleted;
-
-        if (sessionStatus is not (SessionStatus.Scheduled or SessionStatus.Completed))
-            return AssignmentEligibilityResult.MissingData;
-
-        return AssignmentEligibilityResult.Eligible;
+        return sessionStatus switch
+        {
+            SessionStatus.Scheduled => AssignmentEligibilityResult.Eligible,
+            SessionStatus.Cancelled => AssignmentEligibilityResult.SessionCancelled,
+            SessionStatus.Completed => AssignmentEligibilityResult.SessionCompleted,
+            _ => AssignmentEligibilityResult.MissingData
+        };
     }
 
-    public AssignmentEligibilityResult Validate(AssignmentEligibilityContext? context, bool allowCompletedSessions = false)
+    public static AssignmentEligibilityResult ValidateAssessor(bool isCertified, bool? isQualified)
     {
-        if (context is null)
-            return AssignmentEligibilityResult.MissingData;
-
-        var result = ValidateParticipation(context.IsEnrolled, context.SessionStatus, allowCompletedSessions);
-
-        if (result != AssignmentEligibilityResult.Eligible)
-            return result;
-
-        if (!context.IsCertified)
+        if (!isCertified)
             return AssignmentEligibilityResult.AssessorNotCertified;
 
-        if (!context.IsQualifiedForAssessment)
-            return AssignmentEligibilityResult.AssessorNotQualified;
-
-        if (context.HasActiveAssignment)
-            return AssignmentEligibilityResult.AlreadyAssigned;
-
-        return AssignmentEligibilityResult.Eligible;
+        return isQualified == true
+            ? AssignmentEligibilityResult.Eligible
+            : AssignmentEligibilityResult.AssessorNotQualified;
     }
+
+    // Missing evidence excludes a candidate but cannot establish that an incumbent is invalid.
+    public static AssignmentEligibilityResult ValidateIncumbent(bool? isCertified, bool? isQualified) =>
+        isCertified is null || isQualified is null
+            ? AssignmentEligibilityResult.MissingData
+            : ValidateAssessor(isCertified.Value, isQualified);
 }

@@ -12,7 +12,7 @@ The central API serves the application from [`wwwroot`](../src/AssessorAssignmen
 | Current transfer issues | `#toetsmomenten/{sessionId}/overdrachtsproblemen` | Opens S03 with `Alleen overdrachtsproblemen` selected. Clearing this filter removes the suffix. |
 | `Beoordelaars` | `#beoordelaars` | Scoped assessor list with qualification and active assignment counts. |
 
-A legacy `#toewijzingen` link is rewritten to `#toetsmomenten`. A malformed session ID routes to S02. A well-formed session ID that is unknown or outside the active user's domain shows `Dit toetsmoment is niet beschikbaar voor de geselecteerde gebruiker.` The S02 search, filters, scroll position and originating focus are restored when returning from S03 if the originating row is still available. Browser Back and Forward follow the session fragments.
+A legacy `#toewijzingen` link is rewritten to `#toetsmomenten`. The router accepts uppercase and lowercase UUIDs, normalizes the session ID and reads the transfer filter separately. A malformed session ID routes to S02. A well-formed session ID that is unknown or outside the active user's domain shows `Dit toetsmoment is niet beschikbaar voor de geselecteerde gebruiker.` The S02 search, filters, scroll position and originating focus are restored when returning from S03 if the originating row is still available. Browser Back and Forward follow the session fragments.
 
 `Gebruiker` selects a fictional user and its domain. The selector remembers only the user ID in the tab's `sessionStorage` and revalidates it against the directory on reload. If the ID is unavailable, the first available demo user is selected. User changes clear selections, filters, dialogs and requests for the old context. A duplicated tab can inherit the initial preference and then select a different user independently. The [API](contracts/http-api.md) specifies how it resolves the demo header and enforces domain scope.
 
@@ -37,6 +37,8 @@ S04 group distribution uses the available candidates per participation. The dial
 
 Searching the distribution changes only the visible rows. Enter in the search field leaves the proposal open. The confirmation button shows the size of the full group. Check `Eerste poging` and `Herkansing` when the same student appears twice. Results and recovery choices use the submitted participation IDs to distinguish attempts even if the response order changes. An unavailable, redacted result has no identifying details or recovery choice.
 
+If a student profile is missing, S03 identifies the affected row and blocks termination for the selection. Reload the page after the source has been restored or explicitly select only the available rows. S06 also explains why termination is unavailable. The API rechecks each participation when it receives the command.
+
 ![S06 with assignment history and audit expanded after replacement](images/current-details.png)
 
 ## Assessor overview
@@ -46,6 +48,7 @@ Searching the distribution changes only the visible rows. Enter in the search fi
 ## Live refresh, concurrent editing and recovery
 
 - The HTTP frontend uses SignalR hints and then fetches the latest scoped data. Reconnection and returning to a visible tab can trigger catch-up. Local changes can update peers in Live HTTP. Source-event changes and external feedback require the full integration chain.
+- S01 queues changes that arrive during a timer or retry request. A burst triggers one follow-up read. S06 refreshes the current names in history after a profile change or reconnection. A change to transfer status alone can update the transfer panel in place.
 - During S03 and S06, the app shows other fictional users with the same authorized session open. S04, S05 and S07 keep that visit while the dialog is open. S08 leaves the visit unless an edit is opened from recovery. Several tabs using the same identity count once for colleagues. A hidden tab still counts while it remains connected.
 - Presence changes update the presence text independently of work in progress. Relevant business changes refresh data. The app preserves compatible selection, filters, focus and dialog input where possible. If a revision or eligibility changes the proposal, review the affected items before confirming again.
 - HTTP or source read errors use an explicit retry state. Example mode must be selected explicitly with `?adapter=examples`. Unknown source facts remain unavailable and are excluded from actions that need them.

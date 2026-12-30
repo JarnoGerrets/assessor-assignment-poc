@@ -13,7 +13,7 @@ records the checks performed against the integrated application baseline.
 | .NET API, persistence and integration tests | Domain scope, source clients, assessment and assessor views, write conflicts, assignment history, audit, revision, outbox, feedback, hosting and presence. Database tests use real MariaDB, with controlled source or broker actions where called for. |
 | Live HTTP lifecycle | Starts the real central API and both HTTP source hosts. Verifies assignment commands, bulk decisions, domain scope, persisted records and absence of local source tables. Supports a dedicated database restart. |
 | Fixture validator and Node tests | Validates the executable HTTP catalogue and tests the browser modules without starting the application or a browser. |
-| Chromium preview | Four frontend, assignment, results and transfer suites plus negative controls. Exercises the example adapter and controlled HTTP responses, layout and interaction. |
+| Chromium preview | Frontend, assignment, results, transfer, refresh, details and navigation suites, negative controls and a separate memory probe. Exercises the example adapter and controlled HTTP responses, layout and interaction. |
 | Isolated live broker and browser | Runs source mutation, message publication, real consumer feedback, recovery, SignalR and selected UI scenarios against the Service Bus Emulator. |
 | Deployment regressions and rehearsal | Local preflight and cleanup regressions check the tooling. A separate Compose rehearsal exercises real containers, migration, TLS proxying, broker, persistence and smoke. |
 
@@ -97,6 +97,27 @@ suite's `test.log` and available screenshots. The controls deliberately run
 some failing child checks. Use the runner's overall result. For CI failures,
 download the browser diagnostics promptly. The workflow retains them for
 seven days.
+
+### Navigation and retained screens
+
+The runner starts `validate_memory_browser.mjs` twice, in separate processes.
+The `--behavior` run checks keyboard navigation, selection, focus and delayed
+responses. The measurement run opens DEMO-BULK, first with the original 31
+rows and then with 269 additional synthetic rows in that tab. It records
+the list at rounds 0, 10 and 20 of Details and Back, then the dashboard.
+The test holds only weak references to the replaced lists. After layout
+settles it requests garbage collection twice via CDP and reads
+`Memory.getDOMCounters`. Compare old lists, DOM nodes and event listeners
+within each browser version. Absolute counts vary between environments.
+
+To compare an earlier revision, serve a separate checkout with
+`python tools/preview_frontend.py --port 0`. From the checkout containing
+the new probe, set `FRONTEND_URL` to that preview and `PREVIEW_SHA` to its
+commit. Run `node tools/validate_memory_browser.mjs --baseline` to record the
+old counts. Repeat against the current preview with its own SHA and omit
+`--baseline` to assert that obsolete lists are collected. Use the same
+Playwright installation and browser for both comparisons. Clear both
+environment variables before running the full suite.
 
 ### Live broker and browser
 

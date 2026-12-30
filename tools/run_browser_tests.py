@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-SUITES = ("frontend", "assignment", "results", "transfer", "controls")
+SUITES = ("frontend", "assignment", "results", "transfer", "refresh", "details", "navigation", "controls", "memory")
 
 
 @contextmanager
@@ -75,10 +75,13 @@ def run_suite(suite, output, origin):
     folder.mkdir()
     log = folder / "test.log"
     script = "validate_browser_controls" if suite == "controls" else f"validate_{suite}_browser"
+    command = ["node", f"tools/{script}.mjs"]
+    if suite == "navigation":
+        command = ["node", "tools/validate_memory_browser.mjs", "--behavior"]
     started = time.monotonic()
     print(f"Starting {suite}", flush=True)
     try:
-        with process(["node", f"tools/{script}.mjs"], log,
+        with process(command, log,
                      env=dict(os.environ, FRONTEND_URL=origin, BROWSER_OUTPUT=str(folder))) as child:
             # Browser-side timeout at 100s leaves room for screenshot and graceful close.
             code = child.wait(timeout=150)

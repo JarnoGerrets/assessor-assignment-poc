@@ -270,6 +270,24 @@ public sealed partial class AssignmentTests
     }
 
     [Fact]
+    public async Task History_FormerAssessorNameIsCurrentWithoutChangingTheAssignmentOrAudit()
+    {
+        var original = await CreateActiveAssignmentAsync();
+        SeedReplacementAssessor();
+        var replacement = Assert.Single((await ReplaceAssignmentAsync(original, _replacementAssessorId)).Results);
+        var before = await GetHistoryAsync(_participationId);
+        _api.Sources.Assessors.Single(person => person.AssessorId == _assessorId).FirstName = "Alex";
+        var after = await GetHistoryAsync(_participationId);
+        var former = Assert.Single(after.Assignments, entry => entry.AssignmentId == original);
+        Assert.Equal("Alex Assessor", former.Assessor.DisplayName);
+        Assert.NotEqual(before.Assignments.Single(entry => entry.AssignmentId == original).Assessor.DisplayName,
+            former.Assessor.DisplayName);
+        Assert.Equal(replacement.AssignmentId, (await GetManagementDetailsAsync()).Participation.ActiveAssignment?.AssignmentId);
+        Assert.Equal(before.Revision, after.Revision);
+        Assert.Equivalent(before.Audit, after.Audit, strict: true);
+    }
+
+    [Fact]
     public async Task History_HiddenAssessor_RedactsProfileAndKeepsAssignment()
     {
         var assignmentId = await CreateActiveAssignmentAsync();

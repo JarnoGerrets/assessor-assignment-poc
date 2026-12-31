@@ -5,6 +5,7 @@ import { preserveView } from './live.js';
 const byText = new Intl.Collator('nl', { numeric: true, sensitivity: 'base' });
 const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 const unique = values => new Set(values.map(value => value.toLowerCase())).size === values.length;
+const codeKey = assessment => assessment.code.toLowerCase();
 
 export function validOverview(data) {
   return Array.isArray(data?.items) && data.totalCount === data.items.length &&
@@ -19,8 +20,8 @@ export function validOverview(data) {
     unique(data.items.map(person => person.assessorId));
 }
 
-export function visibleAssessors(items, assessmentId, key, ascending) {
-  return items.filter(person => !assessmentId || person.qualifiedAssessments.some(a => a.assessmentId === assessmentId))
+export function visibleAssessors(items, selectedCode, key, ascending) {
+  return items.filter(person => !selectedCode || person.qualifiedAssessments.some(a => codeKey(a) === selectedCode))
     .sort((a, b) => {
       const order = key === 'activeAssignmentCount' ? a[key] - b[key] : byText.compare(a[key], b[key]);
       return (ascending ? order : -order) || byText.compare(a.displayName, b.displayName) ||
@@ -33,7 +34,7 @@ function qualifications(person, selected) {
   if (tests.length === 1) return element('span', tests[0].code + ' – ' + tests[0].name);
   const details = element('details');
   const summary = element('summary');
-  const first = tests.find(a => a.assessmentId === selected) ?? tests[0];
+  const first = tests.find(a => codeKey(a) === selected) ?? tests[0];
   const preview = [first, tests.find(a => a !== first)].map(a => a.code).join(', ');
   summary.append(preview + (tests.length > 2 ? ' +' + (tests.length - 2) : ''),
     element('span', ' – alle ' + tests.length + ' toetsen van ' + person.displayName, 'sr'),
@@ -163,9 +164,9 @@ export async function loadAssessors({ client, signal, user }) {
       if (!validOverview(response)) throw new ApiError(502);
       items = response.items;
       const selection = filter.value;
-      const options = new Map(items.flatMap(p => p.qualifiedAssessments.map(a => [a.assessmentId, a])));
-      const choices = [...options.values()].sort((a, b) => byText.compare(a.code, b.code))
-        .map(a => new Option(a.code + ' – ' + a.name, a.assessmentId));
+      const options = new Map(items.flatMap(p => p.qualifiedAssessments.map(a => [codeKey(a), a])));
+      const choices = [...options].sort(([a], [b]) => byText.compare(a, b))
+        .map(([code, a]) => new Option(a.code + ' – ' + a.name, code));
       // A search or revocation can remove the last match. Never silently broaden the selection.
       if (selection && !options.has(selection)) choices.push(filter.selectedOptions[0]);
       filter.replaceChildren(new Option('Alle toetsen', ''), ...choices);

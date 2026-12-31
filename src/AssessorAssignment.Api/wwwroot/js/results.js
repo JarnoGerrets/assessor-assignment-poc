@@ -1,6 +1,7 @@
 import { backButton, detailFact, disclosure } from './components.js';
 import { transferView } from './transfer-view.js';
 import { statusLabel } from './assignment-status.js';
+import { attemptLabel, studentLabel } from './assignment-dialog.js';
 export const failureLabels = Object.freeze({
   temporaryWriteConflict: 'De wijziging kon door gelijktijdige verwerking niet worden opgeslagen. Probeer deze deelname opnieuw.',
   revisionConflict: 'De deelname is gewijzigd. Controleer de actuele gegevens en bevestig opnieuw.',
@@ -56,7 +57,10 @@ function node(tag, text, className) {
 
 function individualResult(row, command, resultTransfer) {
   const facts = node('dl', undefined, 'assignment-facts result-facts');
-  if (row.student) facts.append(detailFact('Student', row.student.displayName));
+  if (row.student) {
+    const attempt = attemptLabel(command?.attempts?.get(row.participationId));
+    facts.append(detailFact('Student', [row.student.displayName, attempt].filter(Boolean).join(' · ')));
+  }
   const { previous, next } = confirmedAssessors(row, command);
   if (previous) facts.append(detailFact(command.kind === 'terminate' ? 'Beoordelaar' : 'Vorige beoordelaar', previous));
   if (next) facts.append(detailFact(command.kind === 'assign' ? 'Beoordelaar' : 'Nieuwe beoordelaar', next));
@@ -108,7 +112,11 @@ function resultTable(rows, command, labelledBy, resultTransfer, checkboxFor) {
     }
     const student = tr.insertCell();
     student.append(node('span', row.student?.displayName ?? 'Afgeschermd'));
-    if (row.student?.studentNumber) student.append(node('small', row.student.studentNumber));
+    if (row.student) {
+      const attempt = attemptLabel(command?.attempts?.get(row.participationId));
+      const meta = [row.student.studentNumber, attempt].filter(Boolean).join(' · ');
+      if (meta) student.append(node('small', meta));
+    }
     if (previous) tr.insertCell().append(assessors[index].previous ?? '—');
     if (next) tr.insertCell().append(assessors[index].next ?? '—');
     if (registration) tr.insertCell().append(statusLabel(statuses[row.status] ?? 'Onbekend', row.status === 'processed' ? 'positive' : 'neutral'));
@@ -161,7 +169,7 @@ export function renderResults({ result, command, context, session, client, onRet
   panel.append(error);
 
   const transfers = transferView({ screen: root, scope, session, client, group: !singleSuccess,
-    rows: result.results.filter(row => row.status === 'processed') });
+    attempts: command?.attempts, rows: result.results.filter(row => row.status === 'processed' && row.student) });
   const selection = createRecoverySelection(result);
   let recover, handoff, recoverActions, recoveryHint, busy = false;
   function update() {
@@ -205,7 +213,8 @@ export function renderResults({ result, command, context, session, client, onRet
           if (!selection.allowed.has(row.participationId) || !row.student) return null;
           const checkbox = node('input');
           checkbox.type = 'checkbox';
-          checkbox.setAttribute('aria-label', 'Selecteer mislukte deelname ' + row.student.displayName);
+          const label = studentLabel(row.student, command?.attempts?.get(row.participationId));
+          checkbox.setAttribute('aria-label', 'Selecteer mislukte deelname ' + label);
           checkbox.onchange = () => { scope.assertCurrent(); selection.toggle(row.participationId, checkbox.checked); update(); };
           return checkbox;
         };

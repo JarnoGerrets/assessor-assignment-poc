@@ -99,6 +99,60 @@ public sealed partial class AssignmentTests
         Assert.Single(assessor.QualifiedAssessments);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetAssessors_SharedCodeDoesNotBroadenCandidateOrWriteEligibility(bool reverse)
+    {
+        Seed();
+        var sources = _api.Sources;
+        var alex = sources.Assessors.Single();
+        alex.FirstName = "Alex";
+        alex.LastName = "";
+        var basId = Guid.NewGuid();
+        var cleoId = Guid.NewGuid();
+        sources.Assessors.AddRange([
+            new() { AssessorId = basId, EmployeeNumber = "A002", FirstName = "Bas", LastName = "", IsCertified = true },
+            new() { AssessorId = cleoId, EmployeeNumber = "A003", FirstName = "Cleo", LastName = "", IsCertified = true }
+        ]);
+
+        // Keep A as Alex's representative even when the source returns B first.
+        var assessmentB = AddQualifiedAssessment(_technology.Domain.DomainId, "ict-001", "Software Engineering",
+            assessmentId: Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"));
+        var assessmentC = AddQualifiedAssessment(_technology.Domain.DomainId, "ICT-002", "Software Engineering",
+            assessorId: cleoId);
+        sources.AssessorQualifications.Add(new AssessorQualification
+        {
+            AssessorId = basId, AssessmentId = assessmentB, IsQualified = true
+        });
+        if (reverse)
+        {
+            sources.Assessments.Reverse();
+            sources.Assessors.Reverse();
+            sources.AssessorQualifications.Reverse();
+        }
+
+        var result = await GetAssessorsAsync();
+        Assert.Equal(3, result.TotalCount);
+        Assert.Equal(new[] { "Alex", "Bas", "Cleo" }, result.Items.Select(x => x.DisplayName));
+        Assert.Equal(new[] { (_assessmentId, "ICT-001"), (assessmentB, "ict-001"), (assessmentC, "ICT-002") },
+            result.Items.Select(x => Assert.Single(x.QualifiedAssessments)).Select(x => (x.AssessmentId, x.Code)));
+
+        var candidates = await _client.GetFromJsonAsync<CandidatesResponse>(Candidates);
+        Assert.NotNull(candidates);
+        Assert.Equal(_assessorId, Assert.Single(candidates.Items).AssessorId);
+
+        SetIdempotencyKey();
+        using var response = await _client.PostAsJsonAsync("/api/assignments", new
+        {
+            items = new[] { new { participationId = _participationId, assessorId = basId, expectedRevision = 0L } }
+        });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var rejected = Assert.IsType<CommandResult>(await response.Content.ReadFromJsonAsync<CommandResult>());
+        Assert.Equal("assessorNotQualified", Assert.Single(rejected.Results).ErrorCode);
+        await AssertNoAssignmentChangesAsync();
+    }
+
     [Fact]
     public async Task GetAssessors_CountsOnlyActiveAssignments()
     {
@@ -173,13 +227,13 @@ public sealed partial class AssignmentTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    private Guid AddQualifiedAssessment(Guid domainId, string code, string name)
+    private Guid AddQualifiedAssessment(Guid domainId, string code, string name, Guid? assessorId = null, Guid? assessmentId = null)
     {
-        var assessmentId = Guid.NewGuid();
+        var id = assessmentId ?? Guid.NewGuid();
 
         _api.Sources.Assessments.Add(new Assessment
         {
-            AssessmentId = assessmentId,
+            AssessmentId = id,
             DomainId = domainId,
             Code = code,
             Name = name
@@ -187,12 +241,12 @@ public sealed partial class AssignmentTests
 
         _api.Sources.AssessorQualifications.Add(new AssessorQualification
         {
-            AssessorId = _assessorId,
-            AssessmentId = assessmentId,
+            AssessorId = assessorId ?? _assessorId,
+            AssessmentId = id,
             IsQualified = true
         });
 
-        return assessmentId;
+        return id;
     }
 
     [Fact]

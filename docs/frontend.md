@@ -35,6 +35,10 @@ S03 select-all applies to visible enrolled rows. Explicitly selected rows hidden
 
 S04 group distribution uses the available candidates per participation. The dialog allows a proposed distribution, adjustments and reverting with `Opnieuw evenredig verdelen`. The [business rules](business-rules.md) describe the allocation algorithm and the effect of current counts and eligibility.
 
+Searching the distribution changes only the visible rows. The confirmation button shows the size of the full group. Activate that button with Enter, Space or a click to submit an assignment, a change, a termination or a transfer retry. Input fields are separate from the confirmation form. Enter on a checkbox cannot submit the group. Space still toggles the checkbox and Enter in the reason field inserts a new line.
+
+Check `Eerste poging` and `Herkansing` when the same student appears twice. Details, results and both transfer retry dialogs use participation IDs to distinguish attempts even if the response order changes. An unknown attempt has no attempt label. An unavailable, redacted result has no identifying details or recovery choice.
+
 ![S06 with assignment history and audit expanded after replacement](images/current-details.png)
 
 ## Assessor overview

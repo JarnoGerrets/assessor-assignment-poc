@@ -1,4 +1,4 @@
-import { assignmentDialog } from './assignment-dialog.js';
+import { assignmentDialog, studentLabel } from './assignment-dialog.js';
 import { statusLabel, transferStatus } from './assignment-status.js';
 import { element } from './components.js';
 import { explanations, observeRoster, retrySelected, trackTransfer } from './transfer.js';
@@ -13,7 +13,8 @@ function button(text, action) {
 }
 
 // Each screen owns its selection and requests, including transitions within one hash route.
-export function transferView({ screen, rows, session, client, scope, group, onRoster }) {
+export function transferView({ screen, rows, session, client, scope, group, onRoster, attempts }) {
+  const identity = item => studentLabel(item.student, attempts?.get(item.participationId));
   const entries = new Map(rows.map(row => [row, trackTransfer(row)]));
   const items = [...entries.values()];
   const controller = new AbortController();
@@ -75,7 +76,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     if (group && client && allowed && !item.checkbox) {
       const box = element('input');
       box.type = 'checkbox';
-      box.setAttribute('aria-label', 'Selecteer overdracht van ' + [item.student?.displayName, item.student?.studentNumber].filter(Boolean).join(' '));
+      box.setAttribute('aria-label', 'Selecteer overdracht van ' + identity(item));
       box.onchange = () => {
         item.selected = box.checked && item.allowed;
         update();
@@ -122,14 +123,14 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     // Never reinstate a removed row in this confirmation, even after a second failure.
     let remaining = original;
     for (const item of original) item.selected = true;
-    const { dialog, fields, status, form, confirm, cancel } = assignmentDialog({
+    const { dialog, fields, status, onConfirm, confirm, cancel } = assignmentDialog({
       title: 'Overdracht opnieuw aanbieden?', titleId: 'transfer-title', session,
       confirmText: 'Opnieuw aanbieden', inlineContext: true,
     });
     fields.append(element('p', 'Alleen de bestaande registratie wordt opnieuw aan de toetsapplicatie aangeboden. De registratie blijft behouden. Er wordt geen nieuwe beoordelaar toegewezen.'));
     const list = element('ul', null, 'transfer-review');
     if (original.length > 6) list.tabIndex = 0;
-    const names = original.map(item => element('li', [item.student?.displayName, item.student?.studentNumber].filter(Boolean).join(' · ')));
+    const names = original.map(item => element('li', identity(item)));
     list.append(...names);
     fields.append(list);
     review = () => {
@@ -153,14 +154,13 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
       review = null;
       dialog.remove();
     };
-    form.onsubmit = event => {
-      event.preventDefault();
+    onConfirm(() => {
       if (busy || !dialog.open || signal.aborted) return;
       const chosen = remaining;
       if (!chosen.length) return;
       dialog.close();
       run(chosen);
-    };
+    });
     document.body.append(dialog);
     dialog.showModal();
     cancel.focus();

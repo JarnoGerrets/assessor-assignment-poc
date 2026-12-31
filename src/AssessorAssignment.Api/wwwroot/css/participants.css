@@ -76,13 +76,13 @@ body:has(dialog.assignment-dialog[open]) #page .session-presence{visibility:hidd
 .participants .primary,.assignment-dialog .primary{background:var(--purple);color:white}
 .assignment-dialog .destructive{background:var(--status-negative);border-color:var(--status-negative)}
 .assignment-dialog{width:min(656px,calc(100vw - 40px));max-height:calc(100dvh - 40px);padding:0;overflow:hidden;border:1px solid var(--line);border-radius:11px;color:var(--ink);box-shadow:0 16px 70px #14132640}
-.assignment-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.assignment-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 .assignment-dialog::backdrop{background:#14132680}
 .assignment-dialog-heading{padding:16px var(--assignment-inset) 12px;border-bottom:1px solid var(--line)}
 .assignment-dialog-heading h2{margin:0 0 8px}
 .assignment-dialog-heading p{margin:0;overflow-wrap:anywhere}
 .assignment-dialog-assessment{font-weight:600}
-.assignment-dialog form{display:grid;min-height:0;grid-template-rows:minmax(0,1fr) auto}
+.assignment-dialog-inputs{display:grid;min-height:0;grid-template-rows:minmax(0,1fr)}
 .assignment-dialog-body{overflow:auto;padding:14px var(--assignment-inset)}
 .assignment-dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:12px var(--assignment-inset);border-top:1px solid var(--line)}
 .assignment-dialog-actions button{min-height:40px;padding:8px 14px}

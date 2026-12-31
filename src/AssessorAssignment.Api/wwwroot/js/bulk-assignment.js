@@ -1,4 +1,4 @@
-import { assignmentDialog } from './assignment-dialog.js';
+import { assignmentDialog, attemptLabel, studentLabel } from './assignment-dialog.js';
 import { disclosure, lineIcon } from './components.js';
 import { countAssignments, distribute, keepQuantities, proposalTransfers } from './distribute.js';
 import { assignmentItems, assignmentScope, groupCandidates, reconcileProposal, unknownWorkload, openParticipation } from './bulk-proposal.js';
@@ -31,10 +31,11 @@ function scopeSummary(participations, kind, snapshot) {
   else if (snapshot.retained) note = `${snapshot.retained} bestaande toewijzingen blijven behouden`;
   const roster = disclosure(`${count}${qualifier} ${noun}`, 'participants', { className: 'bulk-roster', note });
   const list = node('ul');
-  for (const { student } of participations) {
+  for (const { student, isResit } of participations) {
     const item = node('li');
     item.append(node('span', student?.studentNumber ?? 'Onbekend'),
-      node('span', student?.displayName ?? 'Studentgegevens ontbreken'));
+      node('span', student ? [student.displayName, attemptLabel(isResit)].filter(Boolean).join(' · ') :
+        'Studentgegevens ontbreken'));
     list.append(item);
   }
   roster.content.append(list);
@@ -51,7 +52,7 @@ export function openBulkAssignment({ client, context, session, participations, s
   const original = participations.map(row => row.participationId);
   let count = participations.length;
   let showExisting = !snapshot.complete || snapshot.retained > 0;
-  const { dialog, form, content: scrollArea, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
+  const { dialog, onConfirm, content: scrollArea, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
     title: 'Beoordelaars toewijzen', titleId: 'bulk-assignment-title', session, inlineContext: true,
     confirmText: count === 1 ? '1 deelnemer toewijzen' : `${count} deelnemers toewijzen`,
   });
@@ -169,14 +170,14 @@ export function openBulkAssignment({ client, context, session, participations, s
       const entry = candidates.get(id);
       const tr = participantBody.insertRow();
       tr.insertCell().textContent = number;
-      tr.insertCell().textContent = name;
+      tr.insertCell().textContent = row.student ? [name, attemptLabel(row.isResit)].filter(Boolean).join(' · ') : name;
       const cell = tr.insertCell();
       if (!entry.ids.size) {
         cell.textContent = entry.reason;
         continue;
       }
       const choice = node('select');
-      choice.setAttribute('aria-label', `Voorgestelde beoordelaar voor ${name} (${number})`);
+      choice.setAttribute('aria-label', `Voorgestelde beoordelaar voor ${studentLabel(row.student, row.isResit)}`);
       choice.append(new Option('Geen beoordelaar gekozen', ''));
       choice.options[0].disabled = true;
       for (const [assessorId, label] of assessors) {
@@ -391,8 +392,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     if (!warnings.length) scrollArea.scrollTop = scrollTop;
   }
 
-  form.onsubmit = async event => {
-    event.preventDefault();
+  onConfirm(async () => {
     if (submitted || !ready || !reviewed() || confirm.disabled || signal.aborted) return;
     const items = assignmentItems(participations, proposal, candidates, selected, session.sessionId);
     if (!items) return;
@@ -401,7 +401,9 @@ export function openBulkAssignment({ client, context, session, participations, s
     controls.disabled = accept.disabled = true;
     details.inert = true;
     status.textContent = 'Toewijzingen registreren…';
-    const command = { kind: 'assign', bulk: true, items, assessors: items.map(item => ({ next: assessors.get(item.assessorId) })) };
+    const attempts = new Map(participations.map(row => [row.participationId, row.isResit]));
+    const command = { kind: 'assign', bulk: true, items, attempts,
+      assessors: items.map(item => ({ next: assessors.get(item.assessorId) })) };
     let result, message;
     try {
       result = await client.assign(items);
@@ -422,5 +424,5 @@ export function openBulkAssignment({ client, context, session, participations, s
       cancel.textContent = 'Sluiten';
       busy = false;
     }
-  };
+  });
 }

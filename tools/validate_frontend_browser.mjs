@@ -6,6 +6,51 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { checkProgress } from './browser_layout.mjs';
 import { runPreview } from './browser_preview.mjs';
 
+async function checkAssessmentCodes(page) {
+  // The API has already collapsed Alex's equivalent qualifications to A.
+  await page.evaluate(async () => {
+    const { loadAssessors } = await import('/js/assessors.js');
+    const people = [['Alex', 'A', 'ICT-001'], ['Bas', 'B', 'ict-001'], ['Cleo', 'C', 'ICT-002']]
+      .map(([displayName, assessmentId, code]) => ({
+        assessorId: displayName, employeeNumber: 'EMP-' + displayName, displayName,
+        isCertified: true, activeAssignmentCount: 0,
+        qualifiedAssessments: [{ assessmentId, code, name: 'Software Engineering' }],
+      }));
+    const client = {
+      async getAssessors(query) {
+        const items = people.reverse().filter(person => person.displayName.includes(query));
+        return { items, totalCount: items.length, asOf: '2026-12-14T00:00:00Z' };
+      },
+    };
+    const screen = await loadAssessors({ client, signal: new AbortController().signal,
+      user: { domain: { name: 'Technology' } } });
+    document.querySelector('#page').replaceChildren(screen);
+  });
+  const filter = page.locator('#assessor-assessment');
+  const search = page.locator('#assessor-search');
+  const names = async expected => {
+    assert.deepEqual(await page.locator('.assessors tbody th').allTextContents(), expected);
+    assert.match(await page.locator('.assessor-info [role=status]').innerText(), new RegExp('^' + expected.length + ' '));
+  };
+  assert.equal(await filter.locator('option').filter({ hasText: /ict-001/i }).count(), 1);
+  const selected = 'ict-001';
+  await filter.selectOption(selected);
+  await names(['Alex', 'Bas']);
+  await page.locator('.assessors').evaluate(root => root.refreshLive());
+  assert.equal(await filter.inputValue(), selected);
+  await names(['Alex', 'Bas']);
+  for (const [query, expected] of [['Bas', ['Bas']], ['Cleo', []], ['Alex', ['Alex']], ['', ['Alex', 'Bas']]]) {
+    await search.fill(query);
+    await search.press('Enter');
+    assert.equal(await filter.inputValue(), selected);
+    await names(expected);
+  }
+  await page.locator('.assessors [type=reset]').click();
+  assert.equal(await filter.inputValue(), '');
+  await names(['Alex', 'Bas', 'Cleo']);
+  console.log('PASS one qualification code across IDs, search, reverse-order refresh and reset');
+}
+
 await runPreview('frontend', async ({ page, cdp, output, origin, runtimeErrors, networkRequests, mark }) => {
   const evaluate = async expression => {
     const result = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
@@ -969,6 +1014,8 @@ await runPreview('frontend', async ({ page, cdp, output, origin, runtimeErrors, 
   assert.equal(demoHeader[1], names[1]);
   assert.equal(businessRequest.url.includes('domainId'), false);
   assert.equal(Object.keys(businessRequest.headers).some(name => name.toLowerCase() === 'domainid'), false);
+  mark('assessment code filter');
+  await checkAssessmentCodes(page);
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS: empty discovery and navigation during delayed discovery; no uncaught browser errors');
   console.log('PASS: real browser business request carries the selected X-Demo-User-Id without DomainId');

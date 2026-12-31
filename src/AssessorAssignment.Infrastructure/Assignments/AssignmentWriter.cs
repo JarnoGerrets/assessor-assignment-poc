@@ -29,17 +29,15 @@ public sealed class AssignmentWriter(AssignmentDbContext context, IStudentSource
         var unique = commands.DistinctBy(c => c.ParticipationId).ToArray();
         var ids = unique.Select(c => c.ParticipationId).ToArray();
         var reply = await students.LookupParticipationsAsync(domainId, ids, token);
-        var rows = reply.Items.ToDictionary(p => p.ParticipationId);
+        if (reply.Items.Length == 0)
+            return [];
 
-        var multipleSessions = rows.Values
-            .Select(x => x.SessionId)
-            .Distinct()
-            .Skip(1)
-            .Any();
-
-        if (multipleSessions)
+        var first = reply.Items[0];
+        if (reply.Items.Any(row => row.SessionId != first.SessionId))
             throw new MultipleSessionsException();
+        ParticipationQueries.EnsureConsistentSession(reply.Items, first.AssessmentId, first.SessionStatus);
 
+        var rows = reply.Items.ToDictionary(p => p.ParticipationId);
         var pairs = new Dictionary<Guid, QualificationKey>();
         foreach (var command in unique)
         {

@@ -1,4 +1,5 @@
 import { transferView } from './transfer-view.js';
+import { attemptLabel } from './assignment-dialog.js';
 import { preserveView } from './live.js';
 import { changeAvailability, openParticipationChange } from './change.js';
 import { backButton, detailFact, disclosure, errorState } from './components.js';
@@ -120,7 +121,8 @@ function renderDetails(options, detail, expanded = []) {
   }
 
   const { student, activeAssignment: active } = participation;
-  const transfers = transferView({ screen, rows: [participation], session, client, scope, onRoster(next) {
+  const attempts = new Map([[participationId, participation.isResit]]);
+  const transfers = transferView({ screen, rows: [participation], attempts, session, client, scope, onRoster(next) {
     if (!screen.isConnected) return;
     const updated = next.items.find(row => row.participationId === participationId);
     // Keep the focused control, disclosures and dialog when only feedback changes.
@@ -140,7 +142,7 @@ function renderDetails(options, detail, expanded = []) {
   const assessment = node('div');
   const title = node('h2', student?.displayName ?? 'Studentgegevens ontbreken');
   title.id = 'participation-title';
-  const subtitle = [student?.studentNumber, participation.isResit ? 'Herkansing' : 'Eerste poging'];
+  const subtitle = student ? [student.studentNumber, attemptLabel(participation.isResit)] : [];
   const studentMeta = node('p', subtitle.filter(Boolean).join(' · '), 'hint details-student-meta');
   studentMeta.append(enrollmentStatus(participation.enrollmentStatus));
   person.append(title, studentMeta);

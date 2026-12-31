@@ -1,6 +1,6 @@
 import { transferKind, transferLabels } from './assignment-status.js';
 import { failureLabels } from './results.js';
-import { assignmentDialog, assignmentPerson, sameCandidates } from './assignment-dialog.js';
+import { assignmentDialog, assignmentPerson, sameCandidates, studentLabel } from './assignment-dialog.js';
 
 export function resultMessage(result) {
   const row = result.results?.[0];
@@ -14,7 +14,7 @@ export function resultMessage(result) {
 export function openAssignment({ client, context, session, participation, onResult, trigger = document.activeElement }) {
   if (document.querySelector('dialog[open]')) return;
   const scope = context.capture();
-  const { dialog, form, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
+  const { dialog, onConfirm, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
     title: 'Beoordelaar toewijzen', titleId: 'assignment-title', session, confirmText: 'Beoordelaar toewijzen',
   });
   const label = document.createElement('label');
@@ -23,7 +23,10 @@ export function openAssignment({ client, context, session, participation, onResu
   const select = document.createElement('select');
   select.id = label.htmlFor;
   select.disabled = true;
-  fields.append(assignmentPerson(participation), label, select);
+  let displayed = participation;
+  const labelAssessor = () => select.setAttribute('aria-label', `Beoordelaar voor ${studentLabel(displayed.student, displayed.isResit)}`);
+  labelAssessor();
+  fields.append(assignmentPerson(displayed), label, select);
   select.append(new Option('Kies een beoordelaar', ''));
   status.textContent = 'Beoordelaars laden…';
   let busy = false, closed = false, candidates, request;
@@ -92,7 +95,11 @@ export function openAssignment({ client, context, session, participation, onResu
     if (busy || closed) return;
     dialog.updateSession(data.session);
     const current = data.items.find(row => row.participationId === participation.participationId);
-    if (current) fields.querySelector('.assignment-person').replaceWith(assignmentPerson(current));
+    if (current) {
+      displayed = current;
+      fields.querySelector('.assignment-person').replaceWith(assignmentPerson(displayed));
+      labelAssessor();
+    }
     if (!current?.availableActions.includes('assign') || current.activeAssignment) {
       request?.abort();
       candidates = null;
@@ -104,14 +111,14 @@ export function openAssignment({ client, context, session, participation, onResu
     await loadCandidates();
   };
   loadCandidates();
-  form.onsubmit = async event => {
-    event.preventDefault();
+  onConfirm(async () => {
     const candidate = candidates?.items.find(item => item.assessorId === select.value);
     if (busy || confirm.disabled || !candidate) return;
     dialog.dataset.submitted = 'true';
     busy = true; confirm.disabled = true; cancel.disabled = true; select.disabled = true;
     status.textContent = 'Toewijzing registreren…';
     const items = [{ participationId: participation.participationId, assessorId: candidate.assessorId, expectedRevision: candidates.currentRevision }];
+    const attempts = new Map([[participation.participationId, displayed.isResit]]);
     let result = null, message;
     try {
       const response = await client.assign(items);
@@ -123,7 +130,7 @@ export function openAssignment({ client, context, session, participation, onResu
       message = `Uitkomst niet bevestigd. ${error.message} De actuele gegevens zijn opnieuw opgehaald; controleer deze voordat u opnieuw toewijst.`;
     }
     try {
-      const refreshed = await onResult(result, message, { kind: 'assign', items, assessors: [{ next: candidate.displayName }] });
+      const refreshed = await onResult(result, message, { kind: 'assign', items, attempts, assessors: [{ next: candidate.displayName }] });
       scope.assertCurrent(); close();
       const action = refreshed?.querySelector('[data-action="assign"]:not(:disabled)');
       (action || refreshed)?.focus();
@@ -133,5 +140,5 @@ export function openAssignment({ client, context, session, participation, onResu
       cancel.disabled = false; cancel.textContent = 'Sluiten'; busy = false;
       // Confirmation stays locked until a successful authoritative page reload.
     }
-  };
+  });
 }

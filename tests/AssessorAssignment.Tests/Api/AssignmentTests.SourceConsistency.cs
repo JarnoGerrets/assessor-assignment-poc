@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AssessorAssignment.Contracts.Sources;
 using AssessorAssignment.Domain.Models;
 using AssessorAssignment.Infrastructure.Persistence.Entities;
@@ -77,6 +78,35 @@ public sealed partial class AssignmentTests
             request.RequestUri!.AbsolutePath.EndsWith("/participations/lookup")
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(reply, options: json) }
                 : null);
+    }
+
+    [Theory]
+    [InlineData("enrollmentStatus", "\"pending\"")]
+    [InlineData("sessionStatus", "99")]
+    public async Task Unknown_source_state_rejects_the_whole_lookup_before_writing(string field, string value)
+    {
+        Seed();
+        var secondId = AddParticipant(2);
+        await using var scope = _api.Scope();
+        var students = scope.ServiceProvider.GetRequiredService<IStudentSource>();
+        var rows = await students.GetParticipantsAsync(_technology.Domain.DomainId, _sessionId, default);
+        var options = new JsonSerializerOptions();
+        SourceHttp.Configure(options);
+        var reply = JsonSerializer.SerializeToNode(new LookupResponse<Guid, ParticipationFacts>(rows, []), options)!;
+        reply["items"]![1]![field] = JsonNode.Parse(value);
+        _api.Sources.Intercept = (request, _) => Task.FromResult<HttpResponseMessage?>(
+            request.RequestUri!.AbsolutePath.EndsWith("/participations/lookup")
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(reply) }
+                : null);
+
+        SetIdempotencyKey();
+        var attempts = _api.Counter.Attempts;
+        using var response = await _client.PostAsJsonAsync("/api/assignments", Batch([_participationId, secondId]));
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        var error = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error");
+        Assert.Equal("invalidSourceResponse", error.GetProperty("code").GetString());
+        Assert.Equal(attempts, _api.Counter.Attempts);
+        await AssertNoAssignmentChangesAsync();
     }
 
     private async Task<(Assignment[] Assignments, AssignmentRevision[] Revisions,

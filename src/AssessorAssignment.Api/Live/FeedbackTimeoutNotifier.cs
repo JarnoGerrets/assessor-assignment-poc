@@ -7,15 +7,15 @@ namespace AssessorAssignment.Api.Live;
 
 // HTTP derives the deadline directly. Only connected screens need a hint when it passes.
 public sealed class FeedbackTimeoutNotifier(LiveDomains domains, IServiceScopeFactory scopes, TransferMapper transfers,
-    ScreenChanges changes, ILogger<FeedbackTimeoutNotifier> logger) : BackgroundService
+    ScreenChanges changes, TimeProvider clock, ILogger<FeedbackTimeoutNotifier> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var previous = DateTimeOffset.UtcNow - transfers.FeedbackTimeout;
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var previous = clock.GetUtcNow() - transfers.FeedbackTimeout;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1), clock);
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            var cutoff = DateTimeOffset.UtcNow - transfers.FeedbackTimeout;
+            var cutoff = clock.GetUtcNow() - transfers.FeedbackTimeout;
             try
             {
                 if (domains.Active().Length > 0)

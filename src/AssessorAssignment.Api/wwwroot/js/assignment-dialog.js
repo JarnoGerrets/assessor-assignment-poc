@@ -1,11 +1,5 @@
+import { element as node } from './components.js';
 import { sessionTime } from './moments.js';
-
-function node(tag, text, className) {
-  const element = document.createElement(tag);
-  if (text) element.textContent = text;
-  if (className) element.className = className;
-  return element;
-}
 
 // Live roster changes can replace or disable the action that opened the dialog.
 export function restoreAssignmentFocus(trigger) {

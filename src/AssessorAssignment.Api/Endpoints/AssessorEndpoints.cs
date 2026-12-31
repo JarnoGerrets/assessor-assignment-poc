@@ -19,7 +19,8 @@ public static class AssessorEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> GetAssessorsAsync(HttpContext context, AssessorQueries queries, CancellationToken cancellationToken)
+    private static async Task<IResult> GetAssessorsAsync(HttpContext context, AssessorQueries queries,
+        TimeProvider clock, CancellationToken cancellationToken)
     {
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
         var filters = context.Request.Query;
@@ -27,7 +28,7 @@ public static class AssessorEndpoints
         if (filters.Any(f => f.Key != "q" || f.Value.Count != 1))
             return ApiErrors.InvalidRequest();
 
-        var asOf = DateTimeOffset.UtcNow;
+        var asOf = clock.GetUtcNow();
         var search = filters["q"].ToString().Trim();
 
         var assessors = await queries.GetAssessorsAsync(user.Domain.DomainId, cancellationToken);

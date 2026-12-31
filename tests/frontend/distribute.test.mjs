@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { countAssignments, distribute, keepQuantities, proposalTransfers } from '../../src/AssessorAssignment.Api/wwwroot/js/distribute.js';
-import { assignmentItems, assignmentScope, groupCandidates, reconcileProposal } from '../../src/AssessorAssignment.Api/wwwroot/js/bulk-proposal.js';
+import { proposalLabels } from '../../src/AssessorAssignment.Api/wwwroot/js/assignment-messages.js';
+import { assignmentItems, assignmentScope, groupCandidates, reconcileProposal,
+  selectAssessor, chooseAssessor, reviewProposal, resetProposal, remainingGroup } from '../../src/AssessorAssignment.Api/wwwroot/js/bulk-proposal.js';
 import { createClient, createExampleAdapter } from '../../src/AssessorAssignment.Api/wwwroot/js/client.js';
 import { createContext } from '../../src/AssessorAssignment.Api/wwwroot/js/context.js';
 import { createRecoverySelection } from '../../src/AssessorAssignment.Api/wwwroot/js/results.js';
@@ -151,12 +153,15 @@ test('group creation retains separate eligibility by ID and rejects inconsistent
   const load = () => groupCandidates(group, rows, scope);
   assert.deepEqual([...load().candidates.values()].map(entry => [...entry.ids]), [['a'], ['b']]);
   group.items[0].currentRevision += 2;
-  assert.throws(load, /gewijzigd/);
+  assert.deepEqual(load(), { error: 'staleAssignments' });
   group.items[0].currentRevision -= 2;
   group.items[1].activeAssignmentId = 'new';
-  assert.throws(load, /gewijzigd/);
+  assert.deepEqual(load(), { error: 'staleAssignments' });
   group.items[1] = group.items[0];
-  assert.throws(load, /Ongeldige/);
+  assert.deepEqual(load(), { error: 'invalidCandidates' });
+  group.totalCount++;
+  assert.deepEqual(load(), { error: 'incompleteCandidates' });
+  assert.equal(proposalLabels[load().error], 'De kandidatenlijst is onvolledig.');
 });
 
 test('reconciliation preserves intent, flags revisions and workload, and releases only infeasible quantities', () => {
@@ -173,14 +178,16 @@ test('reconciliation preserves intent, flags revisions and workload, and release
   assert.equal(unchanged.proposal, state.proposal);
   const updated = reconcileProposal(state, { existing: new Map([['x', 4]]) },
     participations.map(row => ({ ...row, revision: row.revision + 2 })), loaded);
-  assert.equal(updated.warnings.length, 2);
+  assert.deepEqual(updated.warnings, ['participationsChanged', 'workloadChanged']);
   assert.equal(updated.proposal.get(a), 'x');
   assert.deepEqual(counts(updated.proposal, [...selected]), [2, 1, 0]);
   const smaller = reconcileProposal(state, snapshot, participations.slice(0, 2),
     { ...loaded, candidates: new Map([...loaded.candidates].slice(0, 2)) });
   assert.equal(smaller.proposal.size, 2);
   assert.deepEqual([...smaller.quantities], [['x', 2]]);
-  assert.ok(smaller.warnings.some(message => message.includes('aantallen')));
+  assert.deepEqual(smaller.warnings, ['participationsChanged', 'quantitiesReleased']);
+  assert.equal(smaller.warnings.map(code => proposalLabels[code]).join(' '),
+    'De inschrijving of toewijzing is gewijzigd. Controleer de resterende deelnemers. Niet alle ingestelde aantallen zijn nog mogelijk.');
 });
 
 test('example bulk persists only successful rows and retries with fresh facts, revisions and a new key', async () => {
@@ -239,4 +246,49 @@ test('example bulk persists only successful rows and retries with fresh facts, r
   context.switchUser(business);
   assert.equal((await client.getSessions({ q: 'DEMO-BULK' })).totalCount, 0);
   await assert.rejects(client.getParticipations(session.sessionId), error => error.status === 404);
+});
+
+test('manual choices and fixed counts can be declined or reset without mutating the reviewed proposal', () => {
+  const { sessionId } = baseline.session;
+  const snapshot = assignmentScope(baseline.session, baseline.items, tech);
+  const rows = snapshot.remaining.slice(0, 2);
+  const candidates = new Map(rows.map(({ participationId, revision }) =>
+    [participationId, { ids: new Set(['x', 'y']), revision }]));
+  const assessors = new Map([['x', 'Alex'], ['y', 'Bo']]);
+  const initial = reconcileProposal({ snapshot, participations: rows, quantities: new Map() },
+    snapshot, rows, { candidates, assessors });
+  assert.equal(reviewProposal(initial, sessionId).valid, false);
+  assert.equal(reviewProposal(initial, sessionId).missing, 2);
+  const first = selectAssessor(initial, 'x', true).next;
+  const id = rows[0].participationId;
+  assert.deepEqual(chooseAssessor(first, id, 'y'), { error: 'unavailableChoice' });
+  const balanced = selectAssessor(first, 'y', true).next;
+  const review = reviewProposal(balanced, sessionId);
+  assert.equal(review.valid, true);
+  const fixed = review.adjustment('x', 1)();
+  assert.deepEqual([...fixed.quantities], [['x', 2]]);
+  assert.equal(reviewProposal(fixed, sessionId).adjustment('x', 1), null);
+  assert.deepEqual(chooseAssessor(fixed, id, 'y'), { error: 'choiceConflict' });
+  const manual = chooseAssessor(fixed, id, 'x').next;
+  const removal = selectAssessor(manual, 'x', false);
+  assert.ok(removal.releasesManual && removal.releasesQuantity);
+  assert.deepEqual(counts(removal.next.proposal, ['x', 'y']), [0, 2]);
+  assert.deepEqual([...manual.manual], [[id, 'x']]);
+  assert.deepEqual(counts(manual.proposal, ['x', 'y']), [2, 0]);
+  assert.deepEqual(resetProposal(manual), balanced);
+  assert.deepEqual([...manual.quantities], [['x', 2]]);
+  assert.deepEqual([...balanced.quantities], []);
+  assert.equal(reviewProposal(manual, 'another-session').adjustment('x', -1), null);
+  const partial = review.adjustment('x', -1)();
+  assert.deepEqual(selectAssessor(partial, 'y', false), { error: 'selectionConflict' });
+});
+
+test('recovery respects the original order, both attempt IDs and only the reviewed revisions', () => {
+  const [first, second, other] = baseline.items;
+  const resit = { ...second, student: first.student, isResit: true };
+  const ids = [first.participationId, resit.participationId];
+  const snapshot = { remaining: [other, resit, first] };
+  assert.deepEqual(remainingGroup(ids, snapshot), [first, resit]);
+  const revisions = new Map([[ids[0], first.revision + 1], [ids[1], resit.revision]]);
+  assert.deepEqual(remainingGroup(ids, snapshot, revisions), [resit]);
 });

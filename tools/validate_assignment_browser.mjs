@@ -95,6 +95,24 @@ await runPreview('assignment', async ({ cdp, output, origin, runtimeErrors, netw
   await evaluate(`ctx.switchUser(fx['users-response'].items[1]); candidateResolve(fx['candidates-response'])`);
   await waitFor(`!document.querySelector('dialog')`);
   assert.equal(await evaluate(`posts.length`), 0);
+  for (const transition of ["ctx.navigate('dashboard')", "ctx.switchUser(fx['users-response'].items[0])"]) {
+    await evaluate(`launch()`);
+    await waitFor(`document.querySelector('#assignment-assessor')?.options.length === 4`);
+    const sent = await evaluate(`(() => {
+      const select = document.querySelector('#assignment-assessor');
+      select.selectedIndex = 1;
+      select.dispatchEvent(new Event('change'));
+      const confirm = select.closest('dialog').querySelector('.primary');
+      const form = confirm.form;
+      if (confirm.disabled) throw new Error('Expected a valid assignment before switching');
+      ${transition};
+      form.dispatchEvent(new SubmitEvent('submit', { cancelable: true, submitter: confirm }));
+      return posts.length;
+    })()`);
+    assert.equal(sent, 0, 'old form cannot issue a command under a new context');
+    await waitFor(`!document.querySelector('dialog')`);
+  }
+  await evaluate(`ctx.switchUser(fx['users-response'].items[1])`);
   for (const outcome of ['assignment-stale-result', 'qualification', 'connection', 'assignment-result']) {
     await evaluate(`launch()`);
     await waitFor(`document.querySelector('#assignment-assessor')?.options.length === 4`);

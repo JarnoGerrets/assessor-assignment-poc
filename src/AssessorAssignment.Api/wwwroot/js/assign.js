@@ -1,10 +1,10 @@
 import { transferKind, transferLabels } from './assignment-status.js';
-import { failureLabels } from './results.js';
+import { failureLabels, invalidResult, proposalLabels } from './assignment-messages.js';
 import { assignmentDialog, assignmentPerson, restoreAssignmentFocus, sameCandidates, studentLabel } from './assignment-dialog.js';
 
 export function resultMessage(result) {
   const row = result.results?.[0];
-  if (!row) throw new Error('Ongeldig verwerkingsantwoord.');
+  if (!row) throw new Error(invalidResult);
   if (row.status !== 'processed') return row.status === 'unchanged' ? 'Toewijzing ongewijzigd.' :
     failureLabels[row.errorCode] || 'Toewijzing niet verwerkt.';
   return `Toewijzing lokaal geregistreerd. ${transferLabels[transferKind(row.transfer)].toLowerCase()}.`;
@@ -65,7 +65,7 @@ export function openAssignment({ client, context, session, participation, onResu
       if (closed || signal.aborted || busy) return;
       const previous = select.value;
       if (response.participationId !== participation.participationId || response.purpose !== 'assign' ||
-          !Array.isArray(response.items)) throw new Error('Ongeldige kandidatenlijst.');
+          !Array.isArray(response.items)) throw new Error(proposalLabels.invalidCandidates);
       if (!response.unavailableReason && !response.activeAssignment && !select.disabled &&
           response.currentRevision === candidates?.currentRevision && sameCandidates(candidates?.items, response.items)) return;
       select.replaceChildren(new Option('Kies een beoordelaar', ''));
@@ -110,6 +110,7 @@ export function openAssignment({ client, context, session, participation, onResu
   };
   loadCandidates();
   onConfirm(async () => {
+    if (!dialog.open || scope.signal.aborted) return;
     const candidate = candidates?.items.find(item => item.assessorId === select.value);
     if (busy || confirm.disabled || !candidate) return;
     dialog.dataset.submitted = 'true';

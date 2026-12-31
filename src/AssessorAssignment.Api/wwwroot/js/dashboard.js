@@ -1,5 +1,5 @@
 import { assignmentProgress } from './assignment-status.js';
-import { errorState, lineIcon, participantsIconPath } from './components.js';
+import { element as node, errorState, lineIcon, participantsIconPath } from './components.js';
 import { preserveView, refreshQueue } from './live.js';
 import { demoDateLabel } from './demo-date.js';
 
@@ -13,15 +13,8 @@ const format = options => new Intl.DateTimeFormat('nl-NL', { ...options, timeZon
 const date = format({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const time = format({ timeStyle: 'short' });
 const instant = session => Date.parse(session.type === 'submission' ? session.deadline : session.startsAt);
-const node = (tag, className, text) => {
-  const result = document.createElement(tag);
-  result.className = className;
-  if (text !== undefined) result.textContent = text;
-  return result;
-};
-
 function overviewLink(context, selection, id) {
-  const link = node('a', 'dashboard-link');
+  const link = node('a', null, 'dashboard-link');
   link.href = '#toetsmomenten';
   link.id = id;
   link.addEventListener('click', () => {
@@ -33,75 +26,75 @@ function overviewLink(context, selection, id) {
 function render(context, data, examples, retry) {
   const fragment = document.createDocumentFragment();
   const stamp = new Date(data.asOf);
-  const heading = node('div', 'dashboard-heading');
-  const timestamp = node('span', 'hint',
-    examples ? `Demodatum · ${date.format(stamp)} om ${time.format(stamp)}` : `Bijgewerkt om ${time.format(stamp)}`);
-  if (data.demoReferenceDate) timestamp.append(' · ', node('span', '', demoDateLabel(data.demoReferenceDate)));
-  heading.append(node('strong', 'dashboard-domain', data.domain.name), timestamp);
+  const heading = node('div', null, 'dashboard-heading');
+  const timestamp = node('span',
+    examples ? `Demodatum · ${date.format(stamp)} om ${time.format(stamp)}` : `Bijgewerkt om ${time.format(stamp)}`, 'hint');
+  if (data.demoReferenceDate) timestamp.append(' · ', node('span', demoDateLabel(data.demoReferenceDate)));
+  heading.append(node('strong', data.domain.name, 'dashboard-domain'), timestamp);
   fragment.append(heading);
-  const metrics = node('div', 'dashboard-metrics');
+  const metrics = node('div', null, 'dashboard-metrics');
   for (const [field, title, unit, selection, path] of cards) {
     const value = data[field];
-    const card = value == null ? node('div', '') : overviewLink(context, selection, 'metric-' + field);
+    const card = value == null ? node('div') : overviewLink(context, selection, 'metric-' + field);
     card.classList.add('metric');
     card.dataset.metric = field;
-    const label = node('span', 'metric-label', title);
-    const icon = node('span', 'metric-icon');
+    const label = node('span', title, 'metric-label');
+    const icon = node('span', null, 'metric-icon');
     icon.append(lineIcon(path));
-    const number = node('strong', value == null ? 'metric-unknown' : 'metric-value',
-      value == null ? 'Niet beschikbaar' : value.toLocaleString('nl-NL'));
-    const heading = node('span', 'metric-heading');
+    const number = node('strong', value == null ? 'Niet beschikbaar' : value.toLocaleString('nl-NL'),
+      value == null ? 'metric-unknown' : 'metric-value');
+    const heading = node('span', null, 'metric-heading');
     heading.append(icon, label);
-    const total = node('span', 'metric-total');
+    const total = node('span', null, 'metric-total');
     total.append(number);
     card.append(heading, total);
     if (value != null) {
       const units = value === 1 ? { toetsmomenten: 'toetsmoment', toewijzingen: 'toewijzing', deelnames: 'deelname' }[unit] : unit;
-      total.append(node('span', 'metric-unit', units), lineIcon('M4 12h16m-6-6 6 6-6 6'));
+      total.append(node('span', units, 'metric-unit'), lineIcon('M4 12h16m-6-6 6 6-6 6'));
       card.setAttribute('aria-label', `${title}, ${value} ${units}. Bekijk toetsmomenten`);
     }
     metrics.append(card);
   }
   fragment.append(metrics);
   if (data.sourceInformation === 'incomplete') {
-    const warning = node('div', 'notice warning dashboard-warning', 'Brongegevens ontbreken. Controleer de betrokken toetsmomenten bij Aandachtspunten.');
-    const button = node('button', '', 'Opnieuw proberen');
+    const warning = node('div', 'Brongegevens ontbreken. Controleer de betrokken toetsmomenten bij Aandachtspunten.', 'notice warning dashboard-warning');
+    const button = node('button', 'Opnieuw proberen');
     button.addEventListener('click', retry);
     warning.append(button);
     fragment.append(warning);
   }
 
-  const panel = node('section', 'panel dashboard-upcoming');
-  const top = node('div', 'dashboard-heading');
+  const panel = node('section', null, 'panel dashboard-upcoming');
+  const top = node('div', null, 'dashboard-heading');
   const all = overviewLink(context, '', 'dashboard-all');
   all.append('Alle toetsmomenten', lineIcon('M4 12h16m-6-6 6 6-6 6'));
-  top.append(node('h2', '', 'Eerstvolgende toetsmomenten'), all);
+  top.append(node('h2', 'Eerstvolgende toetsmomenten'), all);
   panel.append(top);
   for (const s of data.upcomingSessions) {
     const at = new Date(instant(s));
-    const link = node('a', 'dashboard-link dashboard-session');
+    const link = node('a', null, 'dashboard-link dashboard-session');
     link.id = 'upcoming-' + s.sessionId;
     link.href = '#toetsmomenten/' + s.sessionId;
     link.addEventListener('click', () => Object.assign(context.sessionFilters, { q: '', readiness: '', selection: '' }));
-    const name = node('span', 'dashboard-assessment');
-    name.append(node('span', 'hint', s.assessment.code), node('strong', '', s.assessment.name));
-    const when = node('span', 'dashboard-when');
-    when.append(node('span', 'hint', s.type === 'submission' ? 'Inleverdeadline' : 'Geplande toets'),
-      node('span', '', `${date.format(at)} · ${time.format(at)}`));
+    const name = node('span', null, 'dashboard-assessment');
+    name.append(node('span', s.assessment.code, 'hint'), node('strong', s.assessment.name));
+    const when = node('span', null, 'dashboard-when');
+    when.append(node('span', s.type === 'submission' ? 'Inleverdeadline' : 'Geplande toets', 'hint'),
+      node('span', `${date.format(at)} · ${time.format(at)}`));
     link.append(name, when, assignmentProgress(s), lineIcon('m9 6 6 6-6 6'));
     panel.append(link);
   }
   if (!data.upcomingSessions.length) {
-    panel.append(node('p', 'dashboard-empty', data.sessionCount === 0 ? 'Er zijn geen toetsmomenten in dit domein.' :
+    panel.append(node('p', data.sessionCount === 0 ? 'Er zijn geen toetsmomenten in dit domein.' :
       data.sourceInformation === 'incomplete' ? 'Er zijn geen komende toetsmomenten met volledige gegevens.' :
-        'Er staan geen toekomstige toetsen of inleverdeadlines gepland.'));
+        'Er staan geen toekomstige toetsen of inleverdeadlines gepland.', 'dashboard-empty'));
   }
   fragment.append(panel);
   return fragment;
 }
 
 export async function loadDashboard({ client, context, signal, requestRefresh }) {
-  const root = node('div', 'dashboard');
+  const root = node('div', null, 'dashboard');
   const examples = client.mode === 'examples';
   let timer;
   signal.addEventListener('abort', () => clearTimeout(timer), { once: true });

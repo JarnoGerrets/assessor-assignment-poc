@@ -8,7 +8,6 @@
         SessionCancelled,
         SessionCompleted,
         AssessorNotCertified,
-        AssessorNotQualified,
-        AlreadyAssigned
+        AssessorNotQualified
     }
 }

@@ -71,6 +71,19 @@ await runPreview('refresh', async ({ page, origin, mark }) => {
       test.start();
     }, mode);
     assert.equal(await count(), '1');
+    if (mode === 'retry') {
+      const link = page.getByRole('link', { name: 'Actieve toewijzingen, 1 toewijzing. Bekijk toetsmomenten' });
+      assert.equal(await link.locator('.metric-label').textContent(), 'Actieve toewijzingen');
+      assert.equal(await link.locator('.metric-unit').textContent(), 'toewijzing');
+      const samples = await page.evaluate(async () => {
+        const { element } = await import('/js/components.js');
+        return [0, '', null, undefined].map(text => {
+          const el = element('span', text, 'metric-value');
+          return [el.localName, el.textContent, el.className];
+        });
+      });
+      assert.deepEqual(samples, ['0', '', '', ''].map(text => ['span', text, 'metric-value']));
+    }
     await page.evaluate(() => { test.dashboard.upcomingSessions = []; });
     if (mode !== 'timer') await retry();
     await tick(mode === 'timer' ? 1200 : 200);

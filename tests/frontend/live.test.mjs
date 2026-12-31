@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseRoute } from '../../src/AssessorAssignment.Api/wwwroot/js/app.js';
 import { connectLive, refreshQueue, concernsSession } from '../../src/AssessorAssignment.Api/wwwroot/js/live.js';
-import { reconcileSelection } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
+import { createParticipantSelection } from '../../src/AssessorAssignment.Api/wwwroot/js/participant-selection.js';
 
 globalThis.document = new EventTarget();
 globalThis.window = new EventTarget();
@@ -11,12 +11,14 @@ globalThis.window = new EventTarget();
 test('150 selected, one withdrawal leaves the other 149 intact, including filtered rows', () => {
   const rows = Array.from({ length: 150 }, (_, participationId) => ({ participationId, enrollmentStatus: 'enrolled' }));
   const selected = new Set(rows.map(row => row.participationId));
+  const selection = createParticipantSelection(rows, selected);
   const next = structuredClone(rows);
   next[11].enrollmentStatus = 'withdrawn';
-  assert.equal(reconcileSelection(rows, next, selected).length, 1);
+  assert.equal(selection.refresh(next).length, 1);
   assert.deepEqual([...selected], rows.map(r => r.participationId).filter(id => id !== 11));
-  next[12].activeAssignment = {};
-  reconcileSelection(rows, next, selected);
+  const later = structuredClone(next);
+  later[12].activeAssignment = {};
+  selection.refresh(later);
   assert.equal(selected.size, 148);
   assert.ok(!selected.has(12));
 });

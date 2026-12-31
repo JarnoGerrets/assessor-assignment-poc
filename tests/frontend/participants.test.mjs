@@ -4,7 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { createClient, createExampleAdapter, createHttpAdapter, filterParticipations } from '../../src/AssessorAssignment.Api/wwwroot/js/client.js';
 import { createContext } from '../../src/AssessorAssignment.Api/wwwroot/js/context.js';
 import { transferProblem, transferLabels } from '../../src/AssessorAssignment.Api/wwwroot/js/assignment-status.js';
-import { actionAvailability, createParticipantSelection, loadParticipants, reconcileSelection } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
+import { actionAvailability } from '../../src/AssessorAssignment.Api/wwwroot/js/participant-roster.js';
+import { createParticipantSelection } from '../../src/AssessorAssignment.Api/wwwroot/js/participant-selection.js';
+import { loadParticipants } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
 const fixture = async name => JSON.parse(await readFile(new URL(`../../docs/examples/${name}.json`, import.meta.url)));
 const baseline = await fixture('participations-response');
 const assigned = (await fixture('assignment-preserved-details-response')).participation;
@@ -53,7 +55,7 @@ test('selection uses ParticipationId, keeps hidden explicit selections and selec
   selection.toggle(baseline.items[0].participationId, true);
   selection.toggle(resit.participationId, true);
   assert.equal(selection.selected.size, 2);
-  assert.equal(selection.hidden([resit]), 1);
+  assert.equal(selection.view({ q: 'Ben' }).hidden, 2);
   selection.visible([baseline.items[1], baseline.items[3]], true);
   assert.equal(selection.selected.size, 3);
   assert.ok(!selection.selected.has(baseline.items[2].participationId));
@@ -86,7 +88,7 @@ test('selection notices identify removed participations without retaining previo
   const [first, second, third] = baseline.items;
   const selected = new Set([first.participationId, second.participationId, third.participationId]);
   const current = [{ ...first, student: null, enrollmentStatus: 'withdrawn' }, third];
-  assert.deepEqual(reconcileSelection(baseline.items, current, selected), [first.participationId, second.participationId]);
+  assert.deepEqual(createParticipantSelection(baseline.items, selected).refresh(current), [first.participationId, second.participationId]);
   assert.deepEqual([...selected], [third.participationId]);
 });
 
@@ -148,4 +150,26 @@ test('participant loader rejects late response after session or user transition 
     resolve(baseline);
     await assert.rejects(pending, error => error.name === 'AbortError');
   }
+});
+
+test('roster header reflects visible enrollments while refresh updates both hidden attempts and filter results', () => {
+  const [first, second, third, withdrawn] = baseline.items;
+  const shared = new Set([third.participationId]);
+  const selection = createParticipantSelection(baseline.items, shared, [first.participationId, 'unknown']);
+  assert.deepEqual([...shared], [first.participationId]);
+  assert.deepEqual(selection.view().header, { disabled: false, checked: false, indeterminate: true });
+  const filter = { q: second.student.studentNumber };
+  const subset = selection.view(filter);
+  assert.deepEqual(subset.rows, [second]);
+  assert.equal(subset.hidden, 1);
+  assert.deepEqual(subset.header, { disabled: false, checked: false, indeterminate: false });
+  selection.visible(subset.rows, true);
+  assert.deepEqual(selection.view(filter).header, { disabled: false, checked: true, indeterminate: false });
+  assert.deepEqual(selection.view({ assignmentFilter: 'withdrawn' }).header,
+    { disabled: true, checked: false, indeterminate: false });
+  const updated = { ...second, revision: second.revision + 1 };
+  assert.deepEqual(selection.refresh([withdrawn, third, updated, assigned]), [first.participationId]);
+  assert.deepEqual(selection.rows(), [updated]);
+  assert.deepEqual(selection.view(filter).rows, [updated]);
+  assert.equal(selection.view(filter).hidden, 0);
 });

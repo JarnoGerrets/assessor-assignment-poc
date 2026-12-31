@@ -1,24 +1,9 @@
-import { backButton, detailFact, disclosure } from './components.js';
+import { element as node, backButton, detailFact, disclosure } from './components.js';
 import { transferView } from './transfer-view.js';
 import { statusLabel } from './assignment-status.js';
 import { attemptLabel, studentLabel } from './assignment-dialog.js';
-export const failureLabels = Object.freeze({
-  temporaryWriteConflict: 'De wijziging kon door gelijktijdige verwerking niet worden opgeslagen. Probeer deze deelname opnieuw.',
-  revisionConflict: 'De deelname is gewijzigd. Controleer de actuele gegevens en bevestig opnieuw.',
-  assessorNotQualified: 'Deze beoordelaar is niet meer bevoegd voor deze toets.',
-  assessorNotCertified: 'Deze beoordelaar is niet meer gecertificeerd.',
-  participationNotEnrolled: 'De student is niet meer ingetekend.',
-  assignmentAlreadyExists: 'Er bestaat al een actieve toewijzing.',
-  resourceNotFound: 'De deelname is niet beschikbaar.',
-  missingSourceData: 'Benodigde brongegevens ontbreken.',
-  sessionCancelled: 'Dit toetsmoment is geannuleerd.',
-  sessionCompleted: 'Dit toetsmoment is afgerond.',
-  assessorNotFound: 'Deze beoordelaar is niet beschikbaar.',
-  noActiveAssignment: 'De deelname heeft geen actieve toewijzing meer.',
-  invalidReplacementCandidate: 'Kies een andere beoordelaar.',
-  missingTerminationReason: 'Vul een reden in.',
-  duplicateParticipation: 'Deze deelname stond al in de opdracht.',
-});
+import { failureLabels } from './assignment-messages.js';
+
 const statuses = { processed: 'Geregistreerd', unchanged: 'Ongewijzigd', skipped: 'Overgeslagen', failed: 'Mislukt' };
 const successTitles = {
   assign: 'Beoordelaar succesvol toegewezen',
@@ -48,13 +33,6 @@ export function confirmedAssessors(row, command) {
   return command.assessors?.[row.rowIndex] ?? {};
 }
 
-function node(tag, text, className) {
-  const element = document.createElement(tag);
-  if (text !== undefined) element.textContent = text;
-  if (className) element.className = className;
-  return element;
-}
-
 function individualResult(row, command, resultTransfer) {
   const facts = node('dl', undefined, 'assignment-facts result-facts');
   if (row.student) {
@@ -70,7 +48,7 @@ function individualResult(row, command, resultTransfer) {
 
 function rowReason(row) {
   if (row.errorCode === 'missingSourceData') return failureLabels.missingSourceData + ' Laad de pagina opnieuw.';
-  if (!row.student) return 'De deelname is niet beschikbaar.';
+  if (!row.student) return failureLabels.resourceNotFound;
   if (row.status === 'unchanged') return 'De bestaande toewijzing is behouden.';
   if (row.status === 'processed') return '';
   return failureLabels[row.errorCode] ?? 'Geen aanvullende reden beschikbaar.';

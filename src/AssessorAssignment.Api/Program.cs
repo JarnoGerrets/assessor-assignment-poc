@@ -57,7 +57,6 @@ var serviceBus = ServiceBusConnection.Read(builder.Configuration);
 // A navigation or leave must be able to supersede an outstanding session check.
 builder.Services.AddSignalR().AddHubOptions<AssignmentHub>(options => options.MaximumParallelInvocationsPerClient = 4);
 builder.Services.AddSingleton<SessionPresence>();
-builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new TransferMapper(feedbackTimeout));
 builder.Services.AddHostedService<FeedbackTimeoutNotifier>();
 builder.Services.AddSingleton(new LiveDomains(serviceBus is not null));

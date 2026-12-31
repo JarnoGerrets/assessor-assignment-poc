@@ -1,7 +1,6 @@
 using AssessorAssignment.Api;
 using AssessorAssignment.Api.Endpoints;
 using AssessorAssignment.Api.Mappers;
-using AssessorAssignment.Domain.Services;
 using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Queries;
@@ -65,7 +64,6 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         builder.Services.AddScoped<ParticipationQueries>();
         builder.Services.AddScoped<CandidateQueries>();
         builder.Services.AddScoped<AssessorQueries>();
-        builder.Services.AddScoped<AssignmentEligibilityService>();
         builder.Services.AddSingleton(new RevalidationDomains([AssessorAssignment.Api.Access.DemoUserDirectory.GetAll()[0].Domain.DomainId]));
         builder.Services.AddScoped<AssignmentRevalidation>();
         builder.Services.AddSingleton<IScreenChangeQueue>(Notifications);
@@ -74,7 +72,6 @@ public sealed class TestApi(SourceHosts? hosts = null) : IAsyncDisposable
         builder.Services.AddSingleton(new TransferMapper(TimeSpan.FromSeconds(60)));
         builder.Services.AddSingleton(Clock);
         builder.Services.AddScoped<AssignmentWriter>();
-        builder.Services.AddScoped<AssignmentValidator>();
         builder.Services.AddScoped<HistoryQueries>();
 
 

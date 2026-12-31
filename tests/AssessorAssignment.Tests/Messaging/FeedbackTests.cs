@@ -25,10 +25,13 @@ public sealed partial class AssignmentTests
         Assert.IsType<TransferResponse>(await _client.GetFromJsonAsync<TransferResponse>(TransferPath));
 
     private EventEnvelope<AssignmentProcessingResult> Reply(Guid original, bool success = true)
-        => new(Guid.NewGuid(), nameof(AssignmentProcessingResult), 1, DateTimeOffset.UtcNow, "AssessmentConsumer",
+    {
+        var now = _api.Clock.GetUtcNow();
+        return new(Guid.NewGuid(), nameof(AssignmentProcessingResult), 1, now, "AssessmentConsumer",
             new(original, _participationId, 1, "AssessmentConsumer",
                 success ? ProcessingStatus.Succeeded : ProcessingStatus.Failed,
-                DateTimeOffset.UtcNow, success ? null : "SIMULATED_FAILURE", null));
+                now, success ? null : "SIMULATED_FAILURE", null));
+    }
 
     private async Task Deliver(EventEnvelope<AssignmentProcessingResult> reply, bool loseLock = false)
     {
@@ -77,6 +80,7 @@ public sealed partial class AssignmentTests
     [Fact]
     public async Task All_endpoints_agree_on_publication_timeout_retry_rejection_and_late_success()
     {
+        var clock = await UseDashboardClock();
         Seed();
         SetIdempotencyKey();
         await CheckTransfer("notApplicable", false);
@@ -92,12 +96,11 @@ public sealed partial class AssignmentTests
         await CheckTransfer("failed", false, "publicationFailed");
         await ExpectError(await RetryAsync(id), HttpStatusCode.Conflict, "transferRetryNotAllowed");
         message.LastError = null;
-        message.PublishedAt = DateTimeOffset.UtcNow;
+        message.PublishedAt = clock.Now;
         await db.SaveChangesAsync();
         await CheckTransfer("awaitingFeedback", false);
         await ExpectError(await RetryAsync(id), HttpStatusCode.Conflict, "transferRetryNotAllowed");
-        message.PublishedAt = DateTimeOffset.UtcNow.AddMinutes(-2);
-        await db.SaveChangesAsync();
+        clock.Now = clock.Now.AddMinutes(2);
         var timeout = await CheckTransfer("unconfirmed", true, "feedbackTimeout");
         Assert.Equal(message.PublishedAt.Value.AddMinutes(1), timeout.LastUpdatedAt);
         Assert.Equal(HttpStatusCode.OK, (await RetryAsync(id)).StatusCode);
@@ -238,33 +241,75 @@ public sealed partial class AssignmentTests
         await ExpectError(await RetryAsync(id), HttpStatusCode.NotFound, "resourceNotFound");
     }
 
+    // Let the test drive the notifier's first tick only after the worker registered its timer.
+    private sealed class NotifierClock(DashboardClock clock) : TimeProvider
+    {
+        private readonly TaskCompletionSource<Action> tick = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override DateTimeOffset GetUtcNow() => clock.Now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            tick.SetResult(() =>
+            {
+                clock.Now += dueTime;
+                callback(state);
+            });
+            return new Timer(callback, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
+
+        public async Task TickAsync(CancellationToken token) => (await tick.Task.WaitAsync(token))();
+    }
+
+    private sealed class HintQueue(IScreenChangeQueue recording) : IScreenChangeQueue
+    {
+        public TaskCompletionSource Received { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Enqueue(ScreenChange change)
+        {
+            recording.Enqueue(change);
+            Received.TrySetResult();
+        }
+    }
+
     [Fact]
     public async Task Elapsed_window_emits_one_session_hint_and_late_success_still_confirms()
     {
+        var clock = await UseDashboardClock();
         await CreateActiveAssignmentAsync();
         var id = (await TransferAsync()).EventId!.Value;
+        var published = clock.Now;
+        await using var db = _api.CreateContext();
+        var message = await db.OutboxMessages.SingleAsync();
+        message.PublishedAt = published;
+        await db.SaveChangesAsync();
+        clock.Now = published.AddSeconds(59);
+        Assert.Equal("awaitingFeedback", (await TransferAsync()).Status);
         _api.Notifications.Items.Clear();
         var domains = new LiveDomains(false);
         domains.Add("observer", _technology.Domain.DomainId);
+        var timer = new NotifierClock(clock);
+        var hints = new HintQueue(_api.Notifications);
         await using var scope = _api.Scope();
         using var notifier = new FeedbackTimeoutNotifier(domains,
             scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
             scope.ServiceProvider.GetRequiredService<TransferMapper>(),
-            scope.ServiceProvider.GetRequiredService<ScreenChanges>(),
+            new ScreenChanges(hints, NullLogger<ScreenChanges>.Instance),
+            timer,
             NullLogger<FeedbackTimeoutNotifier>.Instance);
         await notifier.StartAsync(default);
-        await using var db = _api.CreateContext();
-        var message = await db.OutboxMessages.SingleAsync();
-        message.PublishedAt = DateTimeOffset.UtcNow.AddSeconds(-58);
-        await db.SaveChangesAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        while (true)
+        try
         {
-            lock (_api.Notifications.Items)
-                if (_api.Notifications.Items.Count > 0) break;
-            await Task.Delay(50, timeout.Token);
+            // This guard only bounds a stalled worker. The test clock determines the deadline.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await timer.TickAsync(timeout.Token);
+            await hints.Received.Task.WaitAsync(timeout.Token);
         }
-        await notifier.StopAsync(default);
+        finally
+        {
+            await notifier.StopAsync(default);
+        }
+        Assert.Equal(published.AddSeconds(60), clock.Now);
         Assert.Equal(new ScreenChange.Session(_sessionId), Assert.Single(_api.Notifications.Items));
         Assert.Equal("unconfirmed", (await TransferAsync()).Status);
         await Deliver(Reply(id));

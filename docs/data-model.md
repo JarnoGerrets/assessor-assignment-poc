@@ -105,7 +105,9 @@ EF concurrency failures during a manual write return `revisionConflict`. For Mar
 
 Source facts and local data are read at separate times. A source mutation can arrive after command preparation but before commit. If the event finds no relevant active relationship, that write can still commit. Roster reads can show the invalid state, and a subsequent applicable source event can revalidate it. Reads do not repair assignments.
 
-[AssignmentWriter](../src/AssessorAssignment.Infrastructure/Assignments/AssignmentWriter.cs) implements the write sequence. The [persistence tests](../tests/AssessorAssignment.Tests/Infrastructure/AssignmentPersistenceTests.cs) and [concurrency tests](../tests/AssessorAssignment.Tests/Api/AssignmentTests.Concurrency.cs) cover the constraints and races.
+[AssignmentPreparation](../src/AssessorAssignment.Infrastructure/Assignments/AssignmentPreparation.cs) checks the source snapshot and prepares the first command for each visible participation. [AssignmentWriter](../src/AssessorAssignment.Infrastructure/Assignments/AssignmentWriter.cs) preserves request order, duplicate outcomes and notifications. [AssignmentRowTransaction](../src/AssessorAssignment.Infrastructure/Assignments/AssignmentRowTransaction.cs) owns the lock, local validation, mutation, retry and commit. The [persistence tests](../tests/AssessorAssignment.Tests/Infrastructure/AssignmentPersistenceTests.cs), [concurrency tests](../tests/AssessorAssignment.Tests/Api/AssignmentTests.Concurrency.cs) and [write conflict tests](../tests/AssessorAssignment.Tests/Api/AssignmentTests.WriteConflicts.cs) cover the constraints and races.
+
+The API and writer use the injected `TimeProvider` for technical time. Each mutation takes one timestamp for the relationship, audit and outbox record. The demo calendar affects the selection of upcoming sessions. [Clock tests](../tests/AssessorAssignment.Tests/Api/AssignmentTests.Clock.cs) compare the dashboard, roster, details and transfer at the same feedback deadline.
 
 ## Outbox and feedback writes
 

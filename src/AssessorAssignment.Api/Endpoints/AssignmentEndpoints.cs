@@ -38,7 +38,8 @@ public static class AssignmentEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> ExecuteAsync<T>(HttpContext context, AssignmentWriter writer, TransferMapper transfers, CancellationToken cancellationToken) where T : class
+    private static async Task<IResult> ExecuteAsync<T>(HttpContext context, AssignmentWriter writer,
+        TransferMapper transfers, TimeProvider clock, CancellationToken cancellationToken) where T : class
     {
         var user = (DemoUser)context.Items[typeof(DemoUser)]!;
 
@@ -69,7 +70,7 @@ public static class AssignmentEndpoints
         {
             var outcomes = await writer.WriteAsync(commands, cancellationToken);
 
-            var now = DateTimeOffset.UtcNow;
+            var now = clock.GetUtcNow();
             var results = outcomes
                 .Select((row, index) => AssignmentMapper.MapRow(
                     index, row.Result, AssignmentMapper.MapStudent(row.Participation), transfers, now))

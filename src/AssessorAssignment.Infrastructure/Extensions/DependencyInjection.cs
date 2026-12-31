@@ -1,9 +1,9 @@
-using AssessorAssignment.Domain.Services;
 using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Persistence;
 using AssessorAssignment.Infrastructure.Queries;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AssessorAssignment.Infrastructure.Extensions;
 
@@ -11,6 +11,7 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
     {
+        services.TryAddSingleton(TimeProvider.System);
         services.AddDbContext<AssignmentDbContext>(options =>
             options.UseAssignmentDatabase(connectionString));
 
@@ -18,8 +19,6 @@ public static class DependencyInjection
         services.AddScoped<ParticipationQueries>();
         services.AddScoped<CandidateQueries>();
         services.AddScoped<AssessorQueries>();
-        services.AddScoped<AssignmentEligibilityService>();
-        services.AddScoped<AssignmentValidator>();
         services.AddScoped<AssignmentWriter>();
         services.AddSingleton<OutboxSignal>();
         services.AddScoped<HistoryQueries>();

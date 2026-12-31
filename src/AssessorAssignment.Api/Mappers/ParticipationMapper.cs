@@ -1,6 +1,9 @@
 using AssessorAssignment.Api.Access;
 using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Sources;
+using AssessorAssignment.Domain.Enums;
+using AssessorAssignment.Domain.Services;
+using AssessorAssignment.Infrastructure.Assignments;
 using AssessorAssignment.Infrastructure.Queries.Models;
 using System.Text.Json;
 
@@ -90,22 +93,21 @@ public static class ParticipationMapper
         if (participation.EnrollmentStatus != EnrollmentState.Enrolled)
             return "invalid";
 
-        if (participation.IsCertified is null || participation.IsQualified is null)
-            return "unavailable";
-
-        return participation.IsCertified.Value && participation.IsQualified.Value
-            ? "valid"
-            : "invalid";
+        return AssignmentEligibilityService.ValidateIncumbent(participation.IsCertified, participation.IsQualified) switch
+        {
+            AssignmentEligibilityResult.MissingData => "unavailable",
+            AssignmentEligibilityResult.Eligible => "valid",
+            _ => "invalid"
+        };
     }
 
     public static IReadOnlyList<string> GetAvailableActions(ParticipationOverview participation, SessionState status)
     {
         var actions = new List<string>();
 
-        var canAssign = participation.EnrollmentStatus == EnrollmentState.Enrolled
-            && participation.StudentNumber is not null
-            && status == SessionState.Scheduled
-            && participation.HasEligibleCandidate;
+        var hasStudent = participation.StudentNumber is not null;
+        var canAssign = participation.HasEligibleCandidate &&
+            AssignmentValidator.ValidateParticipation(hasStudent, participation.EnrollmentStatus, status) is null;
 
         if (participation.AssignmentId is null)
         {
@@ -121,8 +123,7 @@ public static class ParticipationMapper
             actions.Add("correct");
         }
 
-        if (participation.StudentNumber is not null &&
-            Enum.IsDefined(participation.EnrollmentStatus) && Enum.IsDefined(status))
+        if (AssignmentValidator.HasRequiredData(hasStudent, participation.EnrollmentStatus, status))
             actions.Add("terminate");
 
         return actions;

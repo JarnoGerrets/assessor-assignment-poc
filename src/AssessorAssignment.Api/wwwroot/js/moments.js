@@ -1,5 +1,5 @@
 import { preserveView } from './live.js';
-import { emptyState, errorState, lineIcon, loadingState } from './components.js';
+import { element as node, emptyState, errorState, lineIcon, loadingState } from './components.js';
 import { assignmentProgress, readinessLabels } from './assignment-status.js';
 import { demoDateLabel } from './demo-date.js';
 
@@ -10,13 +10,6 @@ const attentionLabels = {
   missing: 'Toewijzingen ontbreken', invalid: 'Ongeldige toewijzing', unavailable: 'Broninformatie ontbreekt',
   failed: 'Overdracht mislukt', unconfirmed: 'Bevestiging uitgebleven',
 };
-const node = (tag, text, className) => {
-  const element = document.createElement(tag);
-  if (text !== undefined) element.textContent = text;
-  if (className) element.className = className;
-  return element;
-};
-
 export function sessionTime(session) {
   const value = session.type === 'submission' ? session.deadline : session.startsAt;
   if (!value || Number.isNaN(Date.parse(value))) return 'Tijdstip onbekend';

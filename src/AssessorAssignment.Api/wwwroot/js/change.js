@@ -1,4 +1,5 @@
-import { failureLabels } from './results.js';
+import { element } from './components.js';
+import { failureLabels, invalidResult, proposalLabels } from './assignment-messages.js';
 import { assignmentDialog, assignmentPerson, restoreAssignmentFocus, sameCandidates, studentLabel } from './assignment-dialog.js';
 
 const labels = {
@@ -33,7 +34,7 @@ export function changeAvailability(rows, kind) {
 function eligibleCandidates(participation, snapshot, kind) {
   if (snapshot?.participationId !== participation.participationId || snapshot.purpose !== kind ||
       !Array.isArray(snapshot.items) || snapshot.totalCount !== snapshot.items.length) {
-    throw new Error('Ongeldige kandidatenlijst.');
+    throw new Error(proposalLabels.invalidCandidates);
   }
   if (snapshot.activeAssignmentId !== participation.activeAssignment.assignmentId || snapshot.currentRevision !== participation.revision) {
     throw new Error('De deelname of huidige toewijzing is gewijzigd. Open de deelnemerslijst of details opnieuw om de actuele gegevens te bekijken.');
@@ -56,9 +57,9 @@ export async function loadChangeCandidates(client, selection, purpose, signal) {
   }
 
   const group = await client.getSessionCandidates(first.sessionId, purpose, { signal });
-  if (!Array.isArray(group?.items) || group.totalCount !== group.items.length) throw new Error('Ongeldige kandidatenlijst.');
+  if (!Array.isArray(group?.items) || group.totalCount !== group.items.length) throw new Error(proposalLabels.invalidCandidates);
   const byId = new Map(group.items.map(snapshot => [snapshot?.participationId, snapshot]));
-  if (byId.size !== group.items.length || byId.has(undefined)) throw new Error('Ongeldige kandidatenlijst.');
+  if (byId.size !== group.items.length || byId.has(undefined)) throw new Error(proposalLabels.invalidCandidates);
 
   // Only the explicit selection participates in the intersection, regardless of response order.
   const lists = selection.map(row => {
@@ -90,10 +91,9 @@ export function openAssignmentChange({ client, context, session, participations,
   });
   dialog.classList.add('change-dialog');
   const add = (tag, text, parent) => {
-    const element = document.createElement(tag);
-    if (text) element.textContent = text;
-    parent.append(element);
-    return element;
+    const child = element(tag, text);
+    parent.append(child);
+    return child;
   };
   const controls = add('fieldset', '', content);
   controls.className = 'change-controls';
@@ -372,7 +372,7 @@ export function openAssignmentChange({ client, context, session, participations,
       const response = await (terminating ? client.terminate(items) : client.replace(items));
       assertCurrent();
       if (!response?.summary || !Array.isArray(response.results) || response.results.length !== items.length) {
-        throw new Error('Ongeldig verwerkingsantwoord.');
+        throw new Error(invalidResult);
       }
       result = response;
     } catch (error) {

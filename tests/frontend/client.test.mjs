@@ -60,11 +60,13 @@ test('example discovery reads the canonical fixture with the HTTP DTO shape', as
   await assert.rejects(client.request('/api/unsupported'), error => error.status === 501);
 });
 
-test('switch clears page data and selections, aborts requests, and rejects late success', async () => {
+test('load returns screens without caching them and rejects late responses after a user switch', async () => {
   const context = createContext('toetsmomenten', 'initial-session');
   context.switchUser(users[0]);
   assert.equal(context.sessionId, 'initial-session');
-  await context.load(async () => ['old data']);
+  const screen = { title: 'old page' };
+  assert.equal(await context.load(async () => screen), screen);
+  assert.equal('data' in context, false);
   context.selections.add('old selection');
   const late = deferred();
   let signal;
@@ -73,12 +75,11 @@ test('switch clears page data and selections, aborts requests, and rejects late 
   assert.equal(signal.aborted, true);
   assert.equal(context.page, 'toetsmomenten');
   assert.equal(context.sessionId, null);
-  assert.equal(context.data, null);
   assert.equal(context.selections.size, 0);
-  await context.load(async () => ['new data']);
+  assert.deepEqual(await context.load(async () => ['new data']), ['new data']);
   late.resolve(['stale data']);
   await assert.rejects(pending, { name: 'AbortError' });
-  assert.deepEqual(context.data, ['new data']);
+  assert.equal(context.user, users[1]);
 });
 
 test('late HTTP success and failure are ignored even when transport ignores abort', async () => {
@@ -102,6 +103,11 @@ test('navigation and caller cancellation also invalidate outstanding requests', 
   context.navigate('beoordelaars');
   late.resolve('old page');
   await assert.rejects(pending, { name: 'AbortError' });
+  const failure = deferred();
+  const failing = context.load(() => failure.promise);
+  context.navigate('dashboard');
+  failure.reject(new Error('old page error'));
+  await assert.rejects(failing, { name: 'AbortError' });
   const controller = new AbortController();
   const client = createClient({ context, adapter: createHttpAdapter({ fetchImpl: async () => {
     controller.abort();

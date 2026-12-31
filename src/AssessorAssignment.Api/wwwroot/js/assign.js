@@ -1,6 +1,6 @@
 import { transferKind, transferLabels } from './assignment-status.js';
 import { failureLabels } from './results.js';
-import { assignmentDialog, assignmentPerson, sameCandidates, studentLabel } from './assignment-dialog.js';
+import { assignmentDialog, assignmentPerson, restoreAssignmentFocus, sameCandidates, studentLabel } from './assignment-dialog.js';
 
 export function resultMessage(result) {
   const row = result.results?.[0];
@@ -38,7 +38,7 @@ export function openAssignment({ client, context, session, participation, onResu
     document.removeEventListener('keydown', blockBusyEscape, true);
     request?.abort();
     closed = true; scope.signal.removeEventListener('abort', close); dialog.remove();
-    if (!busy && !scope.signal.aborted) (trigger?.isConnected ? trigger : document.querySelector('[data-action="assign"]'))?.focus();
+    if (!busy && !scope.signal.aborted) restoreAssignmentFocus(trigger);
   }, { once: true });
   scope.signal.addEventListener('abort', close, { once: true });
   dialog.addEventListener('keydown', event => {
@@ -95,12 +95,10 @@ export function openAssignment({ client, context, session, participation, onResu
     if (busy || closed) return;
     dialog.updateSession(data.session);
     const current = data.items.find(row => row.participationId === participation.participationId);
-    if (current) {
-      displayed = current;
-      fields.querySelector('.assignment-person').replaceWith(assignmentPerson(displayed));
-      labelAssessor();
-    }
-    if (!current?.availableActions.includes('assign') || current.activeAssignment) {
+    displayed = current ?? {};
+    fields.querySelector('.assignment-person').replaceWith(assignmentPerson(displayed));
+    labelAssessor();
+    if (!current?.student || !current.availableActions?.includes('assign') || current.activeAssignment) {
       request?.abort();
       candidates = null;
       select.disabled = confirm.disabled = true;

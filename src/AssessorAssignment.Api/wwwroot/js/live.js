@@ -50,7 +50,7 @@ export function concernsAssessors(change) {
     !change.sessionIds?.length;
 }
 
-export function connectLive({ userId, sessionId, dashboard = () => false, assessors = () => false, view = sessionId,
+export function connectLive({ userId, sessionId, dashboard = () => false, assessors = () => false, details = () => false, view = sessionId,
   registered, disconnected, read, report, delay, presencePage, signalR = globalThis.signalR }) {
   const events = new AbortController();
   const { signal } = events;
@@ -71,35 +71,76 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
   let requested;
   const currentView = target => target && target.view === view() && target.session === sessionId()
     && target.dashboard === dashboard();
-  function request(minInterval = 0) {
+  function resetView() {
+    queue.reset();
+    clearTimeout(readRetry);
+    requested = undefined;
+    failures = 0;
+    failure = '';
+    display();
+  }
+  function request(minInterval = 0, refreshHistory = true, historyOnly = false) {
     if (!currentView(requested)) {
-      queue.reset();
-      clearTimeout(readRetry);
-      failures = 0;
-      requested = { view: view(), session: sessionId(), dashboard: dashboard() };
+      resetView();
+      requested = { view: view(), session: sessionId(), dashboard: dashboard(), refreshHistory: false, roster: false, retry: false };
     }
+    // A transfer hint must not overwrite a queued profile change or reconnect.
+    requested.refreshHistory ||= refreshHistory;
+    requested.roster ||= !historyOnly;
     queue.request(minInterval);
   }
-  const queue = refreshQueue(async () => {
-    const target = requested;
-    if (!currentView(target)) return;
+  function retryRead(target) {
+    if (failures >= 3) return;
+    readRetry = setTimeout(() => {
+      if (target !== requested || !currentView(target)) return;
+      target.retry = true;
+      queue.request();
+    }, backoff(failures++));
+  }
+  // A successful navigation can satisfy the same retry as a live read.
+  // Leave the queue intact for hints that arrived while navigation was pending.
+  function rosterApplied() {
     clearTimeout(readRetry);
-    const current = generation;
-    try { await read(request); }
-    catch (error) {
-      if (current === generation && currentView(target)) throw error;
-      return;
-    }
-    if (current !== generation || !currentView(target)) return;
+    if (requested) requested.retry = false;
     failures = 0;
     failure = '';
     if (connected) warning = '';
     display();
+  }
+  const queue = refreshQueue(async () => {
+    const target = requested;
+    if (!currentView(target) || !(target.roster || target.refreshHistory || target.retry)) return;
+    const current = generation;
+    const options = {
+      refreshHistory: target.refreshHistory || target.retry, historyOnly: !target.roster && !target.retry,
+      // A catch-up started inside this read covers hints already queued for
+      // the same view. Anything arriving after it starts still gets a turn.
+      consumePending() {
+        if (signal.aborted || current !== generation || target !== requested || !currentView(target)) return;
+        target.refreshHistory = target.roster = target.retry = false;
+        queue.reset();
+      },
+    };
+    target.refreshHistory = target.roster = target.retry = false;
+    // History has its own error UI. It cannot satisfy a failed roster read,
+    // consume its back-off timer or clear its warning.
+    if (!options.historyOnly) clearTimeout(readRetry);
+    let applied;
+    try { applied = await read(request, options); }
+    catch (error) {
+      if (current === generation && currentView(target)) throw error;
+      return;
+    }
+    if (options.historyOnly || current !== generation || !currentView(target) || signal.aborted) return;
+    if (applied === false) {
+      // A write in progress or an interrupted read is not a successful retry.
+      if (failures) retryRead(target);
+      return;
+    }
+    rosterApplied();
   }, error => {
     // A reconnected API may precede its sources. Retry transient failures only, never poll.
-    const target = requested;
-    if (failures < 3 && (!error.status || error.status >= 500))
-      readRetry = setTimeout(() => { if (currentView(target)) request(); }, backoff(failures++));
+    if (!error.status || error.status >= 500) retryRead(requested);
     // The assessor page replaces the table with its own accessible error and retry.
     failure = assessors() ? '' : [502, 503, 504].includes(error.status)
       ? 'Brongegevens tijdelijk niet beschikbaar. De getoonde gegevens kunnen verouderd zijn.'
@@ -116,7 +157,14 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     if (!registered?.()) request();
   };
   const changed = change => {
-    if (!signal.aborted && (assessors() ? concernsAssessors(change) : concernsSession(change, sessionId()))) request(dashboard() ? 3000 : 0);
+    if (signal.aborted) return;
+    // Closed sessions have no candidate links. Their histories still show current profile names.
+    if (!(assessors() ? concernsAssessors(change) : concernsSession(change, sessionId()))) {
+      if (details() && (change.kind === 'assessors' || change.assessors === true)) request(0, true, true);
+      return;
+    }
+    const profiles = change.kind === 'roster' || change.assessors === true || !change.sessionIds?.length;
+    request(dashboard() ? 3000 : 0, profiles);
   };
   const connection = signalR && new signalR.HubConnectionBuilder()
     .withUrl('/live/assignments?' + new URLSearchParams({ userId }))
@@ -161,14 +209,19 @@ export function connectLive({ userId, sessionId, dashboard = () => false, assess
     start();
   } else lost();
 
-  return () => {
-    events.abort();
-    clearTimeout(retry);
-    clearTimeout(readRetry);
-    queue.dispose();
-    connection?.off('Ready', ready);
-    connection?.off('Changed', changed);
-    return connection?.stop();
+  return {
+    request,
+    rosterApplied,
+    resetView,
+    dispose() {
+      events.abort();
+      clearTimeout(retry);
+      clearTimeout(readRetry);
+      queue.dispose();
+      connection?.off('Ready', ready);
+      connection?.off('Changed', changed);
+      return connection?.stop();
+    },
   };
 }
 

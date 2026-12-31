@@ -69,6 +69,7 @@ function individualResult(row, command, resultTransfer) {
 }
 
 function rowReason(row) {
+  if (row.errorCode === 'missingSourceData') return failureLabels.missingSourceData + ' Laad de pagina opnieuw.';
   if (!row.student) return 'De deelname is niet beschikbaar.';
   if (row.status === 'unchanged') return 'De bestaande toewijzing is behouden.';
   if (row.status === 'processed') return '';
@@ -168,7 +169,7 @@ export function renderResults({ result, command, context, session, client, onRet
   error.setAttribute('role', 'alert');
   panel.append(error);
 
-  const transfers = transferView({ screen: root, scope, session, client, group: !singleSuccess,
+  const transfers = transferView({ screen: root, scope, session, client, group: !singleSuccess, focusFallback: back,
     attempts: command?.attempts, rows: result.results.filter(row => row.status === 'processed' && row.student) });
   const selection = createRecoverySelection(result);
   let recover, handoff, recoverActions, recoveryHint, busy = false;

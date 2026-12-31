@@ -1,4 +1,4 @@
-import { assignmentDialog, attemptLabel, studentLabel } from './assignment-dialog.js';
+import { assignmentDialog, attemptLabel, restoreAssignmentFocus, studentLabel } from './assignment-dialog.js';
 import { disclosure, lineIcon } from './components.js';
 import { countAssignments, distribute, keepQuantities, proposalTransfers } from './distribute.js';
 import { assignmentItems, assignmentScope, groupCandidates, reconcileProposal, unknownWorkload, openParticipation } from './bulk-proposal.js';
@@ -100,11 +100,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     controller.abort();
     scope.signal.removeEventListener('abort', close);
     dialog.remove();
-    if (!scope.signal.aborted) {
-      const current = trigger?.isConnected ? trigger : trigger?.id ? document.getElementById(trigger.id)
-        : document.querySelector('[data-action="assign"]');
-      current?.focus();
-    }
+    if (!scope.signal.aborted) restoreAssignmentFocus(trigger);
   }, { once: true });
   scope.signal.addEventListener('abort', close, { once: true });
   cancel.onclick = close;
@@ -141,7 +137,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     else if (missing === 1) progress.textContent = `1 van ${count} deelnemers heeft nog geen beoordelaar.`;
     else if (missing) progress.textContent = `${missing} van ${count} deelnemers hebben nog geen beoordelaar.`;
     else progress.textContent = 'Controleer de gegevens van de voorgestelde verdeling.';
-    details.hidden = !selected.size && !reviewRequired;
+    details.hidden = details.inert || (!selected.size && !reviewRequired);
     if (details.hidden) details.open = false;
     reset.hidden = reset.disabled = !manual.size && !quantities.size;
     confirm.disabled = submitted || !ready || !reviewed() || !valid;
@@ -322,6 +318,26 @@ export function openBulkAssignment({ client, context, session, participations, s
   dialog.refreshLive = refresh;
   refresh();
 
+  // An incomplete roster can prevent reloading candidates. Redact the old
+  // summary and distribution immediately, keeping manual choices for recovery.
+  function redactMissingProfiles(items, next) {
+    const current = new Map(items.map(row => [row.participationId, row]));
+    const visible = participations.map(({ participationId }) => current.get(participationId) ?? { participationId });
+    if (visible.every(row => row.student)) return;
+    const previous = fields.firstElementChild;
+    const summary = scopeSummary(visible, scopeKind, next);
+    summary.open = previous.open;
+    if ([previous, controls, details].some(part => part.contains(document.activeElement))) cancel.focus();
+    // A delayed candidate response must not let an old proposal redraw hidden names.
+    controls.disabled = details.inert = true;
+    participations = participations.map((row, i) => visible[i].student ? row : { ...row, student: null });
+    previous.replaceWith(summary);
+    details.open = false;
+    details.hidden = true;
+    participantBody.replaceChildren();
+    choices.clear();
+  }
+
   async function refresh(data) {
     if (submitted || signal.aborted) return;
     request?.abort();
@@ -334,6 +350,7 @@ export function openBulkAssignment({ client, context, session, participations, s
       if (nextSession.sessionId !== session.sessionId || (data && data.totalCount !== data.items.length))
         throw new Error('Ongeldige deelnemerslijst.');
       const next = data ? assignmentScope(nextSession, data.items, scope.user) : snapshot;
+      if (data) redactMissingProfiles(data.items, next);
       if (!next.complete) throw new Error(unknownWorkload);
       const open = new Map(next.remaining.map(row => [row.participationId, row]));
       const rows = original.map(id => open.get(id)).filter(row => row &&
@@ -383,6 +400,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     renderAssessors();
     showProposal(state.proposal);
     if (details.open) renderParticipants();
+    else participantBody.replaceChildren();
     const counter = counters.get(focusedAssessor);
     const target = choices.get(focusedChoice) ?? (counter && (
       focused.classList.contains('bulk-increase') ? counter.plus :

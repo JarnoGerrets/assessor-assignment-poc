@@ -2,13 +2,12 @@ export function cancelled() {
   return new DOMException('De pagina- of gebruikerscontext is gewijzigd.', 'AbortError');
 }
 
-/** One lifetime for page data, selections and requests; invalidated on every transition. */
+/** Page scope for selections and requests. Rendered screens belong to their host. */
 export function createContext(page = 'dashboard', sessionId = null) {
   let user = null;
   let sessionFilters = { q: '', readiness: '' };
   let controller = new AbortController();
   let version = 0;
-  let data = null;
   const selections = new Set();
   const listeners = new Set();
 
@@ -18,7 +17,6 @@ export function createContext(page = 'dashboard', sessionId = null) {
     version++;
     user = nextUser;
     page = nextPage;
-    data = null;
     selections.clear();
     for (const listener of listeners) listener();
   }
@@ -26,7 +24,6 @@ export function createContext(page = 'dashboard', sessionId = null) {
   return {
     get user() { return user; },
     get page() { return page; },
-    get data() { return data; },
     get sessionId() { return sessionId; },
     get sessionFilters() { return sessionFilters; },
     selections,
@@ -56,7 +53,6 @@ export function createContext(page = 'dashboard', sessionId = null) {
       try {
         const result = await loader(scope);
         scope.assertCurrent();
-        data = result;
         return result;
       } catch (error) {
         // Even a transport that ignores abort cannot surface old successes/errors.

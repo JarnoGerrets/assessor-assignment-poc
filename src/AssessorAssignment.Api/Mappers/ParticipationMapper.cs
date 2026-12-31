@@ -121,7 +121,9 @@ public static class ParticipationMapper
             actions.Add("correct");
         }
 
-        actions.Add("terminate");
+        if (participation.StudentNumber is not null &&
+            Enum.IsDefined(participation.EnrollmentStatus) && Enum.IsDefined(status))
+            actions.Add("terminate");
 
         return actions;
     }

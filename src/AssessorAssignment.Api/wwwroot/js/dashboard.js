@@ -1,6 +1,6 @@
 import { assignmentProgress } from './assignment-status.js';
 import { errorState, lineIcon, participantsIconPath } from './components.js';
-import { preserveView } from './live.js';
+import { preserveView, refreshQueue } from './live.js';
 import { demoDateLabel } from './demo-date.js';
 
 const cards = [
@@ -100,14 +100,17 @@ function render(context, data, examples, retry) {
   return fragment;
 }
 
-export async function loadDashboard({ client, context, signal }) {
+export async function loadDashboard({ client, context, signal, requestRefresh }) {
   const root = node('div', 'dashboard');
   const examples = client.mode === 'examples';
-  let timer, pending;
+  let timer;
   signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
-  const retry = () => update().catch(() => {}); // Failure is already rendered with a retry button.
+  // Retry and expiry enter the same queue as Changed, reconnect and tab return.
+  // A hint during any of those reads must invalidate its snapshot exactly once.
+  const retry = () => { if (!signal.aborted) requestRefresh(); };
 
   async function refresh() {
+    if (signal.aborted) return;
     clearTimeout(timer);
     const started = Date.now();
     try {
@@ -122,7 +125,7 @@ export async function loadDashboard({ client, context, signal }) {
         function schedule() {
           timer = setTimeout(() => {
             if (Date.now() < expires) schedule();
-            else if (!document.hidden) retry();
+            else retry();
           }, Math.min(expires - Date.now(), 2147483647));
         }
         schedule();
@@ -136,10 +139,18 @@ export async function loadDashboard({ client, context, signal }) {
       throw error;
     }
   }
-  function update() {
-    return pending ??= refresh().finally(() => { pending = null; });
+  if (requestRefresh) {
+    root.refreshLive = refresh;
+  } else {
+    // Example and injected adapters run without a live connection.
+    const queue = refreshQueue(refresh, () => {}, 0);
+    requestRefresh = () => queue.request();
+    root.refreshLive = requestRefresh;
+    signal.addEventListener('abort', () => queue.dispose(), { once: true });
+    if (!examples) document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) retry();
+    }, { signal });
   }
-  root.refreshLive = update;
-  await retry();
+  await refresh().catch(() => {}); // Failure is already rendered with a retry button.
   return root;
 }

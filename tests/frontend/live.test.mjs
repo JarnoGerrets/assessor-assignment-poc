@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
+import { parseRoute } from '../../src/AssessorAssignment.Api/wwwroot/js/app.js';
 import { connectLive, refreshQueue, concernsSession } from '../../src/AssessorAssignment.Api/wwwroot/js/live.js';
 import { reconcileSelection } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
 
@@ -28,6 +29,94 @@ test('session scope ignores other moments but accepts overview and identifier-fr
   assert.ok(concernsSession({ sessionIds: ['other', 'current'] }, 'current'));
   assert.ok(concernsSession({ sessionIds: ['other'] }, null));
   assert.ok(concernsSession({ sessionIds: [] }, 'current'));
+});
+
+test('session routes normalize only the UUID and keep exact transfer filters and route fallbacks', () => {
+  const sessionId = '8d727e93-6e53-5f3a-b3c8-d17fab40a6b6';
+  const route = id => '#toetsmomenten/' + id;
+  for (const id of [sessionId, sessionId.toUpperCase(), sessionId.replace('d', 'D')]) {
+    const plain = parseRoute(route(id));
+    assert.deepEqual(plain, { page: 'toetsmomenten', sessionId, transferIssues: false });
+    const filtered = parseRoute(route(id) + '/overdrachtsproblemen');
+    assert.deepEqual(filtered, { ...plain, transferIssues: true });
+    assert.ok(concernsSession({ kind: 'roster', sessionIds: [sessionId] }, filtered.sessionId));
+    assert.deepEqual(parseRoute(route(id) + '/OVERDRACHTSPROBLEMEN'), plain);
+    assert.deepEqual(parseRoute(route(id) + '/overdrachtsproblemen/more'), plain);
+  }
+  for (const id of ['', 'invalid', sessionId + 'a', 'g' + sessionId.slice(1)]) {
+    assert.deepEqual(parseRoute(route(id) + '/overdrachtsproblemen'),
+      { page: 'toetsmomenten', sessionId: null, transferIssues: false });
+  }
+  assert.deepEqual(parseRoute('#unknown/' + sessionId), { page: 'dashboard', sessionId: null, transferIssues: false });
+});
+
+test('a queued profile refresh survives transfer hints, and reconnect catches up once', async () => {
+  const handlers = new Map();
+  class HubConnectionBuilder {
+    withUrl() { return this; }
+    withAutomaticReconnect() { return this; }
+    configureLogging() { return this; }
+    build() { return this; }
+    on(name, handler) { handlers.set(name, handler); }
+    off(name) { handlers.delete(name); }
+    onreconnecting() {}
+    onclose() {}
+    stop() {}
+  }
+  let next, historyOnly;
+  const { dispose } = connectLive({
+    userId: 'demo', sessionId: () => 'current', details: () => true, delay: 0, report() {},
+    signalR: { HubConnectionBuilder, LogLevel: {} },
+    read: (_, options) => { historyOnly = options.historyOnly; next(options.refreshHistory); },
+  });
+  const hint = change => handlers.get('Changed')({ sessionIds: ['current'], ...change });
+  const transfer = () => hint({ kind: 'source' });
+  function read(...events) {
+    return new Promise(resolve => {
+      next = resolve;
+      for (const send of events) send();
+    });
+  }
+  try {
+    assert.equal(await read(transfer), false);
+    assert.equal(await read(() => hint({ kind: 'roster', assessors: true }), transfer), true);
+    assert.equal(await read(() => hint({ kind: 'assignment', assessors: true })), true);
+    assert.equal(await read(() => hint({ kind: 'assessors', sessionIds: [] }), transfer), true);
+    assert.equal(historyOnly, false);
+    assert.equal(await read(() => hint({ kind: 'roster', sessionIds: ['other'], assessors: true })), true);
+    assert.equal(historyOnly, true);
+    assert.equal(await read(transfer), false);
+    assert.equal(await read(() => handlers.get('Ready')(true)), true);
+  } finally { dispose(); }
+});
+
+test('successful navigation consumes a queued retry without suppressing a real change', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  for (const hint of [false, true]) {
+    const reads = [];
+    const live = connectLive({
+      userId: 'demo', sessionId: () => 'session', signalR: null, report() {},
+      async read(_, options) {
+        reads.push([options.historyOnly, options.refreshHistory]);
+        if (reads.length === 1) throw Object.assign(new Error('Unavailable'), { status: 503 });
+      },
+    });
+    try {
+      live.request();
+      t.mock.timers.tick(160);
+      await flush();
+      // The retry has fired, but the queue is still collecting live changes.
+      t.mock.timers.tick(1000);
+      t.mock.timers.tick(110);
+      assert.equal(reads.length, 1);
+      live.rosterApplied();
+      if (hint) live.request(0, false);
+      t.mock.timers.tick(50);
+      await flush();
+      assert.deepEqual(reads, hint ? [[false, true], [false, false]] : [[false, true]]);
+    } finally { live.dispose(); }
+  }
 });
 
 test('a burst during delayed HTTP runs exactly one trailing read and never overlaps', async () => {
@@ -81,7 +170,7 @@ test('Ready after group registration repairs the initial gap and only successful
     start() { this.state = 'Connected'; }
     stop() { stopped = true; handlers.get('close')(); }
   }
-  const dispose = connectLive({ userId: 'demo', sessionId: () => 'x',
+  const { dispose } = connectLive({ userId: 'demo', sessionId: () => 'x',
     signalR: { HubConnectionBuilder, LogLevel: {} }, report: message => messages.push(message),
     read: async () => { if (++reads === 2) throw { status: 503 }; } });
   const ready = handlers.get('Ready'), changed = handlers.get('Changed');
@@ -110,7 +199,7 @@ test('Ready after group registration repairs the initial gap and only successful
 test('a queued hint cannot refresh a different session and returning to a hidden tab reads once', async () => {
   let session = 'one', reads = 0;
   let disconnected = false;
-  const dispose = connectLive({ userId: 'demo', sessionId: () => session, signalR: null,
+  const { dispose } = connectLive({ userId: 'demo', sessionId: () => session, signalR: null,
     disconnected: () => { disconnected = true; },
     delay: () => 10, read: async () => { reads++; }, report() {} });
   assert.ok(disconnected, 'HTTP can start immediately when live registration is unavailable');

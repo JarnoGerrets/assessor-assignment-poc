@@ -1,5 +1,5 @@
 import { connectLive } from './live.js';
-import { loadMoments, participantRoute } from './moments.js';
+import { loadMoments } from './moments.js';
 import { loadDashboard } from './dashboard.js';
 import { loadParticipants } from './participants.js';
 import { loadAssessors } from './assessors.js';
@@ -14,11 +14,23 @@ const pages = {
   beoordelaars: { title: 'Beoordelaars', path: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3z"/>' },
 };
 
+export function parseRoute(hash) {
+  const [page, id, filter, extra] = hash.slice(1).split('/');
+  const sessionId = page === 'toetsmomenten' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id || '')
+    ? id.toLowerCase() : null;
+  return {
+    page: Object.hasOwn(pages, page) ? page : 'dashboard',
+    sessionId,
+    transferIssues: !!sessionId && filter === 'overdrachtsproblemen' && extra === undefined,
+  };
+}
+
 async function shellPage(scope) {
   if (scope.page === 'dashboard') return loadDashboard(scope);
   if (scope.page === 'toetsmomenten') {
-    const id = scope.context.sessionId;
-    return id ? loadParticipants({ ...scope, initialFilters: { transferIssues: location.hash === participantRoute(id, true) } }) : loadMoments(scope);
+    if (!scope.context.sessionId) return loadMoments(scope);
+    const { transferIssues } = parseRoute(location.hash);
+    return loadParticipants({ ...scope, initialFilters: { transferIssues } });
   }
   return loadAssessors(scope);
 }
@@ -27,9 +39,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
   const route = () => {
     // Replace the bookmark in place, without dispatching another hashchange.
     if (location.hash === '#toewijzingen') history.replaceState(history.state, '', '#toetsmomenten');
-    const [page, id] = location.hash.slice(1).split('/');
-    return { page: Object.hasOwn(pages, page) ? page : 'dashboard',
-      sessionId: page === 'toetsmomenten' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id || '') ? id : null };
+    return parseRoute(location.hash);
   };
   const initial = route();
   const context = createContext(initial.page, initial.sessionId);
@@ -41,29 +51,33 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
   const selector = document.querySelector('#user');
   const announce = document.querySelector('#announce');
   const notice = document.querySelector('#live-warning');
-  let stopLive, currentUser, loading;
+  let live, currentUser, loading;
   const unsubscribe = context.subscribe(() => {
     const newConnection = context.user && client.mode === 'http' && !adapter && currentUser !== context.user;
     // On direct entry, read once after joining the domain. HTTP still works if SignalR is offline.
     let release;
     const registration = newConnection ? new Promise(resolve => {
+      const { signal } = context.capture();
       release = () => {
         clearTimeout(timeout);
+        signal.removeEventListener('abort', release);
         release = null;
         resolve();
       };
       const timeout = setTimeout(release, 800);
-      context.capture().signal.addEventListener('abort', release, { once: true });
+      signal.addEventListener('abort', release, { once: true });
     }) : null;
+    if (!newConnection) live?.resetView();
     loading = refresh(registration);
     if (!newConnection) return;
     currentUser = context.user;
-    stopLive?.();
+    live?.dispose();
     notice.hidden = true;
     notice.textContent = '';
-    stopLive = connectLive({
+    live = connectLive({
       userId: currentUser.userId,
       assessors: () => context.page === 'beoordelaars',
+      details: () => page.lastElementChild?.matches('.participation-details, [data-opening-details]'),
       // Start HTTP immediately on connection failure. Ready will catch up after recovery.
       disconnected: () => release?.(),
       registered() {
@@ -73,24 +87,32 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       },
       sessionId: () => context.sessionId,
       dashboard: () => context.page === 'dashboard',
-      delay: () => page.lastElementChild?.liveDelay ?? 160,
+      delay: () => page.lastElementChild?.returningToParticipants ? 160 : page.lastElementChild?.liveDelay ?? 160,
       // Large result sets also have a screen lifetime within the same session route.
-      view: () => page.lastElementChild?.liveDelay ? page.lastElementChild : context.capture().signal,
+      view: () => {
+        const screen = page.lastElementChild;
+        return screen?.liveDelay && !screen.returningToParticipants ? (screen.liveToken ??= Symbol()) : context.capture().signal;
+      },
       presencePage: page,
       report(message) {
         notice.textContent = message;
         notice.hidden = !message;
       },
-      async read(retry) {
+      async read(retry, options) {
         const scope = context.capture();
         await loading;
         scope.assertCurrent();
         const screen = page.lastElementChild;
         const dialog = document.querySelector('dialog[open]');
-        if (dialog?.dataset.submitted) return;
+        if (dialog?.dataset.submitted) return false;
+        if (options.historyOnly && screen?.refreshHistory) {
+          screen.refreshHistory();
+          return;
+        }
+        if (options.historyOnly && !screen?.hasAttribute('data-opening-details')) return;
         if (screen?.refreshLive) {
           if (context.page === 'beoordelaars') await screen.refreshLive(retry);
-          else await screen.refreshLive();
+          else return screen.refreshLive(options);
         } else if (dialog?.refreshLive) {
           // Recovery from S08. Never rewrite historical row results.
           const pending = client.getParticipations(context.sessionId);
@@ -138,6 +160,7 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
     initialFailure = null;
     const renderScope = context.capture();
     closeDialogs();
+    page.lastElementChild?.dispose?.();
     announce.textContent = '';
     page.replaceChildren(...frame());
     if (!context.user) return;
@@ -148,7 +171,9 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
         await registration;
         renderScope.assertCurrent();
       }
-      const content = await context.load(scope => loadPage({ ...scope, client, context, rosterDetails: !adapter && client.mode === 'http', exampleTools: parameters.get('tools') === 's08' }));
+      const content = await context.load(scope => loadPage({ ...scope, client, context, requestRefresh: live?.request,
+        rosterApplied: live?.rosterApplied,
+        rosterDetails: !adapter && client.mode === 'http', exampleTools: parameters.get('tools') === 's08' }));
       if (disposed) return;
       renderScope.assertCurrent();
       page.replaceChildren(...frame(), content);
@@ -254,12 +279,14 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
       disposed = true;
       discoveryVersion++;
       unsubscribe();
-      stopLive?.();
+      live?.dispose();
       closeDialogs();
+      page.lastElementChild?.dispose?.();
+      page.replaceChildren();
       selector.removeEventListener('change', onUserChange);
       page.removeEventListener('click', rememberMoment);
       window.removeEventListener('hashchange', onHashChange);
-      context.navigate(context.page); // Abort requests and release page data.
+      context.navigate(context.page); // Abort outstanding requests.
     },
   };
 }

@@ -1,5 +1,6 @@
 ﻿using AssessorAssignment.Api.Responses;
 using AssessorAssignment.Contracts.Common;
+using AssessorAssignment.Contracts.Enums;
 using AssessorAssignment.Contracts.Outgoing;
 using AssessorAssignment.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,53 @@ public sealed partial class AssignmentTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         return Assert.IsType<CommandResult>(await response.Content.ReadFromJsonAsync<CommandResult>());
+    }
+
+    [Fact]
+    public async Task Terminate_MissingStudentBlocksRosterAndDetailsAndIsRecheckedBeforeWriting()
+    {
+        var original = await CreateActiveAssignmentAsync();
+        var source = _api.Sources;
+        var student = Assert.Single(source.Students);
+        Assert.Contains("terminate", (await GetManagementDetailsAsync()).Participation.AvailableActions);
+
+        source.Students.Clear();
+        var rejection = Assert.Single((await TerminateAssignmentAsync(original)).Results);
+        Assert.Equal("missingSourceData", rejection.ErrorCode);
+        Assert.Null(rejection.Student);
+        await AssertOriginalAssignmentUnchangedAsync(original);
+
+        var roster = await _client.GetFromJsonAsync<ParticipationsResponse>(Roster);
+        var row = Assert.Single(roster!.Items);
+        var detail = (await GetManagementDetailsAsync()).Participation;
+        foreach (var item in new[] { row, detail })
+        {
+            Assert.Null(item.Student);
+            Assert.Equal(original, item.ActiveAssignment?.AssignmentId);
+            Assert.DoesNotContain("terminate", item.AvailableActions);
+        }
+
+        source.Students.Add(student);
+        Assert.Contains("terminate", (await GetManagementDetailsAsync()).Participation.AvailableActions);
+        var result = Assert.Single((await TerminateAssignmentAsync(original)).Results);
+        Assert.Equal("processed", result.Status);
+        Assert.Equal(2, result.CurrentRevision);
+    }
+
+    [Theory]
+    [InlineData(EnrollmentStatus.Withdrawn, AssessmentSessionStatus.Scheduled)]
+    [InlineData(EnrollmentStatus.Enrolled, AssessmentSessionStatus.Completed)]
+    [InlineData(EnrollmentStatus.Enrolled, AssessmentSessionStatus.Cancelled)]
+    public async Task Terminate_WithStudentPreservesExistingExceptions(EnrollmentStatus enrollment,
+        AssessmentSessionStatus session)
+    {
+        var original = await CreateActiveAssignmentAsync();
+        _api.Sources.Participations.Single().Status = enrollment;
+        _api.Sources.AssessmentSessions.Single().Status = session;
+        var row = (await GetManagementDetailsAsync()).Participation;
+        Assert.Equal(["terminate"], row.AvailableActions);
+        Assert.Equal("revisionConflict", Assert.Single((await TerminateAssignmentAsync(original, expectedRevision: 0)).Results).ErrorCode);
+        Assert.Equal("processed", Assert.Single((await TerminateAssignmentAsync(original)).Results).Status);
     }
 
     [Fact]

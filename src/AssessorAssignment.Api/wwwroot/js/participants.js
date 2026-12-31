@@ -20,7 +20,8 @@ const node = (tag, text, className) => {
   return result;
 };
 const isEnrolled = row => row.enrollmentStatus === 'enrolled';
-const selectable = row => !!row && (isEnrolled(row) || !changeAvailability([row], 'terminate'));
+// A temporarily missing profile must not silently drop a selected active relationship.
+const selectable = row => !!row && (isEnrolled(row) || !!row.activeAssignment?.assignmentId);
 const rowControls = '.participant-action-cell, a, button, input, label, select, textarea, summary, [contenteditable], [tabindex], [role="button"], [role="link"], [role="checkbox"]';
 
 /** Shared selection boundary: IDs always refer to participations, including separate attempts. */
@@ -94,14 +95,19 @@ export function reconcileSelection(previous, current, selected) {
     if (!selectable(after) || (before && isEnrolled(before) && !isEnrolled(after)) ||
         (before && !before.activeAssignment && after.activeAssignment)) {
       selected.delete(id);
-      removed.push(before?.student?.displayName || 'Deelnemer');
+      removed.push(id);
     }
   }
   return removed;
 }
 
-export async function loadParticipants({ client, context, signal, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
-  let filters = initialFilters;
+export async function loadParticipants({ client, context, signal, requestRefresh, rosterApplied, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
+  // One owner for this route, including the return from details and results.
+  // Only session facts and filter values cross roster renders.
+  let currentScreen;
+  let navigation = 0;
+  let returning;
+  const state = { filters: initialFilters };
   const sessionId = context.sessionId;
   const scope = { ...context.capture(), client, context, onResult: async (result, message, command, participationId) => {
     scope.assertCurrent();
@@ -119,7 +125,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
             event.currentTarget.disabled = true;
             refresh();
           });
-          container.replaceWith(destination); container = destination;
+          replace(destination);
         }
         if (!destination) return;
         destination.prepend(notice);
@@ -129,7 +135,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       };
       return refresh();
     }
-    const screen = renderResults({ result, command, context, session, onReturn: returnToOrigin,
+    const screen = renderResults({ result, command, context, session: state.session, onReturn: returnToOrigin,
       // The read-only contract gallery is independent of the adapter's current assignments.
       client: !command && client.mode === 'examples' ? null : client,
       returnLabel: participationId ? 'Terug naar deelname' : undefined,
@@ -171,19 +177,89 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       } });
     return show(screen);
   } };
-  function show(screen, focus = screen) {
+  function replace(screen, refresh = false) {
     scope.assertCurrent();
-    container.dispose?.();
-    container.replaceWith(screen);
-    container = screen;
+    // A live update to the same details may finish while the user is returning.
+    if (!refresh) navigation++;
+    currentScreen?.dispose?.();
+    currentScreen?.replaceWith(screen);
+    currentScreen = screen;
+  }
+  function replaceDetails(previous, replacement) {
+    if (returning?.screen === previous) {
+      returning.invalidated = true;
+      replacement.dispose?.();
+      return false;
+    }
+    if (scope.signal.aborted || currentScreen !== previous || !previous.isConnected) {
+      replacement.dispose?.();
+      return false;
+    }
+    replace(replacement, true);
+    return true;
+  }
+  function show(screen, focus = screen) {
+    replace(screen);
     screen.tabIndex = -1;
     focus.tabIndex = -1;
     focus.focus();
     return screen;
   }
   async function returnToParticipants(ids, focusId, pendingCommand) {
-    const fresh = await loadParticipants({ client, context, signal, rosterDetails, exampleTools, initialFilters: filters, initialSelection: ids, interrupted: pendingCommand });
-    show(fresh);
+    const screen = currentScreen;
+    const refresh = screen.refreshLive;
+    const pending = returning = { screen, invalidated: false };
+    // Keep the originating details/result screen and its error target until
+    // navigation succeeds. Hints during the read belong to the incoming list.
+    screen.returningToParticipants = true;
+    const reading = readParticipants(ids, focusId, pendingCommand, pending);
+    screen.refreshLive = options => {
+      pending.invalidated = true;
+      pending.consumePending = options?.consumePending;
+      // A retry is satisfied only when the replacement roster actually arrives.
+      return reading.then(Boolean, () => false);
+    };
+    try { return await reading; }
+    finally {
+      if (returning === pending) returning = null;
+      delete screen.returningToParticipants;
+      screen.refreshLive = refresh;
+      // The S08 initial transfer check may have fallen inside a failed return.
+      const resumeResults = currentScreen === screen && refresh && screen.matches('.processing-results');
+      if ((pending.invalidated || resumeResults) && !scope.signal.aborted) requestRefresh?.();
+    }
+  }
+  async function readParticipants(ids, focusId, pendingCommand, pending) {
+    const request = navigation;
+    let response = await client.getParticipations(sessionId, {}, { signal });
+    scope.assertCurrent();
+    if (request !== navigation) return;
+    validate(response);
+    // At most one catch-up before navigating. The live queue handles later changes.
+    if (pending?.invalidated) {
+      pending.consumePending?.();
+      pending.invalidated = false;
+      let current;
+      try {
+        current = await client.getParticipations(sessionId, {}, { signal });
+        scope.assertCurrent();
+        if (request !== navigation) return;
+        validate(current);
+      } catch (error) {
+        // The original screen still needs the hint consumed by this failed read.
+        pending.invalidated = true;
+        throw error;
+      }
+      const selection = new Set(ids ?? context.selections);
+      if (selection.size) reconcileSelection(response.items, current.items, selection);
+      ids = selection;
+      response = current;
+    }
+    const fresh = renderParticipants({ scope, state, response, sessionId, exampleTools, validate, showDetails,
+      initialSelection: ids, interrupted: pendingCommand });
+    if (currentScreen) show(fresh);
+    else replace(fresh);
+    if (pending) rosterApplied?.();
     if (focusId) {
       const row = [...fresh.querySelectorAll('tbody tr')].find(row => row.dataset.participationId === focusId);
       (row?.querySelector('button') ?? fresh.querySelector('#participant-issues')).focus();
@@ -196,30 +272,38 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     let invalidated = false;
     pending.refreshLive = () => { invalidated = true; };
     window.scrollTo(0, 0);
+    let screen;
     try {
-      const screen = await loadDetails({ client, context, sessionId, participationId, rosterDetails,
-        onReplace: next => { container = next; },
+      screen = await loadDetails({ client, context, sessionId, participationId, rosterDetails,
+        onReplace: replaceDetails,
         onBack: () => returnToParticipants(undefined, participationId),
         onRetry: () => showDetails(participationId),
         onResult: (result, message, command) => scope.onResult(result, message, command, participationId),
       });
+      if (scope.signal.aborted || currentScreen !== pending) {
+        screen.dispose?.();
+        return;
+      }
       show(screen, screen.querySelector('#participation-title'));
       if (invalidated) await screen.refreshLive?.();
-      return container;
+      return currentScreen;
     } catch (error) {
-      if (scope.signal.aborted) return;
+      if (scope.signal.aborted || currentScreen !== (screen ?? pending)) return;
       return show(errorState(error, () => showDetails(participationId)));
     }
   }
-  const response = await client.getParticipations(sessionId, {}, { signal });
-  scope.assertCurrent();
   function validate({ session, items, totalCount }) {
     if (session?.sessionId !== sessionId || (rosterDetails && session.domain?.domainId !== scope.user.domain.domainId) ||
         !Array.isArray(items) || totalCount !== items.length ||
         new Set(items.map(row => row.participationId?.toLowerCase())).size !== items.length ||
         items.some(row => !row.participationId || row.sessionId !== sessionId)) throw new Error('De deelnemerslijst heeft een ongeldig formaat.');
   }
-  validate(response);
+  return readParticipants(initialSelection, undefined, interrupted);
+}
+
+function renderParticipants({ scope, state, response, sessionId, exampleTools, validate, showDetails, initialSelection, interrupted }) {
+  const { client, context } = scope;
+  const initialFilters = state.filters;
   let { session, items, demoReferenceDate } = response;
   let snapshot = assignmentScope(session, items, scope.user);
   function openBulk(participations, trigger, intended, scopeKind, recoveryRevisions) {
@@ -258,7 +342,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     }
     return panel;
   }
-  let container = node('section', undefined, 'participants');
+  const container = node('section', undefined, 'participants');
   container.append(backButton('Terug naar toetsmomenten', '#toetsmomenten'), summary());
   if (interrupted) container.append(interruptedPanel());
 
@@ -267,6 +351,18 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   const notice = node('p', '', 'notice warning');
   notice.setAttribute('role', 'status');
   notice.hidden = true;
+  let removedIds = [];
+  function selectionNotice(ids) {
+    removedIds = ids;
+    notice.hidden = !ids.length;
+    if (notice.hidden) { notice.textContent = ''; return; }
+    const subject = ids.length === 1
+      ? (items.find(row => row.participationId === ids[0])?.student?.displayName || 'Een deelnemer') + ' is'
+      : ids.length + ' deelnemers zijn';
+    const message = subject +
+      ' uit de selectie gehaald vanwege een gewijzigde inschrijving of toewijzing. Controleer de resterende selectie.';
+    if (notice.textContent !== message) notice.textContent = message;
+  }
   container.append(notice);
   if (initialSelection) for (const id of initialSelection) selection.toggle(id, true);
   const form = node('form', undefined, 'session-filters'); form.setAttribute('aria-label', 'Deelnemers zoeken en filteren');
@@ -294,7 +390,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   const toolbar = node('div', undefined, 'participant-toolbar');
   const count = node('p'); count.setAttribute('role', 'status');
   const clear = node('button', 'Selectie wissen', 'clear-selection'); clear.type = 'button';
-  clear.onclick = () => { scope.assertCurrent(); notice.hidden = true; selection.clear(); render(); search.focus(); };
+  clear.onclick = () => { scope.assertCurrent(); selectionNotice([]); selection.clear(); render(); search.focus(); };
   const buttons = node('div', undefined, 'participant-actions');
   buttons.setAttribute('role', 'group'); buttons.setAttribute('aria-label', 'Acties voor geselecteerde deelnemers');
   const explanation = node('p', '', 'hint participant-action-hint'); explanation.id = 'participant-action-hint';
@@ -306,8 +402,9 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
   search.value = initialFilters.q || ''; status.value = initialFilters.assignmentFilter || '';
   function render() {
     scope.assertCurrent();
-    filters = { q: search.value, assignmentFilter: status.value, assessorId: assessor.value, transferIssues: issues.checked };
-    const rows = filterParticipations(items, filters);
+    state.session = session;
+    state.filters = { q: search.value, assignmentFilter: status.value, assessorId: assessor.value, transferIssues: issues.checked };
+    const rows = filterParticipations(items, state.filters);
     const hidden = selection.hidden(rows);
     const selectedCount = selection.selected.size;
     count.textContent = selectedCount ? `${selectedCount} geselecteerd${hidden ? ` · ${hidden} buiten het huidige filter` : ''}`
@@ -364,7 +461,7 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     const eligible = rows.filter(isEnrolled);
     const checked = eligible.filter(row => selection.selected.has(row.participationId)).length;
     all.disabled = !eligible.length; all.checked = !!eligible.length && checked === eligible.length; all.indeterminate = checked > 0 && checked < eligible.length;
-    all.onchange = () => { scope.assertCurrent(); selection.visible(rows, all.checked); render(); document.querySelector('#participant-select-all')?.focus(); };
+    all.onchange = () => { scope.assertCurrent(); selectionNotice([]); selection.visible(rows, all.checked); render(); document.querySelector('#participant-select-all')?.focus(); };
     const selectHead = node('th'); selectHead.scope = 'col'; selectHead.append(all); headers.append(selectHead);
     for (const label of ['Studentnummer', 'Naam', 'Poging', 'Huidige beoordelaar', 'Inschrijving', 'Toewijzing', 'Geldigheid', 'Actie']) { const th = node('th', label); th.scope = 'col'; headers.append(th); }
     head.append(headers); const body = node('tbody');
@@ -379,8 +476,8 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
       const identity = row.student ? studentLabel(row.student, row.isResit) : 'deelnemer met ontbrekende brongegevens';
       checkbox.setAttribute('aria-label', `Selecteer ${identity}`);
       function updateSelection(isSelected) {
-        notice.hidden = true;
         scope.assertCurrent();
+        selectionNotice([]);
         selection.toggle(participationId, isSelected);
         const scrollLeft = scroll.scrollLeft;
         render();
@@ -395,6 +492,9 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
         };
       }
       const name = node('div', row.student?.displayName ?? 'Brongegevens ontbreken');
+      if (!row.student && row.activeAssignment) {
+        name.append(node('small', 'Beëindigen niet mogelijk zonder studentprofiel.', 'participant-transfer'));
+      }
       const problem = transferProblem(row);
       if (problem) {
         const label = transferStatus(problem);
@@ -429,8 +529,11 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     applyIssueFilter(); search.focus();
   };
   const roster = container;
+  const lifetime = new AbortController();
+  roster.dispose = () => lifetime.abort();
   roster.refreshLive = async () => {
-    const pending = client.getParticipations(sessionId);
+    if (lifetime.signal.aborted) return;
+    const pending = client.getParticipations(sessionId, {}, { signal: lifetime.signal });
     document.querySelector('dialog[open]')?.awaitRoster?.(pending);
     const data = await pending;
     scope.assertCurrent();
@@ -447,12 +550,9 @@ export async function loadParticipants({ client, context, signal, rosterDetails 
     }
     preserveView(roster, () => {
       const removed = reconcileSelection(items, data.items, context.selections);
-      if (removed.length) {
-        notice.textContent = (removed.length === 1 ? removed[0] + ' is' : removed.length + ' deelnemers zijn') +
-          ' uit de selectie gehaald vanwege een gewijzigde inschrijving of toewijzing. Controleer de resterende selectie.';
-        notice.hidden = false;
-      }
       ({ session, items, demoReferenceDate } = data);
+      // The previous notice may still be visible when a profile is withdrawn.
+      selectionNotice(removed.length ? removed : removedIds);
       selection = createParticipantSelection(items, context.selections);
       snapshot = assignmentScope(session, items, scope.user);
       roster.querySelector('.participant-meta').replaceWith(summary());

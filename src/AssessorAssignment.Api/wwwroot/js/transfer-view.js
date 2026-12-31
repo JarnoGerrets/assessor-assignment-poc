@@ -13,7 +13,7 @@ function button(text, action) {
 }
 
 // Each screen owns its selection and requests, including transitions within one hash route.
-export function transferView({ screen, rows, session, client, scope, group, onRoster, attempts }) {
+export function transferView({ screen, rows, session, client, scope, group, onRoster, attempts, focusFallback }) {
   const identity = item => studentLabel(item.student, attempts?.get(item.participationId));
   const entries = new Map(rows.map(row => [row, trackTransfer(row)]));
   const items = [...entries.values()];
@@ -21,18 +21,22 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
   const signal = AbortSignal.any([scope.signal, controller.signal]);
   screen.dispose = () => controller.abort();
   let reading, initialRead, busy = false, review, summaryKey;
+  let historyRequested = false;
   const panel = element('div', null, 'transfer-panel');
   const summary = element('div', null, 'transfer-summary');
   summary.setAttribute('role', 'status');
   const tools = element('div', null, 'transfer-tools');
   const notice = element('span', null, 'transfer-notice');
   notice.setAttribute('role', 'status');
+  notice.tabIndex = -1;
   const select = button('Alle herstelbare selecteren', () => selectAll(true));
   const clear = button('Selectie wissen', () => selectAll(false));
   const count = element('span');
   count.setAttribute('aria-live', 'polite');
   const retry = button('Opnieuw aanbieden', confirmRetry);
   const check = button('Status controleren', () => refresh().catch(showFailure));
+  retry.dataset.action = 'retryTransfer';
+  check.dataset.action = 'checkTransfer';
   if (group) tools.append(select, clear, count);
   tools.append(retry);
   if (group && items.length) panel.append(summary);
@@ -62,6 +66,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
 
   function draw(item) {
     const { kind, current, outcome, allowed } = item;
+    if (item.checkbox) item.checkbox.setAttribute('aria-label', 'Selecteer overdracht van ' + identity(item));
     const key = [kind, current?.lastUpdatedAt, allowed, outcome, busy].join('|');
     if (!item.cell || item.key === key) return;
     item.key = key;
@@ -93,6 +98,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
 
   const selection = () => items.filter(item => item.allowed && (!group || item.selected));
   function update() {
+    const active = document.activeElement;
     const available = items.filter(item => item.allowed).length;
     const selected = selection().length;
     tools.hidden = !available || !client || busy;
@@ -101,7 +107,13 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     clear.disabled = retry.disabled = !selected;
     check.hidden = !client || busy || !items.some(item => item.kind === 'unavailable');
     panel.hidden = !summary.parentNode && tools.hidden && check.hidden && !notice.textContent;
-    review?.();
+    // A second Enter during submission must not activate Back and leave the result.
+    if (busy && active === retry) notice.focus({ preventScroll: true });
+    else if (!busy && (active === notice || (active === retry && (tools.hidden || retry.disabled)) ||
+        (active === check && check.hidden))) {
+      (active === notice && !tools.hidden && !retry.disabled ? retry : focusFallback)?.focus();
+    }
+    review?.update();
     if (!group) return;
     const counts = new Map();
     for (const { kind } of items) counts.set(kind, (counts.get(kind) ?? 0) + 1);
@@ -120,6 +132,9 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     if (busy || signal.aborted || document.querySelector('dialog[open]')) return;
     const original = selection();
     if (!original.length) return;
+    // Native close events are queued. Retire a closed dialog synchronously
+    // before another review can own the same controls and live updates.
+    review?.release();
     // Never reinstate a removed row in this confirmation, even after a second failure.
     let remaining = original;
     for (const item of original) item.selected = true;
@@ -130,30 +145,42 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     fields.append(element('p', 'Alleen de bestaande registratie wordt opnieuw aan de toetsapplicatie aangeboden. De registratie blijft behouden. Er wordt geen nieuwe beoordelaar toegewezen.'));
     const list = element('ul', null, 'transfer-review');
     if (original.length > 6) list.tabIndex = 0;
-    const names = original.map(item => element('li', identity(item)));
+    const names = original.map(() => element('li'));
     list.append(...names);
     fields.append(list);
-    review = () => {
+    function updateReview() {
       remaining = remaining.filter(item => item.allowed && item.selected);
       const total = remaining.length;
       const included = new Set(remaining);
-      original.forEach((item, index) => { names[index].hidden = !included.has(item); });
+      original.forEach((item, index) => {
+        names[index].hidden = !included.has(item);
+        names[index].textContent = included.has(item) ? identity(item) : '';
+      });
+      if (!total && document.activeElement === confirm) cancel.focus();
       confirm.disabled = !total;
       status.textContent = (total < original.length ? 'De selectie is gewijzigd. ' : '') +
         (total ? `${total} ${total === 1 ? 'overdracht' : 'overdrachten'} geselecteerd.` : 'Geen herstelbare overdrachten meer.');
-    };
-    review();
+    }
+    review = { update: updateReview, release };
+    updateReview();
     cancel.onclick = () => dialog.close();
     const invalidate = () => {
       remaining = [];
-      review?.();
+      updateReview();
     };
     signal.addEventListener('abort', invalidate, { once: true });
-    dialog.onclose = () => {
+    dialog.onclose = release;
+    function release() {
+      dialog.onclose = null;
       signal.removeEventListener('abort', invalidate);
       review = null;
       dialog.remove();
-    };
+      if (!scope.signal.aborted && document.activeElement === document.body) {
+        const back = screen.isConnected ? focusFallback : document.querySelector('.participation-details .back-button');
+        const target = screen.isConnected && !tools.hidden && !retry.disabled ? retry : back;
+        (busy && screen.isConnected ? notice : target)?.focus();
+      }
+    }
     onConfirm(() => {
       if (busy || !dialog.open || signal.aborted) return;
       const chosen = remaining;
@@ -198,8 +225,11 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     await refresh().catch(showFailure);
   }
 
-  async function refresh() {
-    if (busy || signal.aborted) return;
+  async function refresh(options) {
+    // A retry or a newer roster read can interrupt this one. Keep the profile
+    // hint until a roster actually reaches the details screen.
+    if (options?.refreshHistory) historyRequested = true;
+    if (busy || signal.aborted) return false;
     clearTimeout(initialRead);
     reading?.abort();
     reading = new AbortController();
@@ -213,7 +243,7 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
       if (roster.session?.sessionId !== session.sessionId || roster.session.domain?.domainId !== scope.user.domain.domainId ||
           roster.items?.length !== roster.totalCount) throw new Error();
     } catch (error) {
-      if (requestSignal.aborted) return;
+      if (requestSignal.aborted) return false;
       if ([401, 403, 404].includes(error.status)) {
         observeRoster(items, { items: [] });
         items.forEach(draw);
@@ -222,12 +252,16 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
       throw error;
     }
     const dialog = document.querySelector('dialog[open]');
-    if (dialog?.dataset.submitted) return;
+    if (dialog?.dataset.submitted) return false;
     if (!check.hidden) notice.textContent = '';
-    observeRoster(items, roster);
-    items.forEach(draw);
-    update();
-    onRoster?.(roster);
+    // Let a replacement capture focus before transfer controls can disappear.
+    onRoster?.(roster, historyRequested ? { ...options, refreshHistory: true } : options);
+    historyRequested = false;
+    if (!signal.aborted) {
+      observeRoster(items, roster);
+      items.forEach(draw);
+      update();
+    }
     if (dialog?.open) await dialog.refreshLive?.(roster);
   }
 
@@ -238,7 +272,9 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     // Publication or feedback can precede the command response.
     if (!onRoster && client.mode === 'http') {
       // Let the first live read cover this gap when it arrives promptly.
-      initialRead = setTimeout(() => refresh().catch(showFailure), screen.liveDelay ?? 900);
+      initialRead = setTimeout(() => {
+        if (!screen.returningToParticipants) refresh().catch(showFailure);
+      }, screen.liveDelay ?? 900);
       signal.addEventListener('abort', () => clearTimeout(initialRead), { once: true });
     }
   }

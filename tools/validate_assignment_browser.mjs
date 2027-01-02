@@ -571,6 +571,7 @@ await runPreview('assignment', async ({ cdp, output, origin, runtimeErrors, netw
   }))`));
   await evaluate(`{
     const result = structuredClone(changeFixtures['replacement-result']);
+    result.requestId = httpChanges[0].options.headers.get('Idempotency-Key');
     const failed = structuredClone(changeFixtures['replacement-failed-result'].results[0]);
     result.summary.totalSubmitted = 2;
     result.summary.failedCount = 1;
@@ -632,9 +633,11 @@ await runPreview('assignment', async ({ cdp, output, origin, runtimeErrors, netw
   assert.equal(await evaluate(`httpChanges[1].body.items[0].expectedRevision`), 4);
   await evaluate(`{
     const result = structuredClone(changeFixtures['replacement-failed-result']);
+    result.requestId = httpChanges[1].options.headers.get('Idempotency-Key');
     const row = group.items[1];
     result.results[0] = { ...result.results[0], participationId: row.participationId, student: row.student,
-      errorCode: 'revisionConflict', message: 'Revisie gewijzigd.', currentRevision: 5, assignmentId: row.activeAssignment.assignmentId, transfer: row.transfer };
+      errorCode: 'revisionConflict', message: 'Revisie gewijzigd.', currentRevision: 5, assignmentId: row.activeAssignment.assignmentId,
+      transfer: { ...row.transfer, revision: 5 } };
     httpChanges[1].resolve(Response.json(result));
   }`);
   await waitFor(`document.querySelector('.processing-results')?.textContent.includes('De deelname is gewijzigd') && !document.querySelector('dialog')`);
@@ -651,7 +654,14 @@ await runPreview('assignment', async ({ cdp, output, origin, runtimeErrors, netw
   await waitFor(`httpChanges.length === 3`);
   assert.deepEqual(await evaluate(`httpChanges[2].body.items.map(row => [row.participationId, row.kind])`),
     await evaluate(`[[group.items[1].participationId, 'correct']]`));
-  await evaluate(`httpChanges[2].resolve(Response.json(changeFixtures['correction-result']))`);
+  await evaluate(`{
+    const result = structuredClone(changeFixtures['correction-result']);
+    result.requestId = httpChanges[2].options.headers.get('Idempotency-Key');
+    const { participationId, student, revision } = group.items[1];
+    Object.assign(result.results[0], { participationId, student, currentRevision: revision + 1 });
+    Object.assign(result.results[0].transfer, { participationId, revision: revision + 1 });
+    httpChanges[2].resolve(Response.json(result));
+  }`);
   await waitFor(`!!window.detailsResult && !document.querySelector('dialog')`);
   assert.equal(await evaluate(`document.activeElement.id`), 'test-details-trigger');
 
@@ -712,6 +722,7 @@ await runPreview('assignment', async ({ cdp, output, origin, runtimeErrors, netw
   assert.equal(await evaluate(`httpChanges[5].body.items[0].assessorId`), await evaluate(`changeFixtures['candidates-response'].items[0].assessorId`));
   await evaluate(`{
     const result = changeFixtures['assignment-result'];
+    result.requestId = httpChanges[5].options.headers.get('Idempotency-Key');
     group.items[0].revision = result.results[0].currentRevision;
     group.items[0].transfer = result.results[0].transfer;
     httpChanges[5].resolve(Response.json(result));

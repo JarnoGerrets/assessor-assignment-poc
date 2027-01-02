@@ -24,12 +24,10 @@ export function createRecoverySelection(result) {
   } };
 }
 
-function matchesCommand(row, command) {
-  return Number.isInteger(row.rowIndex) && command?.items[row.rowIndex]?.participationId === row.participationId;
-}
-
 export function confirmedAssessors(row, command) {
-  if (row.status !== 'processed' || !row.student || !matchesCommand(row, command)) return {};
+  const submitted = command?.items[row.rowIndex];
+  if (row.status !== 'processed' || !row.student || !submitted ||
+      submitted.participationId.toLowerCase() !== row.participationId.toLowerCase()) return {};
   return command.assessors?.[row.rowIndex] ?? {};
 }
 
@@ -61,8 +59,8 @@ function resultTable(rows, command, labelledBy, resultTransfer, checkboxFor) {
   scroll.setAttribute('aria-labelledby', labelledBy);
   const table = node('table');
   const head = table.createTHead().insertRow();
-  const proposed = command?.bulk && rows.some(row => row.student && matchesCommand(row, command) && row.status !== 'processed');
-  const assessors = rows.map(row => proposed && row.student && matchesCommand(row, command) ?
+  const proposed = command?.bulk && rows.some(row => row.student && row.status !== 'processed');
+  const assessors = rows.map(row => proposed && row.student ?
     command.assessors[row.rowIndex] : confirmedAssessors(row, command));
   const previous = assessors.some(row => row.previous);
   const next = assessors.some(row => row.next);
@@ -115,7 +113,7 @@ export function renderResults({ result, command, context, session, client, onRet
   const [first] = result.results;
   const allFailed = failedCount === totalSubmitted;
   const tone = allFailed ? 'failure' : failedCount ? 'warning' : processedCount ? 'success' : 'neutral';
-  const title = singleSuccess ? (matchesCommand(first, command) && successTitles[command.kind] || 'Toewijzing verwerkt')
+  const title = singleSuccess ? (successTitles[command?.kind] ?? 'Toewijzing verwerkt')
     : allFailed ? 'Verwerking mislukt'
     : failedCount ? 'Een deel kon niet worden verwerkt'
     : processedCount ? processedCount + ' van de ' + totalSubmitted + ' toewijzingen verwerkt'

@@ -8,7 +8,7 @@ import { element as node, backButton, disclosure } from './components.js';
 import { participantRoute, sessionTime } from './moments.js';
 import { assignmentProgress } from './assignment-status.js';
 import { demoDateLabel } from './demo-date.js';
-import { createParticipantSelection } from './participant-selection.js';
+import { createParticipantSelection, selectionFacts } from './participant-selection.js';
 import { renderParticipantTable } from './participant-table.js';
 
 const actionLabels = { assign: 'Toewijzen', replace: 'Beoordelaar wijzigen', terminate: 'Beëindigen' };
@@ -104,7 +104,7 @@ export function renderParticipants({ scope, state, response, sessionId, exampleT
   container.append(backButton('Terug naar toetsmomenten', '#toetsmomenten'), summary());
   if (interrupted) container.append(interruptedPanel());
 
-  const selection = createParticipantSelection(items, context.selections, initialSelection);
+  const selection = createParticipantSelection(items, context.selections, initialSelection, state.selection);
   const notice = node('p', '', 'notice warning');
   notice.setAttribute('role', 'status');
   notice.hidden = true;
@@ -121,6 +121,8 @@ export function renderParticipants({ scope, state, response, sessionId, exampleT
     if (notice.textContent !== message) notice.textContent = message;
   }
   container.append(notice);
+  selectionNotice([...new Set([...(state.removed ?? []), ...selection.removed])]);
+  state.removed = undefined;
   const form = node('form', undefined, 'session-filters'); form.setAttribute('aria-label', 'Deelnemers zoeken en filteren');
   const field = (label, input, id) => { input.id = id; const wrap = node('div', undefined, 'session-field');
     const title = node('label', label); title.htmlFor = id; wrap.append(title, input); form.append(wrap); return input; };
@@ -168,6 +170,7 @@ export function renderParticipants({ scope, state, response, sessionId, exampleT
     buttons.hidden = !selectedCount;
     buttons.replaceChildren();
     const selected = selection.rows();
+    state.selection = selectionFacts(selected);
     const reasons = new Set();
     for (const [action, label] of Object.entries(actionLabels)) {
       const button = node('button', label, action === 'assign' ? 'primary' : ''); button.type = 'button'; button.dataset.action = action;

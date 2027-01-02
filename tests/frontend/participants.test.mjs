@@ -5,7 +5,7 @@ import { createClient, createExampleAdapter, createHttpAdapter, filterParticipat
 import { createContext } from '../../src/AssessorAssignment.Api/wwwroot/js/context.js';
 import { transferProblem, transferLabels } from '../../src/AssessorAssignment.Api/wwwroot/js/assignment-status.js';
 import { actionAvailability } from '../../src/AssessorAssignment.Api/wwwroot/js/participant-roster.js';
-import { createParticipantSelection } from '../../src/AssessorAssignment.Api/wwwroot/js/participant-selection.js';
+import { createParticipantSelection, selectionFacts } from '../../src/AssessorAssignment.Api/wwwroot/js/participant-selection.js';
 import { loadParticipants } from '../../src/AssessorAssignment.Api/wwwroot/js/participants.js';
 const fixture = async name => JSON.parse(await readFile(new URL(`../../docs/examples/${name}.json`, import.meta.url)));
 const baseline = await fixture('participations-response');
@@ -90,6 +90,21 @@ test('selection notices identify removed participations without retaining previo
   const current = [{ ...first, student: null, enrollmentStatus: 'withdrawn' }, third];
   assert.deepEqual(createParticipantSelection(baseline.items, selected).refresh(current), [first.participationId, second.participationId]);
   assert.deepEqual([...selected], [third.participationId]);
+});
+
+test('return compares only selected attempts, with a separate explicit recovery selection', () => {
+  const first = baseline.items[0];
+  const resit = { ...first, participationId: 'resit', isResit: true };
+  const selected = new Set([first.participationId, resit.participationId]);
+  const previous = selectionFacts([first, resit]);
+  assert.deepEqual(previous.get(first.participationId), { enrolled: true, assigned: false });
+  const current = [assigned, { ...resit, student: null }];
+  const restored = createParticipantSelection(current, selected, undefined, previous);
+  assert.deepEqual(restored.removed, [first.participationId]);
+  assert.deepEqual(restored.rows(), [current[1]]);
+  const recovery = createParticipantSelection(current, selected, [assigned.participationId], previous);
+  assert.deepEqual(recovery.rows(), [assigned]);
+  assert.deepEqual(recovery.removed, []);
 });
 
 test('action availability rejects empty, mixed, withdrawn and server-denied selections', () => {

@@ -1,8 +1,9 @@
 import { renderResults } from './results.js';
+import { readRoster, validateRoster } from './roster-read.js';
 import { openAssignment } from './assign.js';
 import { openBulkAssignment } from './bulk-assignment.js';
 import { assignmentScope } from './bulk-proposal.js';
-import { proposalLabels } from './assignment-messages.js';
+import { proposalLabels, refreshedResult } from './assignment-messages.js';
 import { changeAvailability, openParticipationChange } from './change.js';
 import { element as node, errorState, loadingState } from './components.js';
 import { loadDetails } from './details.js';
@@ -11,7 +12,7 @@ import { createParticipantSelection } from './participant-selection.js';
 
 export async function loadParticipants({ client, context, signal, requestRefresh, rosterApplied, rosterDetails = false, exampleTools = false, initialFilters = {}, initialSelection, interrupted }) {
   // One owner for this route, including the return from details and results.
-  // Only session facts and filter values cross roster renders.
+  // Carry selection flags, never the old roster or student profiles.
   let currentScreen;
   let navigation = 0;
   let returning;
@@ -19,7 +20,7 @@ export async function loadParticipants({ client, context, signal, requestRefresh
   const sessionId = context.sessionId;
   const scope = { ...context.capture(), client, context, onResult: async (result, message, command, participationId) => {
     scope.assertCurrent();
-    const returnToOrigin = participationId ? () => showDetails(participationId) : returnToParticipants;
+    const returnToOrigin = participationId ? () => showDetails(participationId, !result) : returnToParticipants;
     if (!result) {
       const notice = node('p', message, 'panel');
       notice.setAttribute('role', 'status');
@@ -27,6 +28,7 @@ export async function loadParticipants({ client, context, signal, requestRefresh
         let destination;
         try {
           destination = await returnToOrigin([], undefined, command?.bulk ? command : undefined);
+          if (destination) notice.textContent = `${message} ${refreshedResult}`;
         } catch (error) {
           if (scope.signal.aborted) return;
           destination = errorState(error, event => {
@@ -51,8 +53,22 @@ export async function loadParticipants({ client, context, signal, requestRefresh
       recoverMultiple: command?.bulk,
       onRecover: async (ids, trigger) => {
         scope.assertCurrent();
-        const current = await client.getParticipations(sessionId);
-        scope.assertCurrent();
+        const refresh = screen.refreshLive;
+        let invalidated = false;
+        // A hint also invalidates a recovery on an all-failed result (no transfers).
+        screen.refreshLive = options => {
+          invalidated = true;
+          return refresh?.(options);
+        };
+        let current;
+        try {
+          current = await readRoster(scope.signal, client.getParticipations(sessionId));
+          scope.assertCurrent();
+        } finally {
+          screen.refreshLive = refresh;
+        }
+        if (!current || invalidated || screen !== currentScreen)
+          throw new Error('De deelname is intussen gewijzigd. Beoordeel de selectie opnieuw.');
         validate(current);
         const byId = new Map(current.items.map(row => [row.participationId, row]));
         if (command?.bulk && ids.length > 1) {
@@ -158,8 +174,8 @@ export async function loadParticipants({ client, context, signal, requestRefresh
         pending.invalidated = true;
         throw error;
       }
-      const selection = createParticipantSelection(response.items, new Set(ids ?? context.selections));
-      selection.refresh(current.items);
+      const selection = createParticipantSelection(response.items, new Set(context.selections), ids, state.selection);
+      state.removed = [...selection.removed, ...selection.refresh(current.items)];
       ids = selection.selected;
       response = current;
     }
@@ -189,9 +205,8 @@ export async function loadParticipants({ client, context, signal, requestRefresh
     screen.refreshLive = async () => {
       if (rosterScope.signal.aborted) return;
       const pending = client.getParticipations(sessionId, {}, { signal: rosterScope.signal });
-      document.querySelector('dialog[open]')?.awaitRoster?.(pending);
-      const data = await pending;
-      if (rosterScope.signal.aborted || currentScreen !== screen || !screen.isConnected) return;
+      const data = await readRoster(scope.signal, pending);
+      if (!data || rosterScope.signal.aborted || currentScreen !== screen || !screen.isConnected) return false;
       validate(data);
       const dialog = document.querySelector('dialog[open]');
       if (dialog?.dataset.submitted) return;
@@ -202,7 +217,7 @@ export async function loadParticipants({ client, context, signal, requestRefresh
     return screen;
   }
 
-  async function showDetails(participationId) {
+  async function showDetails(participationId, recovering = false) {
     const pending = show(loadingState('Deelname laden…'));
     pending.dataset.openingDetails = '';
     let invalidated = false;
@@ -210,7 +225,7 @@ export async function loadParticipants({ client, context, signal, requestRefresh
     window.scrollTo(0, 0);
     let screen;
     try {
-      screen = await loadDetails({ client, context, sessionId, participationId, rosterDetails,
+      screen = await loadDetails({ client, context, sessionId, participationId, rosterDetails, recovering,
         onReplace: replaceDetails,
         onBack: () => returnToParticipants(undefined, participationId),
         onRetry: () => showDetails(participationId),
@@ -225,14 +240,12 @@ export async function loadParticipants({ client, context, signal, requestRefresh
       return currentScreen;
     } catch (error) {
       if (scope.signal.aborted || currentScreen !== (screen ?? pending)) return;
+      if (recovering) throw error;
       return show(errorState(error, () => showDetails(participationId)));
     }
   }
-  function validate({ session, items, totalCount }) {
-    if (session?.sessionId !== sessionId || (rosterDetails && session.domain?.domainId !== scope.user.domain.domainId) ||
-        !Array.isArray(items) || totalCount !== items.length ||
-        new Set(items.map(row => row.participationId?.toLowerCase())).size !== items.length ||
-        items.some(row => !row.participationId || row.sessionId !== sessionId)) throw new Error('De deelnemerslijst heeft een ongeldig formaat.');
+  function validate(response) {
+    validateRoster(response, sessionId, rosterDetails && scope.user.domain.domainId);
   }
   return readParticipants(initialSelection, undefined, interrupted);
 }

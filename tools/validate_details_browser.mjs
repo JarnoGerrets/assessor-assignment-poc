@@ -92,8 +92,10 @@ function fixtures({ users, roster, history, success, failure }) {
     }
     if (path === '/api/assignments/terminate' && options.method === 'POST') {
       test.posts.push(JSON.parse(options.body).items);
+      success.requestId = failure.requestId = options.headers.get('Idempotency-Key');
       if (first.student) return json(success);
-      Object.assign(failure.results[0], { participationId: first.participationId, errorCode: 'missingSourceData' });
+      Object.assign(failure.results[0], { participationId: first.participationId, errorCode: 'missingSourceData',
+        assignmentId: first.activeAssignment.assignmentId, currentRevision: first.revision, transfer: first.transfer });
       return json(failure);
     }
     throw new Error('Unexpected request ' + path);

@@ -113,6 +113,73 @@ await runPreview('results', async ({ cdp, output, origin, runtimeErrors, network
   assert.equal(networkRequests.filter(r=>r.method==='POST').length,0);
   await key('Tab','Tab',9);
   assert.ok(await evaluate(`document.activeElement !== document.body`));
+
+  // Exercise the real S03/S04 client boundary, independently of the read-only S08 gallery.
+  await evaluate(`(async () => {
+    const { createClient, createHttpAdapter } = await import('/js/client.js');
+    const { createContext } = await import('/js/context.js');
+    const { loadParticipants } = await import('/js/participants.js');
+    const example = async name => (await fetch('/examples/' + name + '.json')).json();
+    const roster = await example('participations-response');
+    const user = (await example('users-response')).items[0];
+    const candidates = await example('candidates-response');
+    const success = await example('assignment-result');
+    const failure = await example('assignment-stale-result');
+    window.startResultProbe = async mode => {
+      const context = createContext('participants', roster.session.sessionId);
+      context.switchUser(user);
+      const calls = window.resultCalls = [];
+      const client = createClient({ context, adapter: createHttpAdapter({ fetchImpl: async (path, options) => {
+        calls.push(options.method);
+        if (path.endsWith('/candidates')) return Response.json(candidates);
+        if (options.method === 'POST') {
+          if (mode === 'disconnect') throw new TypeError('Connection lost');
+          const result = structuredClone(mode === 'foreign success' ? success : failure);
+          result.requestId = options.headers.get('Idempotency-Key');
+          const [row] = result.results;
+          row.student.displayName = 'Onbekende proefpersoon';
+          row.transfer.participationId = row.participationId = roster.items[1].participationId;
+          return Response.json(result);
+        }
+        if (mode === 'disconnect' && calls.length === 4) return Response.json({}, { status: 503 });
+        if (mode === 'disconnect' && calls.length === 5) return Response.json({ ...roster, totalCount: 0 });
+        return Response.json(roster);
+      } }) });
+      const screen = await loadParticipants({ client, context, initialSelection: [roster.items[0].participationId] });
+      document.querySelector('#page').replaceChildren(screen);
+      screen.querySelector('[data-action=assign]').click();
+    };
+  })()`);
+  for (const mode of ['disconnect', 'foreign success', 'foreign failure']) {
+    await evaluate(`startResultProbe(${JSON.stringify(mode)})`);
+    await waitFor(`document.querySelector('#assignment-assessor option:nth-child(2)')`);
+    await evaluate(`{
+      const choice = document.querySelector('#assignment-assessor');
+      choice.selectedIndex = 1;
+      choice.dispatchEvent(new Event('change'));
+      document.querySelector('dialog .primary').click();
+    }`);
+    await waitFor(`!document.querySelector('dialog')`);
+    if (mode === 'disconnect') {
+      for (const count of [4, 5]) {
+        await waitFor(`resultCalls.length === ${count} && document.querySelector('#page [role=alert]') &&
+          document.querySelector('#page button:not(:disabled)')`);
+        const error = await evaluate(`document.querySelector('#page').textContent`);
+        assert.match(error, /Uitkomst niet bevestigd.*Laden mislukt/s);
+        assert.doesNotMatch(error, /opnieuw opgehaald/);
+        await evaluate(`document.querySelector('#page button').click()`);
+      }
+    }
+    await waitFor(`document.querySelector('.participants')`);
+    const content = await evaluate(`document.querySelector('#page').textContent`);
+    assert.match(content, /Uitkomst niet bevestigd.*opnieuw opgehaald/s);
+    assert.doesNotMatch(content, /Onbekende proefpersoon|succesvol toegewezen|opnieuw beoordelen/);
+    assert.equal(await evaluate(`document.querySelector('.processing-results, .result-actions')`), null);
+    const expected = ['GET', 'GET', 'POST', 'GET'];
+    if (mode === 'disconnect') expected.push('GET', 'GET');
+    assert.deepEqual(await evaluate('resultCalls'), expected);
+    console.log('PASS', mode, expected.join(' '), 'S03, outcome unconfirmed, roster refreshed');
+  }
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS: S08 mixed results, reasons, failed-only selection, redaction, external states, return GET without POST, announcement, keyboard');
 });

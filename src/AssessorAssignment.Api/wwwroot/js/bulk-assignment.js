@@ -1,5 +1,6 @@
 import { failureLabels, proposalLabels } from './assignment-messages.js';
-import { assignmentDialog, attemptLabel, restoreAssignmentFocus, studentLabel } from './assignment-dialog.js';
+import { assignmentDialog, attemptLabel, studentLabel } from './assignment-dialog.js';
+import { startConfirmation } from './assignment-confirmation.js';
 import { element as node, disclosure, lineIcon } from './components.js';
 import { assignmentItems, assignmentScope, groupCandidates, reconcileProposal, openParticipation,
   remainingGroup, chooseAssessor, selectAssessor, resetProposal, reviewProposal } from './bulk-proposal.js';
@@ -41,15 +42,14 @@ export function openBulkAssignment({ client, context, session, participations, s
   if (document.querySelector('dialog[open]') || !participations.length ||
       participations.some(row => row.sessionId !== session.sessionId || !openParticipation(row))) return;
   const scope = context.capture();
-  const controller = new AbortController();
-  const signal = AbortSignal.any([controller.signal, scope.signal]);
   const original = participations.map(row => row.participationId);
   const count = participations.length;
   let showExisting = !snapshot.complete || snapshot.retained > 0;
-  const { dialog, onConfirm, content: scrollArea, fields, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
+  const ui = assignmentDialog({
     title: 'Beoordelaars toewijzen', titleId: 'bulk-assignment-title', session, inlineContext: true,
     confirmText: count === 1 ? '1 deelnemer toewijzen' : `${count} deelnemers toewijzen`,
   });
+  const { dialog, content: scrollArea, fields, status, cancel, confirm, conflict } = ui;
   dialog.classList.add('bulk-dialog');
   scrollArea.tabIndex = 0;
   scrollArea.setAttribute('role', 'region');
@@ -84,20 +84,16 @@ export function openBulkAssignment({ client, context, session, participations, s
   controls.hidden = details.hidden = true;
   status.textContent = 'Beoordelaars laden…';
 
-  let request, ready = false;
   const counters = new Map(), choices = new Map();
   let state = { snapshot, participations, selected: new Set(), manual: new Map(), quantities: new Map() };
-  let assessors, busy = false, submitted = false;
-  const close = () => { if (dialog.open) dialog.close(); };
-  dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
-  dialog.addEventListener('close', () => {
-    controller.abort();
-    scope.signal.removeEventListener('abort', close);
-    dialog.remove();
-    if (!scope.signal.aborted) restoreAssignmentFocus(trigger);
-  }, { once: true });
-  scope.signal.addEventListener('abort', close, { once: true });
-  cancel.onclick = close;
+  let assessors;
+  const flow = startConfirmation(ui, {
+    scope, session, trigger, onResult, refresh, command, sending: 'Toewijzingen registreren…',
+    send({ items }) {
+      controls.disabled = details.inert = true;
+      return client.assign(items, undefined, state.participations);
+    },
+  });
 
   function updateCounts() {
     const { snapshot, selected, manual, quantities, blocked, warnings } = state;
@@ -134,7 +130,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     details.hidden = details.inert || (!selected.size && !reviewRequired);
     if (details.hidden) details.open = false;
     reset.hidden = reset.disabled = !manual.size && !quantities.size;
-    confirm.disabled = submitted || !ready || !reviewed() || !valid;
+    flow.check();
   }
 
   function syncChoice(id, choice) {
@@ -218,9 +214,6 @@ export function openBulkAssignment({ client, context, session, participations, s
     showProposal(resetProposal(state));
     controls.querySelector('input:checked')?.focus();
   };
-  document.body.append(dialog);
-  dialog.showModal();
-  cancel.focus();
 
   function renderAssessors() {
     counters.clear();
@@ -256,7 +249,7 @@ export function openBulkAssignment({ client, context, session, participations, s
         button.append(lineIcon(path));
         button.onclick = () => {
           const adjust = counter[step];
-          if (!adjust || submitted) return;
+          if (!adjust || controls.disabled) return;
           const hadFocus = document.activeElement === button;
           showProposal(adjust());
           if (hadFocus && button.disabled) (other.disabled ? check : other).focus({ preventScroll: true });
@@ -274,19 +267,7 @@ export function openBulkAssignment({ client, context, session, participations, s
     controls.hidden = !assessors.size;
   }
 
-  accept.onchange = updateCounts;
-  // A hint can arrive while the first candidate read is still in flight.
-  // Never enable a stale submission while the roster is being re-read.
-  dialog.awaitRoster = pending => {
-    request?.abort();
-    ready = false;
-    confirm.disabled = true;
-    pending.catch(() => {
-      if (!signal.aborted) status.textContent = 'Deelnemers verversen mislukt. Controleer de actuele gegevens voordat u bevestigt.';
-    });
-  };
-  dialog.refreshLive = refresh;
-  refresh();
+  flow.start();
 
   // An incomplete roster can prevent reloading candidates. Redact the old
   // summary and distribution immediately, keeping manual choices for recovery.
@@ -309,30 +290,25 @@ export function openBulkAssignment({ client, context, session, participations, s
   }
 
   async function refresh(data) {
-    if (submitted || signal.aborted) return;
-    request?.abort();
-    request = new AbortController();
-    const readSignal = AbortSignal.any([signal, request.signal]);
-    ready = false;
-    confirm.disabled = true;
+    const read = flow.beginRead();
+    if (!read) return;
     try {
       const nextSession = data?.session ?? session;
-      if (nextSession.sessionId !== session.sessionId || (data && data.totalCount !== data.items.length))
-        throw new Error('Ongeldige deelnemerslijst.');
       const next = data ? assignmentScope(nextSession, data.items, scope.user) : state.snapshot;
       if (data) redactMissingProfiles(data.items, next);
       if (!next.complete) throw new Error(proposalLabels.unknownWorkload);
       const rows = remainingGroup(original, next, recoveryRevisions);
-      const group = await client.getSessionCandidates(session.sessionId, 'assign', { signal: readSignal });
-      if (readSignal.aborted || submitted) return;
+      const group = await client.getSessionCandidates(session.sessionId, 'assign', { signal: read.signal });
+      if (!read.current()) return;
       const loaded = groupCandidates(group, rows, next);
       if (loaded.error) throw new Error(proposalLabels[loaded.error]);
-      dialog.updateSession(nextSession);
       applySnapshot(next, rows, loaded);
+      read.complete();
     } catch (error) {
-      if (readSignal.aborted || submitted) return;
+      if (!read.current()) return;
       controls.disabled = details.inert = true;
       status.textContent = 'Beoordelaars laden mislukt. ' + error.message;
+      read.complete();
       if (data && (!error.status || error.status >= 500)) throw error;
     }
   }
@@ -357,7 +333,6 @@ export function openBulkAssignment({ client, context, session, participations, s
     status.textContent = !count ? 'Geen open deelnames meer in deze groep.' :
       blocked ? 'Voor ' + blocked + ' van de ' + count + ' deelnemers is geen beoordelaar beschikbaar.' : '';
     controls.disabled = details.inert = false;
-    ready = true;
     choices.clear();
     renderAssessors();
     updateCounts();
@@ -372,38 +347,13 @@ export function openBulkAssignment({ client, context, session, participations, s
     if (!warnings.length) scrollArea.scrollTop = scrollTop;
   }
 
-  onConfirm(async () => {
-    if (!dialog.open || signal.aborted || submitted || !ready || !reviewed() || confirm.disabled) return;
+  function command() {
+    if (controls.disabled) return;
     const { participations, proposal, candidates, selected } = state;
     const items = assignmentItems(participations, proposal, candidates, selected, session.sessionId);
     if (!items) return;
-    dialog.dataset.submitted = 'true';
-    submitted = busy = confirm.disabled = cancel.disabled = true;
-    controls.disabled = accept.disabled = true;
-    details.inert = true;
-    status.textContent = 'Toewijzingen registreren…';
     const attempts = new Map(participations.map(row => [row.participationId, row.isResit]));
-    const command = { kind: 'assign', bulk: true, items, attempts,
+    return { kind: 'assign', bulk: true, items, attempts,
       assessors: items.map(item => ({ next: assessors.get(item.assessorId) })) };
-    let result, message;
-    try {
-      result = await client.assign(items);
-      scope.assertCurrent();
-    } catch (error) {
-      if (signal.aborted) return;
-      message = `Uitkomst niet bevestigd. ${error.message} Controleer de actuele toewijzingen voordat u verdergaat.`;
-    }
-    try {
-      const refreshed = await onResult(result, message, command);
-      scope.assertCurrent();
-      close();
-      refreshed?.focus();
-    } catch {
-      if (signal.aborted) return;
-      status.textContent = 'Verversen mislukt. Herlaad de pagina om de actuele toewijzingen te controleren.';
-      cancel.disabled = false;
-      cancel.textContent = 'Sluiten';
-      busy = false;
-    }
-  });
+  }
 }

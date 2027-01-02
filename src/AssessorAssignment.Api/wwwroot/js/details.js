@@ -1,3 +1,4 @@
+import { validateRoster } from './roster-read.js';
 import { transferView } from './transfer-view.js';
 import { changeAvailability, missingStudentProfile, openParticipationChange } from './change.js';
 import { element as node, backButton, detailFact, disclosure, errorState } from './components.js';
@@ -119,8 +120,12 @@ export async function loadDetails(options) {
   const scope = context.capture();
   // Phase 3 exposes the current relationship through S03. Keep the example history flow independent.
   const roster = rosterDetails ? await client.getParticipations(sessionId) : null;
+  if (rosterDetails) validateRoster(roster, sessionId, scope.user.domain.domainId);
   const detail = roster ? { session: roster.session, participation: roster.items.find(row => row.participationId === participationId) }
-    : await client.getParticipation(participationId).catch(() => null);
+    : await client.getParticipation(participationId).catch(error => {
+      if (options.recovering) throw error;
+      return null;
+    });
   scope.assertCurrent();
 
   return renderDetails(options, detail);
@@ -154,6 +159,7 @@ function renderDetails(options, detail, previous, history) {
   let participation = detail?.participation;
   if (session?.sessionId !== sessionId || session.domain?.domainId !== scope.user?.domain?.domainId ||
       participation?.sessionId !== sessionId || participation.participationId !== participationId) {
+    if (options.recovering && !previous) throw new Error('De deelnamegegevens zijn niet beschikbaar.');
     const heading = node('h2', 'Deelname');
     heading.id = 'participation-title';
     screen.append(heading, errorState(new Error('De deelnamegegevens zijn niet beschikbaar.'), onRetry));

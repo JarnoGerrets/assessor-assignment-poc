@@ -1,4 +1,5 @@
 import { assignmentDialog, studentLabel } from './assignment-dialog.js';
+import { readRoster } from './roster-read.js';
 import { statusLabel, transferStatus } from './assignment-status.js';
 import { element } from './components.js';
 import { explanations, observeRoster, retrySelected, trackTransfer } from './transfer.js';
@@ -235,10 +236,10 @@ export function transferView({ screen, rows, session, client, scope, group, onRo
     reading = new AbortController();
     const requestSignal = AbortSignal.any([signal, reading.signal]);
     const pending = client.getParticipations(session.sessionId, {}, { signal: requestSignal });
-    document.querySelector('dialog[open]')?.awaitRoster?.(pending);
     let roster;
     try {
-      roster = await pending;
+      roster = await readRoster(scope.signal, pending);
+      if (!roster) return false;
       requestSignal.throwIfAborted();
       if (roster.session?.sessionId !== session.sessionId || roster.session.domain?.domainId !== scope.user.domain.domainId ||
           roster.items?.length !== roster.totalCount) throw new Error();

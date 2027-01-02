@@ -343,7 +343,132 @@ async function attempts({ page, origin, mark }, mode) {
   console.log('PASS R04: attempt labels and IDs preserved, reversed response, recovery only for failed resit, successful ID/revision preserved');
 }
 
+async function concurrentConfirmation({ page, origin, mark }) {
+  await page.route('**/js/app.js', route => route.fulfill({
+    contentType: 'text/javascript', body: 'export function startApp() {}',
+  }), { times: 1 });
+  await page.goto(`${origin}/?adapter=examples&assignment-test=races`);
+  for (const [kind, size] of [['assign', 1], ['replace', 1], ['correct', 1], ['replace', 2]]) {
+    mark(`R01 ${kind} (${size}), second user updates the relationship, old candidates arrive last`);
+    const { initial, b, c } = await page.evaluate(async ({ kind, size }) => {
+      const { createClient, createExampleAdapter } = await import('/js/client.js');
+      const { createContext } = await import('/js/context.js');
+      const { openAssignment } = await import('/js/assign.js');
+      const { openAssignmentChange } = await import('/js/change.js');
+      // Both contexts operate on one example adapter, with a second employee in the same domain.
+      const adapter = createExampleAdapter({ fetchImpl: async (path, options) => {
+        const response = await fetch(path, options);
+        if (!path.endsWith('users-response.json')) return response;
+        const users = await response.json();
+        users.items[1].domain = users.items[0].domain;
+        return Response.json(users);
+      } });
+      const context = createContext();
+      const other = createContext();
+      const client = createClient({ context, adapter });
+      const second = createClient({ context: other, adapter });
+      const { items: users } = await client.getUsers();
+      context.switchUser(users[0]);
+      other.switchUser(users[1]);
+      const sessionId = '8d727e93-6e53-5f3a-b3c8-d17fab40a6b6';
+      const roster = () => client.getParticipations(sessionId);
+      const rows = (await roster()).items.slice(0, size);
+      const { participationId } = rows[0];
+      const { items: [a, b, c] } = await client.getCandidates(participationId);
+      const create = () => second.assign(rows.map(({ participationId }) =>
+        ({ participationId, expectedRevision: 0, assessorId: a.assessorId })));
+      const assigning = kind === 'assign';
+      if (!assigning) await create();
+      const before = await roster();
+      const original = before.items.slice(0, size);
+      const calls = [], pending = [];
+      const read = method => async (id, purpose) => {
+        // Obtain the real answer before delaying it. This transport ignores abort.
+        const result = await client[method](id, purpose);
+        if (window.holdCandidates) await new Promise(resolve => pending.push(resolve));
+        return result;
+      };
+      const send = method => items => {
+        calls.push(items);
+        return client[method](items);
+      };
+      const trigger = document.createElement('button');
+      trigger.textContent = 'Terug naar de selectie';
+      document.body.replaceChildren(trigger);
+      window.holdCandidates = false;
+      const options = { context, trigger, session: before.session, client: { ...client,
+        getCandidates: read('getCandidates'), getSessionCandidates: read('getSessionCandidates'),
+        assign: send('assign'), replace: send('replace'),
+      }, onResult(result) {
+        window.race.processed = result?.summary.processedCount;
+        return trigger;
+      } };
+      if (assigning) openAssignment({ ...options, participation: original[0] });
+      else openAssignmentChange({ ...options, participations: original, kind: 'change' });
+      const dialog = document.querySelector('dialog[open]');
+      window.race = { calls, pending, trigger, dialog, before,
+        async advance() {
+          if (assigning) await create();
+          const row = (await roster()).items[0];
+          const item = { participationId, expectedRevision: row.revision, reason: 'Andere medewerker',
+            expectedActiveAssignmentId: row.activeAssignment.assignmentId };
+          if (assigning) await second.terminate([item]);
+          else await second.replace([{ ...item, kind, replacementAssessorId: b.assessorId }]);
+          const current = await roster();
+          this.latest = dialog.refreshLive(current);
+          return current.items[0].revision;
+        },
+      };
+      return { initial: original[0].revision, b: b.assessorId, c: c.assessorId };
+    }, { kind, size });
+    const dialog = page.getByRole('dialog');
+    const select = dialog.getByRole('combobox');
+    const confirm = dialog.locator('.primary');
+    if (kind !== 'assign') {
+      await dialog.locator(`input[value="${kind}"]`).check();
+      await dialog.locator('#change-reason').fill('Mijn toelichting');
+    }
+    await select.selectOption(b);
+    assert.ok(await confirm.isEnabled());
+    await page.evaluate(() => {
+      window.holdCandidates = true;
+      race.old = race.dialog.refreshLive(race.before);
+    });
+    await page.waitForFunction(() => race.pending.length === 1);
+    const revision = await page.evaluate(() => race.advance());
+    assert.equal(revision, 2);
+    await page.waitForFunction(() => race.pending.length === 2);
+    assert.ok(await confirm.isDisabled());
+    assert.equal(await select.locator(`option[value="${b}"]`).count(), 0);
+    const box = await confirm.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await dialog.locator('.review-change').press('Enter');
+    await confirm.evaluate(button => button.form.requestSubmit(button));
+    assert.equal(await page.evaluate(() => race.calls.length), 0);
+    await page.evaluate(async () => {
+      race.pending[1]();
+      await race.latest;
+      race.pending[0]();
+      await race.old;
+    });
+    assert.ok(await confirm.isDisabled());
+    if (kind !== 'assign') assert.equal(await select.locator(`option[value="${b}"]`).count(), 0);
+    await select.selectOption(c);
+    assert.ok(await confirm.isDisabled());
+    await dialog.locator('.review-change').check();
+    await confirm.press('Enter');
+    await dialog.waitFor({ state: 'hidden' });
+    const state = await page.evaluate(() => ({
+      calls: race.calls.length, revision: race.calls[0][0].expectedRevision, processed: race.processed,
+      phase: race.dialog.dataset.phase, focused: document.activeElement === race.trigger,
+    }));
+    assert.deepEqual(state, { calls: 1, revision, processed: size, phase: 'closed', focused: true });
+    console.log(`PASS R01 ${kind} (${size}) revisions ${initial} -> ${revision}, 0 stale POSTs, 1 reviewed POST, closed with focus`);
+  }
+}
+
 export async function assignmentConfirmationRegressions(filter) {
+  if (!filter || filter === 'r01') await runPreview('assignment-races', concurrentConfirmation);
   if (!filter || filter === 'r01') await runPreview('assignment-r01', searchAndConfirm);
   if (!filter || filter === 'changes') {
     await runPreview('assignment-changes', async harness => {

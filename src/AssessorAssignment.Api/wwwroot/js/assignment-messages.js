@@ -1,4 +1,6 @@
 export const invalidResult = 'Ongeldig verwerkingsantwoord.';
+export const unconfirmedResult = 'Uitkomst niet bevestigd.';
+export const refreshedResult = 'De actuele gegevens zijn opnieuw opgehaald. Controleer deze voordat u verdergaat.';
 
 export const failureLabels = Object.freeze({
   temporaryWriteConflict: 'De wijziging kon door gelijktijdige verwerking niet worden opgeslagen. Probeer deze deelname opnieuw.',

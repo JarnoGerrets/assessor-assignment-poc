@@ -33,6 +33,31 @@ A legacy `#toewijzingen` link is rewritten to `#toetsmomenten`. The router accep
 
 S03 select-all applies to visible enrolled rows. Explicitly selected rows hidden by filters stay selected and are counted separately. A withdrawn row can be selected for termination if it still has an active relationship. Incompatible selections disable actions and display a reason. Dialogs show the selected participation or group and offer cancellation. Keyboard focus stays inside a dialog and returns to the initiating control when possible. A pending submission prevents repeated confirmation.
 
+On return from Details, S03 compares the enrollment and assignment flags saved for each selected participation with the new roster. A live read uses the same comparison. A new assignment or an enrollment change removes the affected attempt, even under a filter. The notice uses the current visible profile or a neutral label. S08 can explicitly hand a new set of failed attempts back to S03. No old table or profile is needed to reconcile the selection.
+
+### Confirming a current choice
+
+The [confirmation controller](../src/AssessorAssignment.Api/wwwroot/js/assignment-confirmation.js) owns the lifetime of S04, S05 and S07. Each action supplies the conditions for constructing its command. The controller checks them when rendering the button and again on submit. A new roster read interrupts candidate loading, including when a dialog opens during the read. An older response cannot make the form ready. Termination checks the active relationship and student profile locally.
+
+```mermaid
+stateDiagram-v2
+    [*] --> loading
+    loading --> checking
+    checking --> ready: Valid choice and review
+    ready --> checking: Choice incomplete
+    ready --> sending: Explicit confirmation
+    sending --> closed: Result or recovery screen
+    sending --> finished: Screen could not open
+    finished --> closed
+    ready --> roster: Live read
+    checking --> roster: Live read
+    loading --> roster: Live read
+    roster --> loading: Current roster
+    closed --> [*]
+```
+
+Changing the selection or purpose restarts loading. Closing the dialog or leaving the user context cancels outstanding reads. The [client](../src/AssessorAssignment.Api/wwwroot/js/command-result.js) checks the request ID, ordered participation IDs, positions, outcomes and counts against the submitted body before showing S08. The example gallery has no submitted command. If the outcome is uncertain, the browser reads the current data and reports a successful refresh only after a valid response. Retrying a failed read sends another GET. A new command requires a new confirmation.
+
 S04 group distribution uses the available candidates per participation. The dialog allows a proposed distribution, adjustments and reverting with `Opnieuw evenredig verdelen`. The [business rules](business-rules.md) describe the allocation algorithm and the effect of current counts and eligibility.
 
 Searching the distribution changes only the visible rows. The confirmation button shows the size of the full group. Activate that button with Enter, Space or a click to submit an assignment, a change, a termination or a transfer retry. Input fields are separate from the confirmation form. Enter on a checkbox cannot submit the group. Space still toggles the checkbox and Enter in the reason field inserts a new line.

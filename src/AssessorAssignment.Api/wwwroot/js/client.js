@@ -1,5 +1,8 @@
 import { createExampleAssignments } from './example-assignments.js';
 import { visibleParticipations } from './participant-selection.js';
+import { commandResult } from './command-result.js';
+
+const commands = { '/api/assignments': 'assign', '/api/assignments/replace': 'replace', '/api/assignments/terminate': 'terminate' };
 
 export function filterParticipations(items, filters = {}) {
   const { assignmentFilter } = filters;
@@ -57,7 +60,6 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
   const invalid = () => new ApiError(400, { code: 'invalidRequest', message: 'Dit verzoek is ongeldig.' });
   const unsupported = () => new ApiError(501, { code: 'exampleNotAvailable', message: 'Voor dit verzoek zijn geen voorbeeldgegevens beschikbaar.' });
   const scenarioFiles = ['assignment-result', 'assignment-stale-result', 'bulk-result', 'awaiting', 'transfer-failed', 'redacted-result'];
-  const commands = { '/api/assignments': 'assign', '/api/assignments/replace': 'replace', '/api/assignments/terminate': 'terminate' };
 
   return {
     mode: 'examples',
@@ -167,7 +169,7 @@ export function createExampleAdapter({ fetchImpl = globalThis.fetch, examplesUrl
 
 /** Public boundary shared by HTTP and examples. No caller-supplied domain is authority. */
 export function createClient({ context, adapter = createHttpAdapter() }) {
-  async function request(path, { method = 'GET', body, headers, signal } = {}) {
+  async function request(path, { method = 'GET', body, headers, signal, students } = {}) {
     if (!/^\/api\/[\w/-]+(?:\?[^#]*)?$/.test(path)) throw new TypeError('Gebruik een relatief /api/-pad.');
     const scope = context.capture();
     const discovery = path === '/api/users' && method === 'GET';
@@ -181,13 +183,19 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
     if (body !== undefined) requestHeaders.set('Content-Type', 'application/json');
     const requestSignal = signal ? AbortSignal.any([signal, scope.signal]) : scope.signal;
     try {
+      const payload = JSON.stringify(body, (key, value) =>
+        key === 'expectedRevision' && typeof value === 'bigint' ? JSON.rawJSON(value.toString()) : value);
       const response = await adapter.request(path, {
         method, headers: requestHeaders, signal: requestSignal,
-        ...(body === undefined ? {} : { body: JSON.stringify(body, (key, value) =>
-          key === 'expectedRevision' && typeof value === 'bigint' ? JSON.rawJSON(value.toString()) : value) }),
+        ...(payload === undefined ? {} : { body: payload }),
       });
       scope.assertCurrent();
       requestSignal.throwIfAborted();
+      const action = method === 'POST' && commands[path.split('?')[0]];
+      if (action) {
+        // Correlate with the exact body sent, even if the caller changed its selection while waiting.
+        return commandResult(response, requestHeaders.get('Idempotency-Key'), action, parseJson(payload)?.items, students);
+      }
       return response;
     } catch (error) {
       scope.assertCurrent();
@@ -195,7 +203,9 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
       throw error;
     }
   }
-  const command = (path, items, key = crypto.randomUUID()) => request(path, {
+  const command = (path, items, key = crypto.randomUUID(), rows) => request(path, {
+    // Keep the reviewed identity local. It is not part of the HTTP command.
+    students: rows && new Map(rows.map(row => [row.participationId, row.studentId])),
     method: 'POST', body: { items }, headers: { 'Idempotency-Key': key },
   });
   const participationPath = id => {
@@ -227,9 +237,9 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
     },
     getSessionCandidates: (id, purpose, options) =>
       request(`${sessionPath(id)}/candidates?${new URLSearchParams({ purpose })}`, options),
-    assign: (items, key) => command('/api/assignments', items, key),
-    replace: (items, key) => command('/api/assignments/replace', items, key),
-    terminate: (items, key) => command('/api/assignments/terminate', items, key),
+    assign: (items, key, rows) => command('/api/assignments', items, key, rows),
+    replace: (items, key, rows) => command('/api/assignments/replace', items, key, rows),
+    terminate: (items, key, rows) => command('/api/assignments/terminate', items, key, rows),
     getParticipations(sessionId, filters = {}, options) {
       const query = new URLSearchParams();
       for (const key of ['q', 'assignmentFilter', 'assessorId']) {

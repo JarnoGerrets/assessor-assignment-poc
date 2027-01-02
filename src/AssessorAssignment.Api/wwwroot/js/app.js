@@ -2,6 +2,7 @@ import { connectLive } from './live.js';
 import { loadMoments } from './moments.js';
 import { loadDashboard } from './dashboard.js';
 import { loadParticipants } from './participants.js';
+import { readRoster } from './roster-read.js';
 import { loadAssessors } from './assessors.js';
 import { createContext } from './context.js';
 import { initialDemoUser, rememberDemoUser } from './demo-identity.js';
@@ -116,9 +117,8 @@ export function startApp({ adapter, loadPage = shellPage } = {}) {
         } else if (dialog?.refreshLive) {
           // Recovery from S08. Never rewrite historical row results.
           const pending = client.getParticipations(context.sessionId);
-          dialog.awaitRoster?.(pending);
-          const data = await pending;
-          if (dialog.open) await dialog.refreshLive(data);
+          const data = await readRoster(scope.signal, pending);
+          if (data) await document.querySelector('dialog[open]')?.refreshLive?.(data);
         } else if (initialFailure) {
           loading = refresh();
           await loading;

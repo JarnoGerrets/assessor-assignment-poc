@@ -1,5 +1,6 @@
 import { element as node } from './components.js';
 import { sessionTime } from './moments.js';
+import { failureLabels, proposalLabels } from './assignment-messages.js';
 
 // Live roster changes can replace or disable the action that opened the dialog.
 export function restoreAssignmentFocus(trigger) {
@@ -14,6 +15,31 @@ export function restoreAssignmentFocus(trigger) {
 export function sameCandidates(previous, next) {
   return previous?.length === next.length && next.every((item, index) =>
     item.assessorId === previous[index].assessorId && item.displayName === previous[index].displayName);
+}
+
+export function sameParticipation(before, after) {
+  return !!before && !!after && before.participationId === after.participationId &&
+    before.revision === after.revision && before.isResit === after.isResit &&
+    before.studentId === after.studentId && before.enrollmentStatus === after.enrollmentStatus &&
+    before.activeAssignment?.assignmentId === after.activeAssignment?.assignmentId &&
+    before.activeAssignment?.assessor?.assessorId === after.activeAssignment?.assessor?.assessorId;
+}
+
+export function eligibleCandidates(row, snapshot, purpose) {
+  if (snapshot?.participationId !== row.participationId || snapshot.purpose !== purpose ||
+      !Array.isArray(snapshot.items) || snapshot.totalCount !== snapshot.items.length ||
+      snapshot.items.some(candidate => !candidate?.assessorId || !candidate.displayName)) {
+    throw new Error(proposalLabels.invalidCandidates);
+  }
+  if (snapshot.activeAssignmentId !== (row.activeAssignment?.assignmentId ?? null) ||
+      snapshot.currentRevision !== row.revision) {
+    throw new Error('De deelname of huidige toewijzing is gewijzigd. Open de deelnemerslijst of details opnieuw om de actuele gegevens te bekijken.');
+  }
+  if (snapshot.unavailableReason) {
+    throw new Error(failureLabels[snapshot.unavailableReason] ?? 'Er zijn geen kandidaten beschikbaar voor deze deelname.');
+  }
+  const active = row.activeAssignment?.assessor?.assessorId?.toLowerCase();
+  return snapshot.items.filter(candidate => candidate.assessorId.toLowerCase() !== active);
 }
 
 export function attemptLabel(isResit) {

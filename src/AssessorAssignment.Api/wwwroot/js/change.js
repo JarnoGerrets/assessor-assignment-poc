@@ -1,6 +1,7 @@
 import { element } from './components.js';
-import { failureLabels, invalidResult, proposalLabels } from './assignment-messages.js';
-import { assignmentDialog, assignmentPerson, restoreAssignmentFocus, sameCandidates, studentLabel } from './assignment-dialog.js';
+import { startConfirmation } from './assignment-confirmation.js';
+import { proposalLabels } from './assignment-messages.js';
+import { assignmentDialog, assignmentPerson, eligibleCandidates, sameCandidates, sameParticipation, studentLabel } from './assignment-dialog.js';
 
 const labels = {
   replace: 'Beoordelaar vervangen',
@@ -22,27 +23,14 @@ export function changeAvailability(rows, kind) {
   }
   if (!Object.hasOwn(labels, kind)) return 'Onbekende actie.';
   if (!rows.length) return 'Selecteer eerst deelnemers.';
-  if (kind === 'terminate' && rows.some(row => row.activeAssignment && !row.student)) return missingStudentProfile;
+  if (rows.some(row => row.activeAssignment && !row.student)) return kind === 'terminate' ? missingStudentProfile :
+    'Wijzigen kan niet zolang het studentprofiel ontbreekt. Laad de pagina opnieuw om de gegevens te controleren.';
   if (rows.some(row => !row.activeAssignment?.assignmentId)) return 'Kies voor wijzigen of beëindigen deelnemers met een beoordelaar.';
   if (kind !== 'terminate' && rows.some(row => row.enrollmentStatus !== 'enrolled')) return 'Vervangen of corrigeren kan alleen bij ingetekende studenten.';
   if (rows.some(row => !row.availableActions?.includes(kind))) {
     return `${labels[kind]} is voor deze selectie niet beschikbaar.`;
   }
   return '';
-}
-
-function eligibleCandidates(participation, snapshot, kind) {
-  if (snapshot?.participationId !== participation.participationId || snapshot.purpose !== kind ||
-      !Array.isArray(snapshot.items) || snapshot.totalCount !== snapshot.items.length) {
-    throw new Error(proposalLabels.invalidCandidates);
-  }
-  if (snapshot.activeAssignmentId !== participation.activeAssignment.assignmentId || snapshot.currentRevision !== participation.revision) {
-    throw new Error('De deelname of huidige toewijzing is gewijzigd. Open de deelnemerslijst of details opnieuw om de actuele gegevens te bekijken.');
-  }
-  if (snapshot.unavailableReason) {
-    throw new Error(failureLabels[snapshot.unavailableReason] ?? 'Er zijn geen kandidaten beschikbaar voor deze deelname.');
-  }
-  return snapshot.items.filter(candidate => candidate.assessorId !== participation.activeAssignment.assessor?.assessorId);
 }
 
 export async function loadChangeCandidates(client, selection, purpose, signal) {
@@ -86,9 +74,10 @@ export function openAssignmentChange({ client, context, session, participations,
   const scope = context.capture();
   const terminating = kind === 'terminate';
   const title = terminating ? labels.terminate : 'Beoordelaar wijzigen';
-  const { dialog, onConfirm, fields: content, status, cancel, confirm, conflict, accept, reviewed } = assignmentDialog({
+  const ui = assignmentDialog({
     title, titleId: 'change-title', session, confirmText: title, destructive: terminating,
   });
+  const { dialog, fields: content, status, confirm, conflict } = ui;
   dialog.classList.add('change-dialog');
   const add = (tag, text, parent) => {
     const child = element(tag, text);
@@ -177,61 +166,47 @@ export function openAssignmentChange({ client, context, session, participations,
     assessor.required = true;
     assessor.onchange = () => {
       if (assessor.value) status.textContent = '';
-      updateConfirm();
+      flow.check();
     };
   }
   const reason = field('textarea', 'change-reason', 'Toelichting', fields);
   reason.rows = 2;
   reason.required = true;
-  accept.onchange = reason.oninput = updateConfirm;
-  let busy = false, submitted = false, completed = false;
-  let candidateRequest, candidates = [];
+  let loaded;
   const selected = () => rows.filter(row => checked.has(row.participationId));
   const operation = () => typeChoices.find(choice => choice.checked)?.value;
-  const close = () => {
-    if (dialog.open) dialog.close();
-    release();
-  };
-  const assertCurrent = () => {
-    scope.assertCurrent();
-    if (!dialog.open) throw new DOMException('Het dialoogvenster is gesloten.', 'AbortError');
-  };
-  const blockBusyEscape = event => {
-    if (busy && dialog.open && event.key === 'Escape') {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }
-  };
-  document.addEventListener('keydown', blockBusyEscape, true);
-  scope.signal.addEventListener('abort', close, { once: true });
-  dialog.addEventListener('cancel', event => {
-    event.preventDefault();
-    if (!busy) close();
+  const flow = startConfirmation(ui, {
+    scope, session, trigger, onResult, refresh, command,
+    sending: 'Wijziging registreren…',
+    send({ items }) {
+      controls.disabled = true;
+      return terminating ? client.terminate(items, undefined, selected()) : client.replace(items, undefined, selected());
+    },
   });
-  dialog.addEventListener('close', release, { once: true });
-  function release() {
-    if (!dialog.isConnected) return;
-    candidateRequest?.abort();
-    document.removeEventListener('keydown', blockBusyEscape, true);
-    scope.signal.removeEventListener('abort', close);
-    dialog.remove();
-    if (!completed && !scope.signal.aborted) restoreAssignmentFocus(trigger);
-  }
-  dialog.addEventListener('keydown', event => {
-    if (event.key !== 'Tab') return;
-    const focusable = [...dialog.querySelectorAll('button, select, input, textarea')].filter(el => !el.matches(':disabled') && !el.closest('[hidden]'));
-    const index = focusable.indexOf(document.activeElement);
-    if (index < 0 || (event.shiftKey ? index === 0 : index === focusable.length - 1)) {
-      event.preventDefault();
-      (event.shiftKey ? focusable.at(-1) : focusable[0])?.focus();
-    }
-  });
-  cancel.onclick = close;
+  reason.oninput = flow.check;
+  flow.start();
 
-  function updateConfirm() {
-    if (!terminating) confirm.textContent = labels[operation()] ?? title;
-    confirm.disabled = submitted || !reviewed() || !checked.size || !reason.value.trim() ||
-      (!terminating && !candidates.some(candidate => candidate.assessorId === assessor.value));
+  function command() {
+    const action = terminating ? kind : operation();
+    const selection = selected();
+    if (!reason.value.trim() || changeAvailability(selection, action)) return;
+    let candidate;
+    if (!terminating) {
+      if (!loaded || loaded.purpose !== action || selection.length !== loaded.selection.length ||
+          selection.some((row, i) => !sameParticipation(row, loaded.selection[i]))) return;
+      candidate = loaded.candidates.find(item => item.assessorId === assessor.value);
+      if (!candidate || selection.some(row =>
+        row.activeAssignment.assessor?.assessorId?.toLowerCase() === candidate.assessorId.toLowerCase())) return;
+    }
+    const items = selection.map(row => ({
+      participationId: row.participationId, expectedActiveAssignmentId: row.activeAssignment.assignmentId,
+      expectedRevision: row.revision, reason: reason.value.trim(),
+      ...(terminating ? {} : { kind: action, replacementAssessorId: candidate.assessorId }),
+    }));
+    const assessors = selection.map(row => ({
+      previous: row.activeAssignment.assessor?.displayName, next: candidate?.displayName,
+    }));
+    return { kind: action, items, assessors, attempts: new Map(selection.map(row => [row.participationId, row.isResit])) };
   }
 
   function updateSelection(live = false) {
@@ -245,7 +220,7 @@ export function openAssignmentChange({ client, context, session, participations,
         ? 'Na beëindiging heeft deze deelnemer geen beoordelaar meer.'
         : 'Na beëindiging hebben de geselecteerde deelnemers geen beoordelaar meer.';
       status.textContent = checked.size ? '' : 'Selecteer minstens één deelname.';
-      updateConfirm();
+      flow.beginRead()?.complete();
     } else {
       for (const choice of typeChoices) {
         choice.disabled = !!changeAvailability(selected(), choice.value);
@@ -255,9 +230,8 @@ export function openAssignmentChange({ client, context, session, participations,
     }
   }
 
-  dialog.refreshLive = async data => {
-    if (submitted || !dialog.open) return;
-    dialog.updateSession(data.session);
+  function refresh(data) {
+    if (!data) return updateSelection();
     const current = new Map(data.items.map(row => [row.participationId, row]));
     const affected = [];
     // The form cannot submit new revision/assignment tokens until the user reviews them.
@@ -269,11 +243,9 @@ export function openAssignmentChange({ client, context, session, participations,
       const invalid = !after || !!changeAvailability([after], action);
       if (terminating && excluded.has(id) && !before.student && !invalid) {
         affected.push('Het studentprofiel is weer beschikbaar. Controleer de selectie.');
-      } else if ((checked.has(id) || (!all && !invalid) || (before.student && !after?.student)) && (invalid || before.revision !== after.revision ||
-          before.activeAssignment?.assignmentId !== after.activeAssignment?.assignmentId)) {
-        const name = after?.student?.displayName ?? 'Deelnemer';
+      } else if ((checked.has(id) || (!all && !invalid) || (before.student && !after?.student)) && (invalid || !sameParticipation(before, after))) {
         affected.push(terminating && after?.activeAssignment && !after.student ? missingStudentProfile :
-          name + (invalid ? ' valt buiten deze actie.' : ' heeft een gewijzigde toewijzing.'));
+          (invalid ? 'Deze deelname valt buiten deze actie.' : 'De toewijzing is gewijzigd.'));
       }
       if (invalid) {
         checked.delete(id);
@@ -287,117 +259,53 @@ export function openAssignmentChange({ client, context, session, participations,
         input.checked = checked.has(id);
         input.disabled = invalid;
       }
-      rows[index] = after ?? { participationId: id };
+      rows[index] = after ? structuredClone(after) : { participationId: id };
       item.querySelector('.assignment-person').replaceWith(assignmentPerson(after ?? {}));
     }
     if (affected.length) conflict(affected.length === 1 ? affected[0] :
       affected.length + ' deelnames zijn gewijzigd. Controleer de selectie.');
-    await updateSelection(true);
-  };
+    return updateSelection(!affected.length);
+  }
 
-  async function loadCandidates(live = false) {
-    candidateRequest?.abort();
-    candidateRequest = new AbortController();
-    const { signal } = candidateRequest;
+  async function loadCandidates(preserve = false) {
+    const read = flow.beginRead();
+    if (!read) return;
     const selection = selected();
     const purpose = operation();
-    const preserve = live === true && purpose && !changeAvailability(selection, purpose);
-    if (!preserve) {
-      candidates = [];
-      assessor.replaceChildren(new Option('Kies een beoordelaar', ''));
-      assessor.disabled = true;
-    }
+    const unavailable = changeAvailability(selection, purpose || kind);
+    confirm.textContent = labels[purpose] ?? title;
     fields.hidden = reason.disabled = !purpose;
-    updateConfirm();
-    if (!purpose) {
-      status.textContent = checked.size ? changeAvailability(selection, kind) : 'Selecteer minstens één deelname.';
+    if (preserve !== true || unavailable || loaded?.purpose !== purpose) clearChoice();
+    if (!purpose || unavailable) {
+      status.textContent = checked.size ? unavailable : 'Selecteer minstens één deelname.';
+      read.complete();
       return;
     }
-    const unavailable = changeAvailability(selection, purpose);
-    if (unavailable) {
-      status.textContent = unavailable;
-      return;
-    }
-    if (!preserve) status.textContent = 'Beoordelaars laden…';
+    if (!loaded) status.textContent = 'Beoordelaars laden…';
     try {
-      const available = await loadChangeCandidates(client, selection, purpose, signal);
-      if (signal.aborted || scope.signal.aborted || !dialog.open) return;
-      if (submitted) return;
-      if (preserve && available.length && sameCandidates(candidates, available)) return;
+      const candidates = await loadChangeCandidates(client, selection, purpose, read.signal);
+      if (!read.current()) return;
       const previous = assessor.value;
-      assessor.replaceChildren(new Option('Kies een beoordelaar', ''));
-      candidates = available;
-      for (const candidate of candidates) assessor.add(new Option(candidate.displayName, candidate.assessorId));
+      if (!sameCandidates(loaded?.candidates, candidates)) {
+        clearChoice();
+        for (const candidate of candidates) assessor.add(new Option(candidate.displayName, candidate.assessorId));
+        assessor.value = previous;
+      }
+      loaded = { selection, purpose, candidates };
       assessor.disabled = !candidates.length;
-      assessor.value = previous;
-      updateConfirm();
       status.textContent = previous && !assessor.value ? 'De gekozen beoordelaar is niet meer beschikbaar voor deze selectie. Kies opnieuw.'
         : candidates.length ? '' : 'Geen nieuwe beoordelaar beschikbaar voor alle geselecteerde deelnames.';
     } catch (error) {
-      if (!signal.aborted && !scope.signal.aborted && dialog.open && !submitted) {
-        candidates = [];
-        assessor.disabled = true;
-        updateConfirm();
-        status.textContent = error.message;
-      }
+      if (!read.current()) return;
+      clearChoice();
+      status.textContent = error.message;
     }
+    read.complete();
   }
 
-  onConfirm(async () => {
-    updateConfirm();
-    if (!dialog.open || scope.signal.aborted || confirm.disabled) return;
-    dialog.dataset.submitted = 'true';
-    submitted = busy = true;
-    updateConfirm();
-    controls.disabled = cancel.disabled = true;
-    status.textContent = 'Wijziging registreren…';
-    status.focus();
-    const action = terminating ? kind : operation();
-    const confirmedRows = selected();
-    const candidate = candidates.find(item => item.assessorId === assessor?.value);
-    const items = confirmedRows.map(row => ({
-      participationId: row.participationId,
-      expectedActiveAssignmentId: row.activeAssignment.assignmentId,
-      expectedRevision: row.revision,
-      reason: reason.value.trim(),
-      ...(terminating ? {} : { kind: action, replacementAssessorId: candidate.assessorId }),
-    }));
-    const assessors = confirmedRows.map(row => ({
-      previous: row.activeAssignment.assessor?.displayName,
-      next: candidate?.displayName,
-    }));
-    const attempts = new Map(confirmedRows.map(row => [row.participationId, row.isResit]));
-    let result = null, message;
-    try {
-      const response = await (terminating ? client.terminate(items) : client.replace(items));
-      assertCurrent();
-      if (!response?.summary || !Array.isArray(response.results) || response.results.length !== items.length) {
-        throw new Error(invalidResult);
-      }
-      result = response;
-    } catch (error) {
-      if (scope.signal.aborted || !dialog.open) return;
-      message = `Uitkomst niet bevestigd. ${error.message} Controleer de actuele gegevens voordat u opnieuw bevestigt.`;
-    }
-    try {
-      const destination = await onResult(result, message, { kind: action, items, assessors, attempts });
-      assertCurrent();
-      completed = true;
-      close();
-      destination?.focus();
-    } catch (error) {
-      if (scope.signal.aborted || !dialog.open) return;
-      busy = false;
-      cancel.disabled = false;
-      cancel.textContent = 'Sluiten';
-      cancel.focus();
-      status.textContent = result ?
-        'De verwerking is afgerond. Het resultaat kan niet worden geopend. Open de pagina opnieuw om de actuele gegevens te controleren.' :
-        `${message} Verversen mislukt. Herlaad de pagina om de actuele toestand te controleren.`;
-    }
-  });
-  document.body.append(dialog);
-  dialog.showModal();
-  cancel.focus();
-  updateSelection();
+  function clearChoice() {
+    loaded = null;
+    assessor.replaceChildren(new Option('Kies een beoordelaar', ''));
+    assessor.disabled = true;
+  }
 }

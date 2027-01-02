@@ -4,6 +4,26 @@ const isEnrolled = row => row.enrollmentStatus === 'enrolled';
 // A temporarily missing profile must not silently drop a selected active relationship.
 export const selectable = row => !!row && (isEnrolled(row) || !!row.activeAssignment?.assignmentId);
 
+// These two flags, keyed by attempt, are the only roster facts needed on return.
+export function selectionFacts(rows) {
+  return new Map(rows.map(row => [row.participationId, {
+    enrolled: isEnrolled(row), assigned: !!row.activeAssignment,
+  }]));
+}
+
+function reconcile(selected, before, current) {
+  const removed = [];
+  for (const id of selected) {
+    const previous = before?.get(id), row = current.get(id);
+    if (!selectable(row) || (previous && (previous.enrolled !== isEnrolled(row) ||
+        (!previous.assigned && row.activeAssignment)))) {
+      selected.delete(id);
+      removed.push(id);
+    }
+  }
+  return removed;
+}
+
 export function visibleParticipations(items, { q = '', assignmentFilter = '', assessorId = '', transferIssues = false } = {}) {
   const search = q.trim().toLowerCase();
   return items.filter(row => (!search || [row.student?.studentNumber, row.student?.displayName,
@@ -16,14 +36,14 @@ export function visibleParticipations(items, { q = '', assignmentFilter = '', as
 }
 
 /** Selection follows participations, including separate attempts and hidden rows. */
-export function createParticipantSelection(items, selected = new Set(), initialSelection) {
+export function createParticipantSelection(items, selected = new Set(), initialSelection, previous) {
   const index = rows => new Map(rows.map(row => [row.participationId, row]));
   let byId = index(items);
   if (initialSelection) {
     selected.clear();
     for (const id of initialSelection) selected.add(id);
   }
-  for (const id of selected) if (!selectable(byId.get(id))) selected.delete(id);
+  const removed = reconcile(selected, initialSelection ? undefined : previous, byId);
 
   function toggle(id, checked) {
     if (checked && selectable(byId.get(id))) selected.add(id);
@@ -31,7 +51,7 @@ export function createParticipantSelection(items, selected = new Set(), initialS
   }
 
   return {
-    selected, toggle,
+    selected, toggle, removed,
     visible(rows, checked) { for (const row of rows.filter(isEnrolled)) toggle(row.participationId, checked); },
     clear() { selected.clear(); },
     rows() { return [...selected].map(id => byId.get(id)); },
@@ -52,15 +72,7 @@ export function createParticipantSelection(items, selected = new Set(), initialS
     },
     refresh(current) {
       const next = index(current);
-      const removed = [];
-      for (const id of selected) {
-        const before = byId.get(id), after = next.get(id);
-        if (!selectable(after) || (isEnrolled(before) && !isEnrolled(after)) ||
-            (!before.activeAssignment && after.activeAssignment)) {
-          selected.delete(id);
-          removed.push(id);
-        }
-      }
+      const removed = reconcile(selected, selectionFacts(this.rows()), next);
       items = current;
       byId = next;
       return removed;

@@ -17,7 +17,12 @@ export class Element extends EventTarget {
       this.children.push(node);
     }
   }
-  prepend(node) { this.children.unshift(node); node.parentElement = this; }
+  prepend(node) { if (node instanceof Element) { this.children.unshift(node); node.parentElement = this; } }
+  child(tag) { const element = new Element(tag); this.append(element); return element; }
+  createTHead() { return this.child('thead'); }
+  createTBody() { return this.child('tbody'); }
+  insertRow() { return this.child('tr'); }
+  insertCell() { return this.child('td'); }
   replaceChildren(...nodes) { this.children = []; this.value = ''; this.append(...nodes); }
   replaceWith(node) {
     const siblings = this.parentElement.children;

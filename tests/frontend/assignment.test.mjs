@@ -11,7 +11,8 @@ test('assignment command sends one contract row, active context and correlation 
   const context = createContext(); context.switchUser(users.items[0]);
   const body = await fixture('assignment-request'); let call;
   const client = createClient({ context, adapter: createHttpAdapter({fetchImpl: async (path, options) => {
-    call = {path,options}; return Response.json(await fixture('assignment-result'));
+    call = {path,options};
+    return Response.json({ ...await fixture('assignment-result'), requestId: options.headers.get('Idempotency-Key') });
   }}) });
   await client.assign(body.items, '11111111-1111-4111-8111-111111111111');
   assert.equal(call.path, '/api/assignments'); assert.equal(call.options.method, 'POST');

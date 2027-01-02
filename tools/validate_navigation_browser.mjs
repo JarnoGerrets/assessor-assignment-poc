@@ -64,6 +64,7 @@ export async function validateLiveNavigation({ page, origin, mark }, extendDemo)
     await page.locator(rows).first().waitFor();
   };
   await selectionNotices(page, open);
+  await selectionOnReturn(page, open);
   await selectionDialogs(page, open);
   await selectionFocus(page, open);
   await open('F7-delayed-candidates');
@@ -100,6 +101,47 @@ export async function validateLiveNavigation({ page, origin, mark }, extendDemo)
   console.log('PASS F7 removed participant stays redacted during a slow and failed candidate read');
 
   await resultReturns(page, open, extendDemo);
+}
+
+async function selectionOnReturn(page, open) {
+  const list = page.locator(rows);
+  for (const change of ['assignment', 'withdrawal']) {
+    let expected;
+    for (const details of [false, true]) {
+      await open(`selection-${change}-${details}`);
+      await list.nth(5).locator('input').press('Space');
+      await page.locator('#participant-search').fill('DEMO-001');
+      if (details) {
+        await list.first().locator('button').press('Enter');
+        await page.locator('.participation-details .back-button').waitFor();
+      }
+      await page.evaluate(({ details, change }) => {
+        const row = test.list.items[5];
+        if (change === 'assignment') {
+          row.activeAssignment = { ...test.list.items[0].activeAssignment,
+            participationId: row.participationId, assignmentId: crypto.randomUUID() };
+          row.availableActions = ['terminate'];
+          row.revision++;
+        } else {
+          row.enrollmentStatus = 'withdrawn';
+          row.student = null;
+        }
+        if (!details) test.hint();
+      }, { details, change });
+      if (details) await page.locator('.participation-details .back-button').press('Enter');
+      await page.clock.runFor(250);
+      await list.first().waitFor();
+      const notice = await page.locator('.participants > .notice').textContent();
+      assert.equal(await page.locator('#participant-search').inputValue(), 'DEMO-001');
+      assert.ok(await page.locator('[data-action=terminate]').isDisabled(), `${change} details=${details}`);
+      assert.ok(await page.locator('.clear-selection').isHidden());
+      assert.match(notice, /uit de selectie gehaald/);
+      if (change === 'withdrawal') assert.match(notice, /^Een deelnemer is/);
+      if (details) assert.equal(notice, expected);
+      expected = notice;
+    }
+  }
+  console.log('PASS hidden selection reconciles identically on live refresh and Details return');
 }
 
 async function resultReturns(page, open, extendDemo) {

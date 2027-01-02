@@ -16,9 +16,10 @@ test('HTTP changes send the canonical bodies, candidate purposes, context and co
   const context = createContext();
   context.switchUser(users[0]);
   const calls = [];
+  let response;
   const client = createClient({ context, adapter: createHttpAdapter({ fetchImpl: async (path, options) => {
     calls.push({ path, ...options });
-    return Response.json({});
+    return Response.json(response ?? {});
   } }) });
   const id = preserved.participation.participationId;
   for (const kind of ['replace', 'correct']) {
@@ -30,6 +31,7 @@ test('HTTP changes send the canonical bodies, candidate purposes, context and co
   }
   for (const [name, method] of [['replacement', 'replace'], ['correction', 'replace'], ['termination', 'terminate']]) {
     const body = await fixture(`${name}-request`);
+    response = { ...await fixture(`${name}-result`), requestId: key };
     await client[method](body.items, key);
     const call = calls.at(-1);
     assert.equal(call.path, `/api/assignments/${method}`);
@@ -47,7 +49,7 @@ test('HTTP revision round-trip preserves the full nonnegative Int64 wire number'
   const adapter = createHttpAdapter({ fetchImpl: async (path, options) => {
     if (options.method === 'POST') {
       written = options.body;
-      return Response.json({});
+      return Response.json({ ...await fixture('assignment-stale-result'), requestId: options.headers.get('Idempotency-Key') });
     }
     return new Response('{"currentRevision":9223372036854775807}');
   } });

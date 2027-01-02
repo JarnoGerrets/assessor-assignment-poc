@@ -13,9 +13,11 @@ function validTransfer(transfer, participationId, currentRevision) {
   if (currentRevision === 0) {
     return transfer.status === 'notApplicable' && transfer.eventId === null && !transfer.retryAllowed;
   }
-  return uuid(transfer.eventId) &&
-    ['pendingPublication', 'awaitingFeedback', 'confirmed', 'failed', 'unconfirmed'].includes(transfer.status) &&
-    (!transfer.retryAllowed || transfer.status === 'failed' || transfer.status === 'unconfirmed');
+  if (!uuid(transfer.eventId)) return false;
+  const { status, errorCode, retryAllowed } = transfer;
+  if (status === 'failed') return retryAllowed ? errorCode === 'externalProcessingFailed' : errorCode === 'publicationFailed';
+  if (status === 'unconfirmed') return retryAllowed && errorCode === 'feedbackTimeout';
+  return ['pendingPublication', 'awaitingFeedback', 'confirmed'].includes(status) && !retryAllowed && errorCode == null;
 }
 
 function validProjection({ student, assignmentId, currentRevision, transfer, participationId, status, errorCode }) {
@@ -43,7 +45,7 @@ function validOutcome(row, item, action, previous) {
   if (status === 'failed') return text(errorCode) && errorCode !== 'duplicateParticipation';
   if (errorCode !== null || !revision(item.expectedRevision)) return false;
   if (status === 'unchanged') {
-    return action === 'assign' && !!assignmentId && currentRevision === item.expectedRevision;
+    return action === 'assign' && !!assignmentId && currentRevision > 0 && currentRevision === item.expectedRevision;
   }
   return status === 'processed' && !sameId(assignmentId, item.expectedActiveAssignmentId) &&
     (assignmentId === null) === (action === 'terminate') &&
@@ -63,7 +65,7 @@ export function commandResult(response, requestId, action, items, students) {
     const item = items[index];
     if (row?.rowIndex !== index || !sameId(row.participationId, item?.participationId) ||
         !text(row.message) || !validProjection(row) ||
-        (students && row.student && !sameId(row.student.studentId, students.get(item.participationId))) ||
+        (students && row.student && !sameId(row.student.studentId, students.get(item.participationId.toLowerCase()))) ||
         !validOutcome(row, item, action, seen.get(item.participationId.toLowerCase()))) throw new Error(invalidResult);
     seen.set(item.participationId.toLowerCase(), row);
     counts[`${row.status}Count`]++;

@@ -205,7 +205,7 @@ export function createClient({ context, adapter = createHttpAdapter() }) {
   }
   const command = (path, items, key = crypto.randomUUID(), rows) => request(path, {
     // Keep the reviewed identity local. It is not part of the HTTP command.
-    students: rows && new Map(rows.map(row => [row.participationId, row.studentId])),
+    students: rows && new Map(rows.map(row => [row.participationId.toLowerCase(), row.studentId])),
     method: 'POST', body: { items }, headers: { 'Idempotency-Key': key },
   });
   const participationPath = id => {

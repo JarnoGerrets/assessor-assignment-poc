@@ -84,6 +84,9 @@ test('R04 reject partial, reordered or contradictory rows and every inconsistent
     'foreign failed row': value => value.results[2].participationId = items[0].participationId,
     'foreign transfer': value => value.results[1].transfer.participationId = items[0].participationId,
     'missing event': value => value.results[0].transfer.eventId = null,
+    'false confirmation': value => Object.assign(value.results[0].transfer, { status: 'confirmed', errorCode: 'feedbackTimeout' }),
+    'manual publication retry': value => Object.assign(value.results[0].transfer,
+      { status: 'failed', retryAllowed: true, errorCode: 'publicationFailed' }),
     'missing transfer': value => value.results[0].transfer = null,
     'retry of pending transfer': value => value.results[0].transfer.retryAllowed = true,
     'foreign revision': value => value.results[0].currentRevision++,
@@ -131,13 +134,15 @@ test('R04 correlate against the original body across asynchronous reads, with ca
   result.results[0].participationId = id.toUpperCase();
   result.results[1].transfer.participationId = id.toUpperCase();
   const { client } = clientFor(() => Response.json(result));
-  const pending = client.assign(items, result.requestId.toUpperCase());
+  items[1].participationId = id.toUpperCase();
+  const pending = client.assign(items, result.requestId.toUpperCase(), baseline.items);
   items[0].participationId = items[0].assessorId;
   const { results } = await pending;
   assert.deepEqual(results.map(row => row.status), ['unchanged', 'skipped']);
-  for (const row of results) {
-    assert.equal(row.participationId, id);
-    assert.equal(row.transfer.participationId, id);
+  for (const [index, row] of results.entries()) {
+    const expected = index ? id.toUpperCase() : id;
+    assert.equal(row.participationId, expected);
+    assert.equal(row.transfer.participationId, expected);
   }
   items[0].participationId = id;
   result.results[1] = { ...result.results[0], rowIndex: 1 };
